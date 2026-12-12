@@ -26,6 +26,7 @@ private:
 	void BuildTunnel(const terrain::Generator& Gen, const terrain::CaveLayout& Cave);
 	void BuildCavern(const terrain::Generator& Gen, const terrain::CaveLayout& Cave);
 	void PlaceCrystalsAndLights(const terrain::Generator& Gen, const terrain::CaveLayout& Cave);
+	void SpawnDemons(const terrain::CaveLayout& Cave);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UProceduralMeshComponent> Mesh;

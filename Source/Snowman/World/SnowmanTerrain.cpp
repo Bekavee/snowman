@@ -1,6 +1,8 @@
 #include "SnowmanTerrain.h"
 
 #include "TerrainGen.h"
+#include "WorldTextures.h"
+#include "Engine/Texture2D.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -14,7 +16,11 @@
 #include "UObject/StrongObjectPtr.h"
 #if WITH_EDITOR
 #include "RuntimeMaterial.h"
+#include "Materials/MaterialExpressionCameraPositionWS.h"
 #include "Materials/MaterialExpressionComponentMask.h"
+#include "Materials/MaterialExpressionCustom.h"
+#include "Materials/MaterialExpressionDistance.h"
+#include "Materials/MaterialExpressionTextureObjectParameter.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
 #include "Materials/MaterialExpressionDivide.h"
@@ -58,6 +64,72 @@ UMaterialInterface* GroundMaterial()
 	Linear->Base.Connect(0, VC);
 	Linear->ConstExponent = 2.2f;
 
+	// Real ground photos (CC0, Poly Haven) add fine detail on top of the painted
+	// colors: forest floor on flat ground, rock on slopes (projected sideways on
+	// cliffs), snow where the paint is white. Fades out with distance.
+	UTexture* DefaultTex = LoadObject<UTexture>(nullptr, TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
+	auto TexParam = [Mat, DefaultTex](const TCHAR* Name)
+	{
+		UMaterialExpressionTextureObjectParameter* T = NewExpr<UMaterialExpressionTextureObjectParameter>(Mat);
+		T->ParameterName = Name;
+		T->Texture = DefaultTex;
+		T->SamplerType = SAMPLERTYPE_Color;
+		return T;
+	};
+	auto ScalarParam = [Mat](const TCHAR* Name, float Default)
+	{
+		UMaterialExpressionScalarParameter* P = NewExpr<UMaterialExpressionScalarParameter>(Mat);
+		P->ParameterName = Name;
+		P->DefaultValue = Default;
+		return P;
+	};
+	UMaterialExpressionCameraPositionWS* CamPos = NewExpr<UMaterialExpressionCameraPositionWS>(Mat);
+	UMaterialExpressionWorldPosition* DetailPos = NewExpr<UMaterialExpressionWorldPosition>(Mat);
+	UMaterialExpressionDistance* CamDist = NewExpr<UMaterialExpressionDistance>(Mat);
+	CamDist->A.Connect(0, CamPos);
+	CamDist->B.Connect(0, DetailPos);
+	UMaterialExpressionVertexNormalWS* DetailNormal = NewExpr<UMaterialExpressionVertexNormalWS>(Mat);
+	UMaterialExpressionCustom* Detail = NewExpr<UMaterialExpressionCustom>(Mat);
+	Detail->OutputType = CMOT_Float3;
+	Detail->Description = TEXT("GroundDetail");
+	Detail->Code = TEXT(R"HLSL(
+float3 n = normalize(N);
+float slope = 1.0 - saturate((n.z - 0.72) / 0.18);
+float2 uvG = WP.xy / 450.0;
+float3 g = Texture2DSample(GrassTex, GrassTexSampler, uvG).rgb / max(GAvg, 0.01);
+g = lerp(g, Texture2DSample(GrassTex, GrassTexSampler, uvG * 0.137 + 0.31).rgb / max(GAvg, 0.01), 0.35);
+float3 an = abs(n);
+float2 uvR = (an.z > max(an.x, an.y)) ? WP.xy : ((an.x > an.y) ? WP.yz : WP.xz);
+float3 r = Texture2DSample(RockTex, RockTexSampler, uvR / 900.0).rgb / max(RAvg, 0.01);
+float3 s = Texture2DSample(SnowTex, SnowTexSampler, uvG * 0.6).rgb / max(SAvg, 0.01);
+float lumVC = dot(VC, float3(0.3, 0.59, 0.11));
+float snowy = saturate((lumVC - 0.3) * 5.0);
+float3 tex = lerp(lerp(g, r, slope), s, snowy);
+float m = dot(tex, float3(0.3, 0.59, 0.11));
+float3 detail = lerp(float3(m, m, m), tex, 0.35);
+float fade = saturate(1.0 - Dist / 15000.0) * HasTex;
+return VC * lerp(float3(1, 1, 1), detail, fade * 0.9);
+)HLSL");
+	Detail->Inputs.Reset();
+	auto AddInput = [Detail](const TCHAR* Name, UMaterialExpression* From)
+	{
+		FCustomInput In;
+		In.InputName = Name;
+		In.Input.Connect(0, From);
+		Detail->Inputs.Add(In);
+	};
+	AddInput(TEXT("VC"), Linear);
+	AddInput(TEXT("N"), DetailNormal);
+	AddInput(TEXT("WP"), DetailPos);
+	AddInput(TEXT("Dist"), CamDist);
+	AddInput(TEXT("GrassTex"), TexParam(TEXT("GrassTex")));
+	AddInput(TEXT("RockTex"), TexParam(TEXT("RockTex")));
+	AddInput(TEXT("SnowTex"), TexParam(TEXT("SnowTex")));
+	AddInput(TEXT("GAvg"), ScalarParam(TEXT("GrassAvg"), 0.18f));
+	AddInput(TEXT("RAvg"), ScalarParam(TEXT("RockAvg"), 0.18f));
+	AddInput(TEXT("SAvg"), ScalarParam(TEXT("SnowAvg"), 0.18f));
+	AddInput(TEXT("HasTex"), ScalarParam(TEXT("HasTextures"), 0.f));
+
 	// Wetness (rain): darker and shinier ground.
 	UMaterialExpressionScalarParameter* Wet = NewExpr<UMaterialExpressionScalarParameter>(Mat);
 	Wet->ParameterName = TEXT("Wetness");
@@ -67,7 +139,7 @@ UMaterialInterface* GroundMaterial()
 	Darken->ConstB = 0.55f;
 	Darken->Alpha.Connect(0, Wet);
 	UMaterialExpressionMultiply* WetColor = NewExpr<UMaterialExpressionMultiply>(Mat);
-	WetColor->A.Connect(0, Linear);
+	WetColor->A.Connect(0, Detail);
 	WetColor->B.Connect(0, Darken);
 	UMaterialExpressionLinearInterpolate* Rough = NewExpr<UMaterialExpressionLinearInterpolate>(Mat);
 	Rough->ConstA = 0.92f;
@@ -207,6 +279,21 @@ void ASnowmanTerrain::Build()
 	{
 		GroundMID = UMaterialInstanceDynamic::Create(Base, this);
 		Mat = GroundMID;
+		// Ground photo textures, if Tools/fetch_world_textures.ps1 has been run.
+		int32 Found = 0;
+		const TPair<const TCHAR*, const TCHAR*> Slots[] = { { TEXT("grass"), TEXT("Grass") }, { TEXT("rock"), TEXT("Rock") }, { TEXT("snow"), TEXT("Snow") } };
+		for (const TPair<const TCHAR*, const TCHAR*>& Slot : Slots)
+		{
+			float Avg = 0.18f;
+			if (UTexture2D* Tex = snowman_world::LoadWorldTexture(Slot.Key, Avg))
+			{
+				GroundTextures.Add(Tex);
+				GroundMID->SetTextureParameterValue(FName(FString(Slot.Value) + TEXT("Tex")), Tex);
+				GroundMID->SetScalarParameterValue(FName(FString(Slot.Value) + TEXT("Avg")), Avg);
+				++Found;
+			}
+		}
+		GroundMID->SetScalarParameterValue(TEXT("HasTextures"), Found == 3 ? 1.f : 0.f);
 	}
 	const int32 Cells = N - 1;
 	const int32 Chunks = FMath::DivideAndRoundUp(Cells, ChunkCells);

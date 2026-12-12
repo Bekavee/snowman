@@ -10,3 +10,4 @@ DerivedDataCache/
 *.suo
 *.code-workspace
 Content/Characters/
+Content/WorldTextures/

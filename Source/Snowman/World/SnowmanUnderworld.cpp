@@ -3,6 +3,7 @@
 #include "CaveLayout.h"
 #include "SnowmanTerrain.h"
 #include "TerrainGen.h"
+#include "EncounterActor.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -151,6 +152,7 @@ void ASnowmanUnderworld::Build(const terrain::Generator& Gen, const terrain::Cav
 	BuildTunnel(Gen, Cave);
 	BuildCavern(Gen, Cave);
 	PlaceCrystalsAndLights(Gen, Cave);
+	SpawnDemons(Cave);
 	if (UMaterialInterface* M = CaveMaterial())
 	{
 		Mesh->SetMaterial(0, M);
@@ -393,4 +395,43 @@ void ASnowmanUnderworld::PlaceCrystalsAndLights(const terrain::Generator& Gen, c
 		AddLight(FVector(Path[I].X, Path[I].Y, Path[I].Z + 6.0) * UU, FLinearColor(1.f, 0.35f, 0.08f), 10.f, 3500.f);
 	}
 	UE_LOG(LogSnowmanWorld, Log, TEXT("Underworld: %d crystals, %d lights"), Cyan.Num() + Violet.Num(), Lights);
+}
+
+void ASnowmanUnderworld::SpawnDemons(const terrain::CaveLayout& Cave)
+{
+	using terrain::CaveLayout;
+	// Demon and ghoul encounters on the cavern floor (they get underworld looks
+	// because they spawn below the surface). One waits near the tunnel's end.
+	FRandomStream Rng(666);
+	const terrain::V3 End = Cave.Path().back();
+	TArray<FVector2D> Spots;
+	Spots.Add(FVector2D(End.X + Cave.DirX() * 60.0, End.Y + Cave.DirY() * 60.0));
+	for (int32 Try = 0; Try < 200 && Spots.Num() < 10; ++Try)
+	{
+		const FVector2D P(Cave.CenterX + Rng.FRandRange(-CaveLayout::HalfSize + 250.0, CaveLayout::HalfSize - 250.0),
+			Cave.CenterY + Rng.FRandRange(-CaveLayout::HalfSize + 250.0, CaveLayout::HalfSize - 250.0));
+		bool bFar = true;
+		for (const FVector2D& Q : Spots)
+		{
+			bFar &= FVector2D::Distance(P, Q) > 250.0;
+		}
+		const double Z = Cave.CavernFloor(P.X, P.Y);
+		if (bFar && Z > CaveLayout::FloorBase - 8.0 && Cave.CavernCeiling(P.X, P.Y) - Z > 30.0)
+		{
+			Spots.Add(P);
+		}
+	}
+	int32 Spawned = 0;
+	for (const FVector2D& P : Spots)
+	{
+		const FVector At(P.X * UU, P.Y * UU, (Cave.CavernFloor(P.X, P.Y) + 1.0) * UU);
+		const FRotator Facing(0.f, Rng.FRandRange(0.f, 360.f), 0.f);
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (GetWorld()->SpawnActor<AEncounterActor>(At, Facing, Params))
+		{
+			++Spawned;
+		}
+	}
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Underworld: %d demon encounters"), Spawned);
 }

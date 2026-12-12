@@ -10,6 +10,7 @@ class UProceduralMeshComponent;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UTexture2D;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogSnowmanWorld, Log, All);
 
@@ -51,6 +52,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> GroundMID;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UTexture2D>> GroundTextures;
 
 	TUniquePtr<terrain::Generator> Gen;
 	TUniquePtr<terrain::CaveLayout> Cave;

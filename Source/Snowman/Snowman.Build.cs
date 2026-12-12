@@ -11,6 +11,6 @@ public class Snowman : ModuleRules
 		PublicIncludePaths.AddRange(new string[] { ModuleDirectory, ModuleDirectory + "/Duel", ModuleDirectory + "/Game", ModuleDirectory + "/UI", ModuleDirectory + "/World", ModuleDirectory + "/Interact" });
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "Niagara", "ProceduralMeshComponent" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "ImageCore" });
 	}
 }
