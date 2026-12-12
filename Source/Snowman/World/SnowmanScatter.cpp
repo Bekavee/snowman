@@ -60,6 +60,15 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 		{
 			if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path))
 			{
+				// Poly Haven scans can be millions of triangles: only Nanite can
+				// draw thousands of those. A heavy mesh without Nanite data is skipped.
+				const int32 Tris = Mesh->GetNumTriangles(0);
+				if (!Mesh->HasValidNaniteData() && Tris > 60000)
+				{
+					UE_LOG(LogSnowmanWorld, Warning, TEXT("World model %s skipped: %d triangles and no Nanite data"), *Path, Tris);
+					continue;
+				}
+				UE_LOG(LogSnowmanWorld, Log, TEXT("World model %s: %d triangles, Nanite %s"), *Path, Tris, Mesh->HasValidNaniteData() ? TEXT("on") : TEXT("off"));
 				ByKind.FindOrAdd(Kind).Add(Mesh);
 			}
 			else
