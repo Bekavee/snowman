@@ -12,6 +12,7 @@
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/SkyLight.h"
 #include "Engine/TextureCube.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -291,6 +292,15 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 		}
 	}
 	for (TActorIterator<AExponentialHeightFog> It(GetWorld()); It; ++It) { FogActor = *It; break; }
+	// The template's volumetric cloud layer covers the whole sky: it hid the
+	// stars and moons and shadowed the moonlight off the ground. It's hidden at night.
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (It->FindComponentByClass<UVolumetricCloudComponent>())
+		{
+			CloudActors.Add(*It);
+		}
+	}
 	if (FogActor.IsValid())
 	{
 		// No fog past 10 km, so the stars, star clouds and moons (12-15 km out)
@@ -658,6 +668,16 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 			Color = FLinearColor(0.58f, 0.58f, 1.f); // blue-violet starlight
 		}
 		Sun->SetActorRotation((-LightFrom).Rotation());
+		// Only the real sun drives the sky atmosphere; as the moon light the
+		// atmosphere would dim and redden it to almost nothing near the horizon.
+		if (UDirectionalLightComponent* Dir = Cast<UDirectionalLightComponent>(Light))
+		{
+			const bool bSun = SunElev > -3.f;
+			if (Dir->IsUsedAsAtmosphereSunLight() != bSun)
+			{
+				Dir->SetAtmosphereSunLight(bSun);
+			}
+		}
 		Light->SetIntensity(Intensity + Flash * 25.f);
 		Light->SetLightColor(Flash > 0.f ? FLinearColor(0.75f, 0.82f, 1.f) : Color);
 	}
@@ -667,7 +687,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// Starlight: a cool blue-violet fill over the whole land at night.
 		Sky->GetLightComponent()->SetLightColor(FMath::Lerp(FLinearColor(0.7f, 0.78f, 1.f), FLinearColor(0.62f, 0.56f, 1.f), Night));
 		// With the fixed cubemap the night fill is a set level, not the black sky.
-		const float NightFill = bFixedAmbient ? 0.55f : 1.1f;
+		const float NightFill = bFixedAmbient ? 1.6f : 1.1f;
 		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, 1.f, Day) * (1.f - 0.35f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
 	}
 
@@ -678,6 +698,23 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		const float Target = NightExposure * Night * (1.f - 0.25f * Haunted) + (bUnderground ? 1.5f : 0.f);
 		ExposureNow = FMath::FInterpTo(ExposureNow, Target, DeltaSeconds, 1.5f);
 		Exposure->Settings.AutoExposureBias = ExposureNow;
+	}
+
+	const bool bWantClouds = Night < 0.5f;
+	if (bWantClouds != bCloudsShown)
+	{
+		bCloudsShown = bWantClouds;
+		for (const TWeakObjectPtr<AActor>& Cloud : CloudActors)
+		{
+			if (AActor* A = Cloud.Get())
+			{
+				A->SetActorHiddenInGame(!bWantClouds);
+				if (UVolumetricCloudComponent* VC = A->FindComponentByClass<UVolumetricCloudComponent>())
+				{
+					VC->SetVisibility(bWantClouds);
+				}
+			}
+		}
 	}
 
 	// Zone motes follow the camera.

@@ -131,9 +131,11 @@ private:
 
 	bool bEmbers = false;
 	float NightAmount = 0.f;
-	float NightExposure = 2.6f;   // extra stops at full night (-NightExposure=)
+	float NightExposure = 3.2f;   // extra stops at full night (-NightExposure=)
 	float ExposureNow = 0.f;
 	bool bFixedAmbient = false;  // sky light uses a fixed ambient cubemap
+	bool bCloudsShown = true;
+	TArray<TWeakObjectPtr<AActor>> CloudActors; // the template's volumetric cloud layer
 	float Hour = 20.f;
 	float DayMinutes = 20.f; // Branden: 20 minute days
 };

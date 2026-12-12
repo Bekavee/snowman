@@ -57,6 +57,7 @@ AEncounterActor::AEncounterActor()
 		Glow->SetIntensity(2500.f);
 		Glow->SetAttenuationRadius(260.f);
 		Glow->SetCastShadows(false);
+		Glow->SetVolumetricScatteringIntensity(0.2f);
 		return Glow;
 	};
 	BruteGlow = MakeGlow(TEXT("BruteGlow"), BruteBody);
@@ -72,6 +73,7 @@ AEncounterActor::AEncounterActor()
 	ArenaLight->SetSourceRadius(300.f);
 	ArenaLight->SetLightColor(FLinearColor(1.f, 0.93f, 0.82f));
 	ArenaLight->SetCastShadows(false);
+	ArenaLight->SetVolumetricScatteringIntensity(0.f);
 
 	// Fill light from the camera side, so the enemies' faces (they face the
 	// center, toward the camera) are lit and not silhouettes.
@@ -84,6 +86,7 @@ AEncounterActor::AEncounterActor()
 	FillLight->SetSourceRadius(200.f);
 	FillLight->SetLightColor(FLinearColor(0.85f, 0.9f, 1.f));
 	FillLight->SetCastShadows(false);
+	FillLight->SetVolumetricScatteringIntensity(0.f);
 
 
 	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
@@ -110,12 +113,15 @@ void AEncounterActor::BeginPlay()
 		if (Best > 120.f)
 		{
 			FVector BestLoc = GetActorLocation();
-			for (float Dist : { 800.f, 1600.f, 2500.f })
+			// Stay close: a big jump can carry the circle away from the fight the
+			// player just walked into. Draping handles the rest of the slope.
+			for (float Dist : { 500.f, 1000.f })
 			{
 				for (int32 i = 0; i < 8; ++i)
 				{
 					const float A = FMath::DegreesToRadians(45.f * i);
 					const FVector Try = GroundAt(GetWorld(), GetActorLocation() + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * Dist, this);
+					if (FMath::Abs(Try.Z - GetActorLocation().Z) > 300.f) continue;
 					const float U = Unevenness(GetWorld(), Try, Fwd);
 					if (U < Best) { Best = U; BestLoc = Try; }
 				}
@@ -407,11 +413,11 @@ void AEncounterActor::SetDueling(bool bOn)
 	{
 		Label->SetVisibility(!bOn);
 	}
-	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 6000.f : 0.f);
-	if (FillLight) FillLight->SetIntensity(bOn ? 3500.f : 0.f);
+	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 2000.f : 0.f);
+	if (FillLight) FillLight->SetIntensity(bOn ? 1200.f : 0.f);
 	for (UPointLightComponent* Glow : { BruteGlow.Get(), CallerGlow.Get() })
 	{
-		if (Glow) { Glow->SetIntensity(bOn ? 9000.f : 2500.f); Glow->SetAttenuationRadius(bOn ? 450.f : 260.f); }
+		if (Glow) { Glow->SetIntensity(bOn ? 4000.f : 2500.f); Glow->SetAttenuationRadius(bOn ? 450.f : 260.f); }
 	}
 }
 
