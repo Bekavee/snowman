@@ -8,6 +8,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/Paths.h"
 
 namespace
 {
@@ -261,6 +262,10 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 		Add(EFloraShape::Cube, EFloraLook::Ice, FTransform(Rot, C, FVector(S * 0.8, S * 0.7, S)), BushCull * 2.f, true);
 	};
 
+	// Once the real CC0 models are imported (SnowmanScatter places them), the
+	// basic-shape trees and bushes in the plain wilds step back to a few.
+	const bool bRealModels = FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("World/PolyHaven/manifest.txt"));
+	const double WildsKeep = bRealModels ? 0.25 : 1.0;
 	const double Half = P.SizeMeters * 0.5 - 250.0;
 	constexpr double Cell = 12.0;
 	int32 Trees = 0, Dead = 0, Bushes = 0, Grass = 0;
@@ -348,7 +353,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 				continue;
 			}
 			const double Alpine = FMath::SmoothStep(380.0, 620.0, H);
-			const double TreeChance = (0.04 + Forest * 0.22) * (1.0 - Alpine * 0.7) * (Slope < 0.3 ? 1.0 : 0.3);
+			const double TreeChance = (0.04 + Forest * 0.22) * (1.0 - Alpine * 0.7) * (Slope < 0.3 ? 1.0 : 0.3) * WildsKeep;
 			if (Roll < TreeChance)
 			{
 				const bool bPine = H > 260.0 || Rng.FRand() < 0.6f;
@@ -356,7 +361,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 				else Broadleaf(JX, JY, Rng.FRand() < 0.12f ? EFloraLook::LeafAutumn : EFloraLook::Leaf);
 				++Trees;
 			}
-			else if (Roll < TreeChance + 0.06 * (1.0 - Alpine))
+			else if (Roll < TreeChance + 0.06 * (1.0 - Alpine) * WildsKeep)
 			{
 				Bush(JX, JY, EFloraLook::Bush);
 				++Bushes;

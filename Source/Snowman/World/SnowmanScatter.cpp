@@ -22,9 +22,9 @@ struct FKindRule
 };
 
 const FKindRule Rules[] = {
-	{ TEXT("tree"), 11.0, 70000, 180000.f, false },
+	{ TEXT("tree"), 14.0, 30000, 120000.f, false },
 	{ TEXT("rock"), 26.0, 20000, 90000.f, true },
-	{ TEXT("bush"), 7.0, 80000, 15000.f, false },
+	{ TEXT("bush"), 10.0, 25000, 12000.f, false },
 	{ TEXT("debris"), 35.0, 6000, 30000.f, true },
 };
 } // namespace
@@ -162,7 +162,7 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 			Layer->SetMobility(EComponentMobility::Static);
 			Layer->SetCullDistances(0, static_cast<int32>(Rule.CullCm));
 			Layer->SetCollisionEnabled(Rule.bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
-			Layer->SetCastShadow(true);
+			Layer->SetCastShadow(Rule.CullCm > 20000.f); // small bushes and debris skip shadows (perf)
 			Layer->RegisterComponent();
 			Layer->AddInstances(PerMesh[M], false, true);
 			Layers.Add(Layer);
