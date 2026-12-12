@@ -29,8 +29,10 @@ enum class EBody : uint8 { Manny, Quinn, Knight, Barbarian, Mage, Rogue,
 	Greystone, Countess, Kwang, Sparrow, Shinbi, Grux, Rampage, Minion };
 enum class EAnim : uint8 { Attack, ChargedAttack, HitReact, Death };
 enum class ERace : uint8 { Human, Elf, Dwarf, Ogre, Fairy };
-// Every weapon is a wand. Wands are cosmetic: tiers only change the look.
+// Weapon tier. Weapons are cosmetic: tier and type only change the look,
+// grip and cast animation. The full weapon set (type + tier) is in WeaponBuilder.h.
 enum class EWeapon : uint8 { Common, Legendary, Relic };
+enum class EWeaponType : uint8 { Wand, Staff, Scepter, Orb, Tome, Spellblade, Sickle, Gauntlet, Lantern };
 enum class EShape : uint8 { Sphere, Cube, Cylinder, Cone };
 
 struct FWeaponInfo
@@ -55,16 +57,21 @@ UMaterialInstanceDynamic* MakeGlow(UObject* Outer, const FLinearColor& Color, fl
 UMaterialInstanceDynamic* MakeSolid(UObject* Outer, const FLinearColor& Color);
 void SetGlow(UMaterialInstanceDynamic* Mat, float Strength);
 
-// Builds a placeholder wand in the right hand of a body, replacing any
-// earlier one. Returns the tip, where spells leave from.
+// Builds a weapon in the hand of a body, replacing any earlier one. Returns
+// the tip, where spells leave from. The tier-only form builds that tier's wand;
+// the id form builds any weapon from SnowmanWeapons::All().
 USceneComponent* AttachWeapon(USkeletalMeshComponent* Body, EWeapon Weapon, const FLinearColor& Glow);
+USceneComponent* AttachWeapon(USkeletalMeshComponent* Body, const FString& WeaponId, const FLinearColor& Glow);
 
 // Placeholder armor built from shapes on the body's bones. Slot: 0 hat, 1 arms,
 // 2 chest, 3 legs and boots. Tier: 0 common, 1 legendary, 2 relic. Tier < 0 removes it.
 void AttachArmor(USkeletalMeshComponent* Body, int32 Slot, int32 Tier, const FLinearColor& Accent);
 
 // Cast animation (the same for every wand). Big = rank 5 and up, or a Legendary card.
-void PlayCast(USkeletalMeshComponent* Mesh, EWeapon Weapon, bool bBig);
+// Type picks the clip weight from SnowmanWeapons::CastStyleFor: StaffSlam,
+// Punch and Slash always use the heavy (ultimate) clip, Flick, Raise and Read
+// the light one unless the card is big.
+void PlayCast(USkeletalMeshComponent* Mesh, EWeapon Weapon, bool bBig, EWeaponType Type = EWeaponType::Wand);
 
 struct FRaceInfo
 {

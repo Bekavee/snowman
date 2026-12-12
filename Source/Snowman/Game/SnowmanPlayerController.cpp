@@ -17,6 +17,7 @@
 #include "SpellFx.h"
 #include "PlayerProfile.h"
 #include "SBackpack.h"
+#include "WeaponBuilder.h"
 #include "DuelCore.h"
 #include "Camera/CameraActor.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -349,7 +350,7 @@ void ASnowmanPlayerController::BeginPlay()
 		FTimerHandle Handle;
 		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([]() { FPlatformMisc::RequestExit(false, TEXT("QuitAfter")); }), QuitAfter, false);
 	}
-	// Test shortcut: -AutoBegin [-Race=Elf] [-Weapon=Relic] [-AutoDuel] skips the
+	// Test shortcut: -AutoBegin [-Race=Elf] [-Weapon=Relic|kingsbane] [-AutoDuel] skips the
 	// creation screen (and with -AutoDuel starts the first duel right away).
 	if (FParse::Param(FCommandLine::Get(), TEXT("AutoBegin")))
 	{
@@ -370,7 +371,11 @@ void ASnowmanPlayerController::BeginPlay()
 		{
 			Char->SetRace(Race);
 		}
-		Profile->Wand = Weapon;
+		Profile->WeaponId = SnowmanWeapons::Default(SnowmanVisuals::EWeaponType::Wand, Weapon).Id;
+		if (const SnowmanWeapons::FWeaponDef* ById = SnowmanWeapons::Find(WeaponName))
+		{
+			Profile->WeaponId = ById->Id; // any weapon by id, e.g. -Weapon=ferryman_light
+		}
 		ApplyLoadout();
 		SetInputMode(FInputModeGameOnly());
 		SpawnFirstEncounter();
@@ -395,7 +400,7 @@ void ASnowmanPlayerController::ShowRacePicker()
 				{
 					Char->SetRace(Race);
 				}
-				PC->Profile->Wand = Weapon;
+				PC->Profile->WeaponId = SnowmanWeapons::Default(SnowmanVisuals::EWeaponType::Wand, Weapon).Id;
 				PC->ApplyLoadout();
 				PC->HideRacePicker();
 				PC->SpawnFirstEncounter();
@@ -501,7 +506,18 @@ void ASnowmanPlayerController::OnDuelEvent(const SnowmanDuel::DuelEvent& E)
 		// Caster side: the weapon's cast animation, a burst at the weapon, then
 		// the spell plays out on the field.
 		const bool bBig = Card && (Card->Rank >= 5 || Card->Legendary);
-		PlayCast(FigureFor(E.Source), WeaponFor(E.Source), bBig);
+		SnowmanVisuals::EWeaponType CastType = SnowmanVisuals::EWeaponType::Wand;
+		if (Session.IsValid() && E.Source == Session->GetPlayerIndex())
+		{
+			if (const ASnowmanCharacter* Char = Cast<ASnowmanCharacter>(GetPawn()))
+			{
+				if (const SnowmanWeapons::FWeaponDef* Def = SnowmanWeapons::Find(Char->GetWeaponId()))
+				{
+					CastType = Def->Type;
+				}
+			}
+		}
+		PlayCast(FigureFor(E.Source), WeaponFor(E.Source), bBig, CastType);
 		// A slow push-in while the spell plays (further for big spells).
 		if (Card)
 		{
@@ -651,7 +667,7 @@ void ASnowmanPlayerController::ApplyLoadout()
 	{
 		return;
 	}
-	Char->SetWeapon(Profile->Wand);
+	Char->SetWeaponId(Profile->WeaponId);
 	for (EGearSlot Slot : { EGearSlot::Hat, EGearSlot::Arms, EGearSlot::Chest, EGearSlot::Legs })
 	{
 		const FGearItem* Item = FindGear(Profile->Equipped.FindRef(Slot));

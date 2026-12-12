@@ -61,8 +61,11 @@ struct FPlayerProfile
 	TArray<FString>& Deck() { return Cups[EquippedCup].Cards; }
 	const TArray<FString>& Deck() const { return Cups[EquippedCup].Cards; }
 	int32 MaxDeck() const { return Cups[EquippedCup].MaxCards; }
-	TArray<SnowmanVisuals::EWeapon> Wands;
-	SnowmanVisuals::EWeapon Wand = SnowmanVisuals::EWeapon::Common; // everyone starts with the Common wand
+	// Weapons owned and equipped, by SnowmanWeapons id (Game/WeaponBuilder.h).
+	// Cosmetic only. Everyone starts with the Ashwood Wand equipped.
+	TArray<FString> Weapons;
+	FString WeaponId = TEXT("ashwood_wand");
+	SnowmanVisuals::EWeapon WeaponTier() const;
 	TArray<FString> Gear;                 // armor pieces owned
 	TMap<EGearSlot, FString> Equipped;    // slot -> item id
 	int32 Gold = 0;                       // from loot; spent at spell trainers (Interact/)
@@ -78,10 +81,12 @@ struct FPlayerProfile
 	bool AddToDeck(const FString& Id, FString& OutWhy);
 	bool RemoveFromDeck(const FString& Id, FString& OutWhy);
 
-	// Only a Relic wand grants a Legendary card; the player picks which one.
+	// Only a Relic weapon grants a Legendary card. A Relic whose own card is
+	// built uses it; otherwise the player picks one of RelicSpells().
 	FString RelicSpell = TEXT("sunfall");
 	static const TArray<FString>& RelicSpells();
 	FString RelicCardForWand() const;
+	bool RelicCardIsPicked() const;
 
 	static constexpr int32 BaseHealth = 900;
 	FCharacterStats Stats() const;

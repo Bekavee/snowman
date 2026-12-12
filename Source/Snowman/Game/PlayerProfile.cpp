@@ -1,4 +1,5 @@
 #include "PlayerProfile.h"
+#include "WeaponBuilder.h"
 
 const TArray<FGearItem>& GearCatalog()
 {
@@ -108,7 +109,12 @@ FPlayerProfile::FPlayerProfile()
 	FCup Third{ TEXT("Deck 3"), Ember.Cards, 24 };
 	Cups = { Ember, Spark, Third };
 	EquippedCup = 0;
-	Wands = { SnowmanVisuals::EWeapon::Common, SnowmanVisuals::EWeapon::Legendary, SnowmanVisuals::EWeapon::Relic };
+	// Prototype: own the whole weapon set so every look can be tried. Later the
+	// Legendary and Relic weapons come from loot like armor.
+	for (const SnowmanWeapons::FWeaponDef& W : SnowmanWeapons::All())
+	{
+		Weapons.Add(W.Id);
+	}
 	for (const FGearItem& G : GearCatalog())
 	{
 		// New characters own only the Common set; Legendary and Relic pieces are looted (Branden, 2026-12-12).
@@ -170,9 +176,26 @@ const TArray<FString>& FPlayerProfile::RelicSpells()
 	return All;
 }
 
+SnowmanVisuals::EWeapon FPlayerProfile::WeaponTier() const
+{
+	const SnowmanWeapons::FWeaponDef* W = SnowmanWeapons::Find(WeaponId);
+	return W ? W->Tier : SnowmanVisuals::EWeapon::Common;
+}
+
+bool FPlayerProfile::RelicCardIsPicked() const
+{
+	const SnowmanWeapons::FWeaponDef* W = SnowmanWeapons::Find(WeaponId);
+	return W && W->Tier == SnowmanVisuals::EWeapon::Relic && FString(W->CardId).IsEmpty();
+}
+
 FString FPlayerProfile::RelicCardForWand() const
 {
-	return Wand == SnowmanVisuals::EWeapon::Relic ? RelicSpell : FString();
+	const SnowmanWeapons::FWeaponDef* W = SnowmanWeapons::Find(WeaponId);
+	if (!W || W->Tier != SnowmanVisuals::EWeapon::Relic)
+	{
+		return FString();
+	}
+	return FString(W->CardId).IsEmpty() ? RelicSpell : FString(W->CardId);
 }
 
 FCharacterStats FPlayerProfile::Stats() const

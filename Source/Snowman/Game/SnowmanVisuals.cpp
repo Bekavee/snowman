@@ -1,5 +1,6 @@
 #include "SnowmanVisuals.h"
 #include "SpellFx.h"
+#include "WeaponBuilder.h"
 
 #include "Animation/AnimInstance.h"
 #include "Camera/PlayerCameraManager.h"
@@ -290,28 +291,7 @@ UAnimSequenceBase* AnimByName(const TCHAR* Name, const FRig& Rig)
 {
 	return LoadAnimFor(FString::Printf(TEXT("Anims/Unarmed/Attack/%s"), Name), Rig);
 }
-// How a weapon sits in the hand. Weapon parts are modeled with +Z as the long
-// axis from the grip. Tunable from the command line for quick checks:
-// -WeaponGrip=P/Y/R (degrees; FParse stops at commas).
-FRotator WeaponGrip()
-{
-	static FRotator Grip = []()
-	{
-		FRotator R(0.f, 90.f, 0.f);
-		FString Value;
-		if (FParse::Value(FCommandLine::Get(), TEXT("WeaponGrip="), Value))
-		{
-			TArray<FString> P;
-			Value.ParseIntoArray(P, TEXT("/"));
-			if (P.Num() == 3)
-			{
-				R = FRotator(FCString::Atof(*P[0]), FCString::Atof(*P[1]), FCString::Atof(*P[2]));
-			}
-		}
-		return R;
-	}();
-	return Grip;
-}
+
 }
 
 namespace SnowmanVisuals
@@ -605,81 +585,12 @@ void SetGlow(UMaterialInstanceDynamic* Mat, float Strength)
 
 USceneComponent* AttachWeapon(USkeletalMeshComponent* Body, EWeapon Weapon, const FLinearColor& Glow)
 {
-	AActor* Owner = Body ? Body->GetOwner() : nullptr;
-	if (!Owner)
-	{
-		return nullptr;
-	}
-	static const FName WeaponTag(TEXT("SnowmanWeapon"));
-	TArray<USceneComponent*> Old;
-	Owner->GetComponents<USceneComponent>(Old);
-	for (USceneComponent* C : Old)
-	{
-		if (C->ComponentHasTag(WeaponTag) && C->GetAttachParent() == Body)
-		{
-			TArray<USceneComponent*> Children;
-			C->GetChildrenComponents(true, Children);
-			for (USceneComponent* Child : Children)
-			{
-				Child->DestroyComponent();
-			}
-			C->DestroyComponent();
-		}
-	}
+	return SnowmanWeapons::Attach(Body, SnowmanWeapons::Default(EWeaponType::Wand, Weapon).Id, Glow);
+}
 
-	USceneComponent* Root = NewObject<USceneComponent>(Owner);
-	Root->ComponentTags.Add(WeaponTag);
-	Root->SetupAttachment(Body, TEXT("hand_r"));
-	Root->SetRelativeRotation(WeaponGrip());
-	Root->RegisterComponent();
-
-	auto Part = [&](EShape Shape, const FVector& Loc, const FVector& Scale, const FLinearColor& Color, float Strength)
-	{
-		UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(Owner);
-		M->SetStaticMesh(ShapeMesh(Shape));
-		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		M->SetCastShadow(false);
-		M->SetupAttachment(Root);
-		M->SetRelativeLocation(Loc);
-		M->SetRelativeScale3D(Scale);
-		M->SetMaterial(0, MakeGlow(M, Color, Strength));
-		M->RegisterComponent();
-	};
-	const FLinearColor Wood(0.16f, 0.08f, 0.03f);
-	const FLinearColor Silver(0.6f, 0.65f, 0.75f);
-	const FLinearColor Gold(1.f, 0.72f, 0.2f);
-	float TipZ = 34.f;
-	switch (Weapon)
-	{
-	case EWeapon::Common:
-		Part(EShape::Cylinder, FVector(0.f, 0.f, 12.f), FVector(0.025f, 0.025f, 0.42f), Wood, 0.6f);
-		Part(EShape::Sphere, FVector(0.f, 0.f, 34.f), FVector(0.07f), Glow, 8.f);
-		break;
-	case EWeapon::Legendary:
-		Part(EShape::Cylinder, FVector(0.f, 0.f, 14.f), FVector(0.028f, 0.028f, 0.48f), Wood * 0.6f, 0.6f);
-		Part(EShape::Cylinder, FVector(0.f, 0.f, 4.f), FVector(0.036f, 0.036f, 0.03f), Silver, 2.f);
-		Part(EShape::Cylinder, FVector(0.f, 0.f, 24.f), FVector(0.036f, 0.036f, 0.03f), Silver, 2.f);
-		Part(EShape::Cone, FVector(0.f, 0.f, 42.f), FVector(0.07f, 0.07f, 0.14f), Glow, 14.f);
-		TipZ = 46.f;
-		break;
-	case EWeapon::Relic:
-		Part(EShape::Cylinder, FVector(0.f, 0.f, 14.f), FVector(0.03f, 0.03f, 0.5f), FLinearColor(0.05f, 0.03f, 0.06f), 0.6f);
-		for (int32 i = 0; i < 4; ++i)
-		{
-			Part(EShape::Cylinder, FVector(0.f, 0.f, 0.f + i * 9.f), FVector(0.04f, 0.04f, 0.025f), Gold, 3.f);
-		}
-		Part(EShape::Cone, FVector(0.f, 0.f, 38.f), FVector(0.06f, 0.06f, 0.08f), Gold, 3.f);
-		Part(EShape::Sphere, FVector(0.f, 0.f, 50.f), FVector(0.09f), Glow, 22.f);
-		Part(EShape::Sphere, FVector(0.f, 0.f, 50.f), FVector(0.16f), Gold, 1.2f);
-		TipZ = 50.f;
-		break;
-	}
-	USceneComponent* Tip = NewObject<USceneComponent>(Owner);
-	Tip->ComponentTags.Add(TEXT("SnowmanWeaponTip"));
-	Tip->SetupAttachment(Root);
-	Tip->SetRelativeLocation(FVector(0.f, 0.f, TipZ));
-	Tip->RegisterComponent();
-	return Tip;
+USceneComponent* AttachWeapon(USkeletalMeshComponent* Body, const FString& WeaponId, const FLinearColor& Glow)
+{
+	return SnowmanWeapons::Attach(Body, WeaponId, Glow);
 }
 
 void AttachArmor(USkeletalMeshComponent* Body, int32 Slot, int32 Tier, const FLinearColor& Accent)
@@ -760,11 +671,24 @@ void AttachArmor(USkeletalMeshComponent* Body, int32 Slot, int32 Tier, const FLi
 	}
 }
 
-void PlayCast(USkeletalMeshComponent* Mesh, EWeapon Weapon, bool bBig)
+void PlayCast(USkeletalMeshComponent* Mesh, EWeapon Weapon, bool bBig, EWeaponType Type)
 {
 	if (!Mesh)
 	{
 		return;
+	}
+	// Heavy weapons (staff slam, gauntlet punch, sickle slash) swing the big
+	// clip even on small cards, played faster and cut shorter.
+	using SnowmanWeapons::ECastStyle;
+	const ECastStyle Style = SnowmanWeapons::CastStyleFor(Type);
+	const bool bHeavy = Style == ECastStyle::StaffSlam || Style == ECastStyle::Punch || Style == ECastStyle::Slash;
+	if (bHeavy && !bBig)
+	{
+		if (UAnimSequenceBase* Heavy = HeroClip(Mesh, EHeroClip::CastBig))
+		{
+			PlayClip(Mesh, Heavy, 1.45f * SpellFx::SpellSpeed, false, 1.6f);
+			return;
+		}
 	}
 	// The hero's own ability clip: a big one (ultimate, R) for rank 5+ and
 	// Legendary cards, a quick one (Q, primary) for the rest. Kept within the
