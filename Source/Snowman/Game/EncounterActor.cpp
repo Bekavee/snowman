@@ -80,19 +80,44 @@ void AEncounterActor::BeginPlay()
 	SetActorLocation(GroundAt(GetWorld(), GetActorLocation(), this));
 
 	// Bodies come from the Paragon heroes, picked from the spot so an encounter
-	// always looks the same. Surface: brutes from the big heroes, casters from the
-	// slight ones and the minion. Underground (IsUnderground, the cavern): demon
-	// looks, Rampage or Grux as the beast and the Countess as the vampire witch,
-	// with ember-red glow.
+	// always looks the same, by the zone's theme (GetTheme; underground is Demon).
+	// Sevarog, Khaimera and Morigesh aren't installed yet: once they are, they
+	// join Demon/Haunted. Until then each theme uses the closest installed heroes.
 	using SnowmanVisuals::EBody;
 	const FVector Spot = GetActorLocation();
 	const uint32 Seed = GetTypeHash(FIntVector(FMath::FloorToInt(Spot.X / 100.f), FMath::FloorToInt(Spot.Y / 100.f), FMath::FloorToInt(Spot.Z / 100.f)));
-	const bool bDemon = IsUnderground();
-	static const EBody SurfaceBrutes[] = { EBody::Rampage, EBody::Grux, EBody::Kwang, EBody::Greystone };
-	static const EBody SurfaceCasters[] = { EBody::Minion, EBody::Sparrow, EBody::Shinbi };
-	static const EBody DemonBrutes[] = { EBody::Rampage, EBody::Grux };
-	const EBody Brute = bDemon ? DemonBrutes[Seed % UE_ARRAY_COUNT(DemonBrutes)] : SurfaceBrutes[Seed % UE_ARRAY_COUNT(SurfaceBrutes)];
-	const EBody Caller = bDemon ? EBody::Countess : SurfaceCasters[(Seed / 7) % UE_ARRAY_COUNT(SurfaceCasters)];
+	const ETheme Zone = GetTheme();
+	auto Pick = [Seed](std::initializer_list<EBody> Pool, uint32 Salt) { return Pool.begin()[(Seed / Salt) % Pool.size()]; };
+	EBody Brute = EBody::Rampage;
+	EBody Caller = EBody::Minion;
+	FLinearColor ZoneGlow = FLinearColor::Transparent; // transparent: element colors
+	switch (Zone)
+	{
+	case ETheme::Demon:   // hellish beasts and the vampire witch, ember light
+		Brute = Pick({ EBody::Rampage, EBody::Grux }, 1);
+		Caller = Pick({ EBody::Countess, EBody::Minion }, 7);
+		ZoneGlow = FLinearColor(1.f, 0.22f, 0.04f);
+		break;
+	case ETheme::Haunted: // ghouls and wraiths: the dusk minion and the Countess, sickly green light
+		Brute = Pick({ EBody::Minion, EBody::Grux }, 1);
+		Caller = EBody::Countess;
+		ZoneGlow = FLinearColor(0.35f, 1.f, 0.55f);
+		break;
+	case ETheme::Bright:  // Sunmeadow: the lightest heroes for now (gap: no whimsical models yet), warm gold
+		Brute = Pick({ EBody::Greystone, EBody::Kwang }, 1);
+		Caller = Pick({ EBody::Shinbi, EBody::Sparrow }, 7);
+		ZoneGlow = FLinearColor(1.f, 0.85f, 0.45f);
+		break;
+	case ETheme::Peak:    // the wyvern peak: Rampage or Grux as the boss, icy light
+		Brute = Pick({ EBody::Rampage, EBody::Grux }, 1);
+		Caller = Pick({ EBody::Kwang, EBody::Greystone }, 7);
+		ZoneGlow = FLinearColor(0.55f, 0.8f, 1.f);
+		break;
+	default:              // Wilds: the normal pool
+		Brute = Pick({ EBody::Rampage, EBody::Grux, EBody::Kwang, EBody::Greystone }, 1);
+		Caller = Pick({ EBody::Minion, EBody::Sparrow, EBody::Shinbi }, 7);
+		break;
+	}
 	// Rampage and Grux are huge; the others stand at about player size.
 	auto BruteScale = [](EBody B) { return (B == EBody::Rampage || B == EBody::Grux) ? 0.75f : 0.95f; };
 	SnowmanVisuals::ApplyBody(BruteBody, Brute, BruteScale(Brute), 0.f);
@@ -111,9 +136,9 @@ void AEncounterActor::BeginPlay()
 		Rel.Z = FMath::Clamp(Feet.Z - GetActorLocation().Z, -250.f, 250.f);
 		Body->SetRelativeLocation(Rel);
 	}
-	const FLinearColor Ember(1.f, 0.22f, 0.04f);
-	BruteGlow->SetLightColor(bDemon ? Ember : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
-	CallerGlow->SetLightColor(bDemon ? Ember : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
+	const bool bZoneGlow = ZoneGlow.A > 0.f;
+	BruteGlow->SetLightColor(bZoneGlow ? ZoneGlow : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
+	CallerGlow->SetLightColor(bZoneGlow ? ZoneGlow : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
 	SnowmanVisuals::AttachWeapon(BruteBody, GetWeapon(0), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
 	SnowmanVisuals::AttachWeapon(CallerBody, GetWeapon(1), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
 	BuildCircle();
