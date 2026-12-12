@@ -21,6 +21,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "SnowmanPlayerController.h"
 
 ASnowmanWorldGameMode::ASnowmanWorldGameMode()
 {
@@ -161,8 +162,9 @@ void ASnowmanWorldGameMode::Tick(float DeltaSeconds)
 		PlacePlayers();
 	}
 
-	// Fly mode is off while a menu or duel has the mouse.
-	if (PC->bShowMouseCursor)
+	// World keys are off while a menu has the mouse or a duel is running.
+	const ASnowmanPlayerController* SPC = Cast<ASnowmanPlayerController>(PC);
+	if (PC->bShowMouseCursor || (SPC && SPC->IsInDuel()))
 	{
 		return;
 	}

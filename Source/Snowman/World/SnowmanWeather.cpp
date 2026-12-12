@@ -15,6 +15,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "SnowmanPlayerController.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
@@ -383,11 +384,13 @@ void ASnowmanWeather::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	if (PC && !PC->bShowMouseCursor && PC->WasInputKeyJustPressed(EKeys::N))
+	const ASnowmanPlayerController* SPC = Cast<ASnowmanPlayerController>(PC);
+	const bool bKeys = PC && !PC->bShowMouseCursor && !(SPC && SPC->IsInDuel());
+	if (bKeys && PC->WasInputKeyJustPressed(EKeys::N))
 	{
 		NextWeather();
 	}
-	if (PC && !PC->bShowMouseCursor && PC->WasInputKeyJustPressed(EKeys::T))
+	if (bKeys && PC->WasInputKeyJustPressed(EKeys::T))
 	{
 		Hour = FMath::Fmod(Hour + 3.f, 24.f);
 		UE_LOG(LogSnowmanWorld, Log, TEXT("Time of day: %.1f"), Hour);
