@@ -93,7 +93,7 @@ void ASnowmanLamps::Build(const ASnowmanTerrain& Terrain, const ASnowmanCity* Ci
 	{
 		const FVector2D Dir = To.GetSafeNormal();
 		const FVector2D Side(-Dir.Y, Dir.X);
-		const double Len = To.Size() - 330.0 * (To.Equals(FVector2D(terrain::ZoneLayout::CityX, terrain::ZoneLayout::CityY)) ? 1.0 : 0.0);
+		const double Len = To.Size() - terrain::ZoneLayout::CityR * (To.Equals(FVector2D(terrain::ZoneLayout::CityX, terrain::ZoneLayout::CityY)) ? 1.0 : 0.0);
 		int32 N = 0;
 		for (double D = 60.0; D < Len - 20.0; D += 75.0, ++N)
 		{

@@ -127,7 +127,7 @@ ZoneWeights Generator::Zones(double X, double Y) const
 	W.Bright = Disc(L::BrightX, L::BrightY, L::BrightR, 0.25);
 	W.Peak = Disc(L::PeakX, L::PeakY, L::PeakR, 0.2);
 	const double CD = std::sqrt((X - L::CityX) * (X - L::CityX) + (Y - L::CityY) * (Y - L::CityY));
-	W.City = 1.0 - Smooth(L::CityR, L::CityR * 2.1, CD);
+	W.City = 1.0 - Smooth(L::CityR, L::CityR + 250.0, CD);
 	W.Desert = Disc(L::DesertX, L::DesertY, L::DesertR, 0.25);
 	W.Fae = Disc(L::FaeX, L::FaeY, L::FaeR, 0.3);
 	return W;
