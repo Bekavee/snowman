@@ -4,6 +4,7 @@
 #include "SnowmanWeather.h"
 #include "SnowmanFloatingIsland.h"
 #include "SnowmanUnderworld.h"
+#include "SnowmanScatter.h"
 #include "CaveLayout.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -42,6 +43,14 @@ void ASnowmanWorldGameMode::StartPlay()
 		if (ASnowmanFloatingIsland* Island = GetWorld()->SpawnActor<ASnowmanFloatingIsland>(FVector(260000.f, -190000.f, 110000.f), FRotator::ZeroRotator))
 		{
 			Island->Build(*Terrain->GetGenerator(), Terrain->GetGroundMaterial());
+		}
+	}
+	// Trees, rocks and undergrowth (if the free models have been imported).
+	if (Terrain)
+	{
+		if (ASnowmanScatter* Scatter = GetWorld()->SpawnActor<ASnowmanScatter>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Scatter->Build(*Terrain);
 		}
 	}
 	// The cave and the underground world.

@@ -28,6 +28,9 @@ Build: `<Engine>\Engine\Build\BatchFiles\Build.bat SnowmanEditor Win64 Developme
   down to a hellish cavern 300 m underground (obsidian, lava cracks, hellfire spikes, lava lake, falling embers). `-Start=Cave|Underworld|Island` spawns you there.
 - `Tools/fetch_world_textures.ps1` - downloads CC0 ground photo textures (Poly Haven) into `Content/WorldTextures/` (gitignored);
   the terrain blends them over its painted colors when present.
+- `Tools/fetch_world_models.ps1` + `Tools/import_world_models.py` - CC0 Poly Haven trees, rocks, bushes, logs: download, then import
+  (`UnrealEditor-Cmd.exe Snowman.uproject -run=pythonscript -script=<abs path>/Tools/import_world_models.py`).
+  `SnowmanScatter` places them over the terrain at startup. Imported assets are gitignored (PC only).
 - `Tools/terrain_preview/` - renders preview pictures of the terrain without Unreal.
 
 ## Interaction (loot, chests, NPCs, spell trainers)

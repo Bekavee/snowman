@@ -1,0 +1,169 @@
+#include "SnowmanScatter.h"
+
+#include "CaveLayout.h"
+#include "SnowmanTerrain.h"
+#include "TerrainGen.h"
+
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
+namespace
+{
+struct FKindRule
+{
+	const TCHAR* Kind;
+	double Spacing;   // meters between candidate spots
+	int32 Max;        // instance cap for this kind
+	float CullCm;     // draw distance
+	bool bCollide;
+};
+
+const FKindRule Rules[] = {
+	{ TEXT("tree"), 11.0, 70000, 180000.f, false },
+	{ TEXT("rock"), 26.0, 20000, 90000.f, true },
+	{ TEXT("bush"), 7.0, 80000, 15000.f, false },
+	{ TEXT("debris"), 35.0, 6000, 30000.f, true },
+};
+} // namespace
+
+ASnowmanScatter::ASnowmanScatter()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
+{
+	const terrain::Generator* Gen = Terrain.GetGenerator();
+	const terrain::CaveLayout* Cave = Terrain.GetCave();
+	if (!Gen)
+	{
+		return;
+	}
+	const double Start = FPlatformTime::Seconds();
+	const FString Manifest = FPaths::ProjectContentDir() / TEXT("World/PolyHaven/manifest.txt");
+	TArray<FString> Lines;
+	if (!FFileHelper::LoadFileToStringArray(Lines, *Manifest))
+	{
+		UE_LOG(LogSnowmanWorld, Log, TEXT("No world models yet (%s). Run Tools/fetch_world_models.ps1 then Tools/import_world_models.py."), *Manifest);
+		return;
+	}
+	TMap<FString, TArray<UStaticMesh*>> ByKind;
+	for (const FString& Line : Lines)
+	{
+		FString Kind, Path;
+		if (Line.TrimStartAndEnd().Split(TEXT(" "), &Kind, &Path))
+		{
+			if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path))
+			{
+				ByKind.FindOrAdd(Kind).Add(Mesh);
+			}
+			else
+			{
+				UE_LOG(LogSnowmanWorld, Warning, TEXT("World model missing: %s"), *Path);
+			}
+		}
+	}
+
+	const terrain::Params& P = Gen->GetParams();
+	const double Half = P.SizeMeters * 0.5 - 300.0; // skip the outer wall of peaks
+	const FVector Base = Terrain.GetActorLocation();
+	FRandomStream Rng(P.Seed ^ 0x5CA77E2u);
+	int32 Total = 0;
+
+	for (const FKindRule& Rule : Rules)
+	{
+		const TArray<UStaticMesh*>* Meshes = ByKind.Find(Rule.Kind);
+		if (!Meshes || Meshes->Num() == 0)
+		{
+			continue;
+		}
+		TArray<TArray<FTransform>> PerMesh;
+		PerMesh.SetNum(Meshes->Num());
+		int32 Placed = 0;
+		const FString KindName(Rule.Kind);
+		for (double Y = -Half; Y < Half && Placed < Rule.Max; Y += Rule.Spacing)
+		{
+			for (double X = -Half; X < Half && Placed < Rule.Max; X += Rule.Spacing)
+			{
+				const double JX = X + Rng.FRandRange(-0.45f, 0.45f) * Rule.Spacing;
+				const double JY = Y + Rng.FRandRange(-0.45f, 0.45f) * Rule.Spacing;
+				const double H = Gen->Height(JX, JY);
+				if (H < P.WaterLevel + 1.5 || JX * JX + JY * JY < 70.0 * 70.0)
+				{
+					continue; // lakes and the start meadow stay clear
+				}
+				if (Cave && (Cave->InTunnel(JX, JY, H, -12.0) || Cave->InTunnel(JX, JY, H - 6.0, -12.0)))
+				{
+					continue; // keep the cave mouth open
+				}
+				const double DX = (Gen->Height(JX + 3.0, JY) - Gen->Height(JX - 3.0, JY)) / 6.0;
+				const double DY = (Gen->Height(JX, JY + 3.0) - Gen->Height(JX, JY - 3.0)) / 6.0;
+				const double Slope = 1.0 - 1.0 / FMath::Sqrt(DX * DX + DY * DY + 1.0);
+				const double Forest = FMath::SmoothStep(-0.15, 0.35, Gen->Fbm(JX / 650.0 + 12.0, JY / 650.0 - 4.0, 3)) * 0.8 + Gen->Gloom(JX, JY, H) * 0.5;
+				double Chance = 0.0;
+				if (KindName == TEXT("tree"))
+				{
+					Chance = (H < 480.0 && Slope < 0.3) ? Forest * 0.7 * (1.0 - FMath::SmoothStep(380.0, 480.0, H)) : 0.0;
+				}
+				else if (KindName == TEXT("rock"))
+				{
+					Chance = (H < 700.0) ? 0.06 + FMath::SmoothStep(0.15, 0.45, Slope) * 0.5 : 0.02;
+				}
+				else if (KindName == TEXT("bush"))
+				{
+					Chance = (H < 450.0 && Slope < 0.35) ? Forest * 0.45 + 0.04 : 0.0;
+				}
+				else
+				{
+					Chance = (H < 450.0 && Slope < 0.3) ? Forest * 0.35 : 0.0;
+				}
+				if (Rng.FRand() >= Chance)
+				{
+					continue;
+				}
+				const bool bRock = KindName == TEXT("rock");
+				const float Scale = bRock ? Rng.FRandRange(0.6f, 2.8f) : Rng.FRandRange(0.75f, 1.35f);
+				FRotator Rot(0.f, Rng.FRandRange(0.f, 360.f), 0.f);
+				if (bRock || KindName == TEXT("debris"))
+				{
+					// Lean with the ground.
+					Rot.Pitch = FMath::RadiansToDegrees(FMath::Atan(DX)) * -0.7f;
+					Rot.Roll = FMath::RadiansToDegrees(FMath::Atan(DY)) * 0.7f;
+				}
+				else
+				{
+					Rot.Pitch = Rng.FRandRange(-3.f, 3.f);
+					Rot.Roll = Rng.FRandRange(-3.f, 3.f);
+				}
+				const double Sink = bRock ? 0.3 * Scale : 0.4;
+				const FVector At = Base + FVector(JX, JY, H - Sink) * 100.0;
+				PerMesh[Rng.RandRange(0, Meshes->Num() - 1)].Add(FTransform(Rot, At, FVector(Scale)));
+				++Placed;
+			}
+		}
+		for (int32 M = 0; M < Meshes->Num(); ++M)
+		{
+			if (PerMesh[M].Num() == 0)
+			{
+				continue;
+			}
+			UHierarchicalInstancedStaticMeshComponent* Layer = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+			Layer->SetupAttachment(RootComponent);
+			Layer->SetStaticMesh((*Meshes)[M]);
+			Layer->SetMobility(EComponentMobility::Static);
+			Layer->SetCullDistances(0, static_cast<int32>(Rule.CullCm));
+			Layer->SetCollisionEnabled(Rule.bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+			Layer->SetCastShadow(true);
+			Layer->RegisterComponent();
+			Layer->AddInstances(PerMesh[M], false, true);
+			Layers.Add(Layer);
+		}
+		UE_LOG(LogSnowmanWorld, Log, TEXT("Scatter: %d %s from %d models"), Placed, Rule.Kind, Meshes->Num());
+		Total += Placed;
+	}
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Scatter done: %d instances in %.1f s"), Total, FPlatformTime::Seconds() - Start);
+}
