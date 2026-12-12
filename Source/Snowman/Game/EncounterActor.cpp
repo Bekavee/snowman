@@ -290,6 +290,11 @@ void AEncounterActor::BuildCircle()
 void AEncounterActor::SetDueling(bool bOn)
 {
 	CircleTarget = bOn ? 1.6f : 0.5f;
+	// The world label overlaps the fighters' own nameplates during the duel.
+	if (Label)
+	{
+		Label->SetVisibility(!bOn);
+	}
 }
 
 void AEncounterActor::Tick(float DeltaSeconds)
