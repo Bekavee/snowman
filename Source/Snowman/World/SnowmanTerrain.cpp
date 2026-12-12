@@ -13,9 +13,20 @@
 #include "UObject/ConstructorHelpers.h"
 #include "UObject/StrongObjectPtr.h"
 #if WITH_EDITOR
+#include "RuntimeMaterial.h"
+#include "Materials/MaterialExpressionComponentMask.h"
 #include "Materials/MaterialExpressionConstant.h"
+#include "Materials/MaterialExpressionConstant3Vector.h"
+#include "Materials/MaterialExpressionDivide.h"
+#include "Materials/MaterialExpressionLinearInterpolate.h"
+#include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionPower.h"
+#include "Materials/MaterialExpressionSaturate.h"
+#include "Materials/MaterialExpressionScalarParameter.h"
+#include "Materials/MaterialExpressionSubtract.h"
 #include "Materials/MaterialExpressionVertexColor.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
+#include "Materials/MaterialExpressionWorldPosition.h"
 #endif
 
 DEFINE_LOG_CATEGORY(LogSnowmanWorld);
@@ -38,21 +49,73 @@ UMaterialInterface* GroundMaterial()
 	}
 	bTried = true;
 #if WITH_EDITOR
+	using snowman_world::NewExpr;
 	UMaterial* Mat = NewObject<UMaterial>(GetTransientPackage(), TEXT("M_SnowmanGround"));
-	UMaterialExpressionVertexColor* VC = NewObject<UMaterialExpressionVertexColor>(Mat);
-	UMaterialExpressionConstant* Gamma = NewObject<UMaterialExpressionConstant>(Mat);
-	Gamma->R = 2.2f; // vertex colors are stored as sRGB bytes
-	UMaterialExpressionPower* Pow = NewObject<UMaterialExpressionPower>(Mat);
-	Pow->Base.Connect(0, VC);
-	Pow->Exponent.Connect(0, Gamma);
-	UMaterialExpressionConstant* Rough = NewObject<UMaterialExpressionConstant>(Mat);
-	Rough->R = 0.92f;
-	for (UMaterialExpression* Expr : TArray<UMaterialExpression*>{ VC, Gamma, Pow, Rough })
-	{
-		Expr->Material = Mat;
-		Mat->GetExpressionCollection().AddExpression(Expr);
-	}
-	Mat->GetEditorOnlyData()->BaseColor.Connect(0, Pow);
+
+	// Painted vertex colors (stored as sRGB bytes).
+	UMaterialExpressionVertexColor* VC = NewExpr<UMaterialExpressionVertexColor>(Mat);
+	UMaterialExpressionPower* Linear = NewExpr<UMaterialExpressionPower>(Mat);
+	Linear->Base.Connect(0, VC);
+	Linear->ConstExponent = 2.2f;
+
+	// Wetness (rain): darker and shinier ground.
+	UMaterialExpressionScalarParameter* Wet = NewExpr<UMaterialExpressionScalarParameter>(Mat);
+	Wet->ParameterName = TEXT("Wetness");
+	Wet->DefaultValue = 0.f;
+	UMaterialExpressionLinearInterpolate* Darken = NewExpr<UMaterialExpressionLinearInterpolate>(Mat);
+	Darken->ConstA = 1.f;
+	Darken->ConstB = 0.55f;
+	Darken->Alpha.Connect(0, Wet);
+	UMaterialExpressionMultiply* WetColor = NewExpr<UMaterialExpressionMultiply>(Mat);
+	WetColor->A.Connect(0, Linear);
+	WetColor->B.Connect(0, Darken);
+	UMaterialExpressionLinearInterpolate* Rough = NewExpr<UMaterialExpressionLinearInterpolate>(Mat);
+	Rough->ConstA = 0.92f;
+	Rough->ConstB = 0.3f;
+	Rough->Alpha.Connect(0, Wet);
+
+	// Snow settling on flat ground above a snow line that drops during snowstorms.
+	UMaterialExpressionScalarParameter* SnowLine = NewExpr<UMaterialExpressionScalarParameter>(Mat);
+	SnowLine->ParameterName = TEXT("SnowLine");
+	SnowLine->DefaultValue = 1000000.f; // cm; above everything = no extra snow
+	UMaterialExpressionScalarParameter* SnowCover = NewExpr<UMaterialExpressionScalarParameter>(Mat);
+	SnowCover->ParameterName = TEXT("SnowCover");
+	SnowCover->DefaultValue = 0.f;
+	UMaterialExpressionWorldPosition* WorldPos = NewExpr<UMaterialExpressionWorldPosition>(Mat);
+	UMaterialExpressionComponentMask* WorldZ = NewExpr<UMaterialExpressionComponentMask>(Mat);
+	WorldZ->Input.Connect(0, WorldPos);
+	WorldZ->R = 0; WorldZ->G = 0; WorldZ->B = 1; WorldZ->A = 0;
+	UMaterialExpressionSubtract* AboveLine = NewExpr<UMaterialExpressionSubtract>(Mat);
+	AboveLine->A.Connect(0, WorldZ);
+	AboveLine->B.Connect(0, SnowLine);
+	UMaterialExpressionDivide* LineBlend = NewExpr<UMaterialExpressionDivide>(Mat);
+	LineBlend->A.Connect(0, AboveLine);
+	LineBlend->ConstB = 8000.f; // fades in over 80 m of height
+	UMaterialExpressionSaturate* LineMask = NewExpr<UMaterialExpressionSaturate>(Mat);
+	LineMask->Input.Connect(0, LineBlend);
+	UMaterialExpressionVertexNormalWS* Normal = NewExpr<UMaterialExpressionVertexNormalWS>(Mat);
+	UMaterialExpressionComponentMask* Up = NewExpr<UMaterialExpressionComponentMask>(Mat);
+	Up->Input.Connect(0, Normal);
+	Up->R = 0; Up->G = 0; Up->B = 1; Up->A = 0;
+	UMaterialExpressionSaturate* UpSat = NewExpr<UMaterialExpressionSaturate>(Mat);
+	UpSat->Input.Connect(0, Up);
+	UMaterialExpressionPower* Flat = NewExpr<UMaterialExpressionPower>(Mat);
+	Flat->Base.Connect(0, UpSat);
+	Flat->ConstExponent = 6.f; // only fairly flat ground holds snow
+	UMaterialExpressionMultiply* SnowA = NewExpr<UMaterialExpressionMultiply>(Mat);
+	SnowA->A.Connect(0, LineMask);
+	SnowA->B.Connect(0, Flat);
+	UMaterialExpressionMultiply* SnowAlpha = NewExpr<UMaterialExpressionMultiply>(Mat);
+	SnowAlpha->A.Connect(0, SnowA);
+	SnowAlpha->B.Connect(0, SnowCover);
+	UMaterialExpressionConstant3Vector* SnowWhite = NewExpr<UMaterialExpressionConstant3Vector>(Mat);
+	SnowWhite->Constant = FLinearColor(0.62f, 0.68f, 0.78f);
+	UMaterialExpressionLinearInterpolate* Final = NewExpr<UMaterialExpressionLinearInterpolate>(Mat);
+	Final->A.Connect(0, WetColor);
+	Final->B.Connect(0, SnowWhite);
+	Final->Alpha.Connect(0, SnowAlpha);
+
+	Mat->GetEditorOnlyData()->BaseColor.Connect(0, Final);
 	Mat->GetEditorOnlyData()->Roughness.Connect(0, Rough);
 	Mat->PreEditChange(nullptr);
 	Mat->PostEditChange();
@@ -138,7 +201,12 @@ void ASnowmanTerrain::Build()
 		return static_cast<double>(Heights[static_cast<size_t>(Y) * N + X]);
 	};
 
-	UMaterialInterface* Mat = GroundMaterial();
+	UMaterialInterface* Mat = nullptr;
+	if (UMaterialInterface* Base = GroundMaterial())
+	{
+		GroundMID = UMaterialInstanceDynamic::Create(Base, this);
+		Mat = GroundMID;
+	}
 	const int32 Cells = N - 1;
 	const int32 Chunks = FMath::DivideAndRoundUp(Cells, ChunkCells);
 	int32 Section = 0;
@@ -240,4 +308,14 @@ void ASnowmanTerrain::Build()
 
 	UE_LOG(LogSnowmanWorld, Log, TEXT("Terrain built: seed %u, %d x %d vertices, %d sections, %.0f m wide, %.1f s (collision %.1f s)"),
 		P.Seed, N, N, Section, P.SizeMeters, FPlatformTime::Seconds() - Start, CollisionSeconds);
+}
+
+void ASnowmanTerrain::SetWeatherLook(float Wetness, float SnowCover, float SnowLineZ)
+{
+	if (GroundMID)
+	{
+		GroundMID->SetScalarParameterValue(TEXT("Wetness"), Wetness);
+		GroundMID->SetScalarParameterValue(TEXT("SnowCover"), SnowCover);
+		GroundMID->SetScalarParameterValue(TEXT("SnowLine"), SnowLineZ);
+	}
 }

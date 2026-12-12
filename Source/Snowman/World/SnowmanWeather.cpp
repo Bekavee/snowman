@@ -1,0 +1,387 @@
+#include "SnowmanWeather.h"
+
+#include "SnowmanTerrain.h"
+
+#include "Camera/PlayerCameraManager.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Engine/SkyLight.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UObject/ConstructorHelpers.h"
+#include "UObject/StrongObjectPtr.h"
+#if WITH_EDITOR
+#include "RuntimeMaterial.h"
+#include "Materials/MaterialExpressionAdd.h"
+#include "Materials/MaterialExpressionAppendVector.h"
+#include "Materials/MaterialExpressionFmod.h"
+#include "Materials/MaterialExpressionMultiply.h"
+#include "Materials/MaterialExpressionPerInstanceRandom.h"
+#include "Materials/MaterialExpressionScalarParameter.h"
+#include "Materials/MaterialExpressionSine.h"
+#include "Materials/MaterialExpressionTime.h"
+#include "Materials/MaterialExpressionVectorParameter.h"
+#endif
+
+namespace
+{
+constexpr float RainHalf = 1800.f, RainHeight = 1600.f;
+constexpr float SnowHalf = 1500.f, SnowHeight = 1200.f;
+constexpr float SnowAltitude = 42000.f; // cm above the start meadow where rain turns to snow
+constexpr float SnowBlendHeight = 8000.f;
+
+// Unlit translucent material that makes each instance fall through a box of
+// height BoxHeight in a loop (offset by a per-instance random phase) and sway
+// sideways. Editor builds only, like the other runtime materials.
+UMaterialInterface* PrecipMaterial()
+{
+	static TStrongObjectPtr<UMaterialInterface> Cached;
+	static bool bTried = false;
+	if (Cached.IsValid() || bTried)
+	{
+		return Cached.Get();
+	}
+	bTried = true;
+#if WITH_EDITOR
+	using snowman_world::NewExpr;
+	UMaterial* Mat = NewObject<UMaterial>(GetTransientPackage(), TEXT("M_SnowmanPrecip"));
+	Mat->BlendMode = BLEND_Translucent;
+	Mat->SetShadingModel(MSM_Unlit);
+	Mat->bUsedWithInstancedStaticMeshes = true;
+
+	auto Scalar = [Mat](const TCHAR* Name, float Default)
+	{
+		UMaterialExpressionScalarParameter* P = NewExpr<UMaterialExpressionScalarParameter>(Mat);
+		P->ParameterName = Name;
+		P->DefaultValue = Default;
+		return P;
+	};
+	UMaterialExpressionVectorParameter* Color = NewExpr<UMaterialExpressionVectorParameter>(Mat);
+	Color->ParameterName = TEXT("Color");
+	Color->DefaultValue = FLinearColor(0.6f, 0.65f, 0.72f);
+	UMaterialExpressionScalarParameter* Opacity = Scalar(TEXT("Opacity"), 0.3f);
+	UMaterialExpressionScalarParameter* Speed = Scalar(TEXT("FallSpeed"), 900.f);
+	UMaterialExpressionScalarParameter* BoxH = Scalar(TEXT("BoxHeight"), 1600.f);
+	UMaterialExpressionScalarParameter* Sway = Scalar(TEXT("Sway"), 0.f);
+
+	UMaterialExpressionTime* Time = NewExpr<UMaterialExpressionTime>(Mat);
+	UMaterialExpressionPerInstanceRandom* Rand = NewExpr<UMaterialExpressionPerInstanceRandom>(Mat);
+
+	// Z offset = -fmod(Time * Speed + Rand * BoxH, BoxH)
+	UMaterialExpressionMultiply* Fall = NewExpr<UMaterialExpressionMultiply>(Mat);
+	Fall->A.Connect(0, Time);
+	Fall->B.Connect(0, Speed);
+	UMaterialExpressionMultiply* Phase = NewExpr<UMaterialExpressionMultiply>(Mat);
+	Phase->A.Connect(0, Rand);
+	Phase->B.Connect(0, BoxH);
+	UMaterialExpressionAdd* Total = NewExpr<UMaterialExpressionAdd>(Mat);
+	Total->A.Connect(0, Fall);
+	Total->B.Connect(0, Phase);
+	UMaterialExpressionFmod* Wrapped = NewExpr<UMaterialExpressionFmod>(Mat);
+	Wrapped->A.Connect(0, Total);
+	Wrapped->B.Connect(0, BoxH);
+	UMaterialExpressionMultiply* Down = NewExpr<UMaterialExpressionMultiply>(Mat);
+	Down->A.Connect(0, Wrapped);
+	Down->ConstB = -1.f;
+
+	// Sideways drift = sin(Time * 0.5 + Rand * 7) * Sway
+	UMaterialExpressionMultiply* SlowTime = NewExpr<UMaterialExpressionMultiply>(Mat);
+	SlowTime->A.Connect(0, Time);
+	SlowTime->ConstB = 0.5f;
+	UMaterialExpressionMultiply* RandPhase = NewExpr<UMaterialExpressionMultiply>(Mat);
+	RandPhase->A.Connect(0, Rand);
+	RandPhase->ConstB = 7.f;
+	UMaterialExpressionAdd* SwayIn = NewExpr<UMaterialExpressionAdd>(Mat);
+	SwayIn->A.Connect(0, SlowTime);
+	SwayIn->B.Connect(0, RandPhase);
+	UMaterialExpressionSine* Sin = NewExpr<UMaterialExpressionSine>(Mat);
+	Sin->Input.Connect(0, SwayIn);
+	UMaterialExpressionMultiply* SwayX = NewExpr<UMaterialExpressionMultiply>(Mat);
+	SwayX->A.Connect(0, Sin);
+	SwayX->B.Connect(0, Sway);
+	UMaterialExpressionMultiply* SwayY = NewExpr<UMaterialExpressionMultiply>(Mat);
+	SwayY->A.Connect(0, SwayX);
+	SwayY->ConstB = 0.6f;
+	UMaterialExpressionAppendVector* XY = NewExpr<UMaterialExpressionAppendVector>(Mat);
+	XY->A.Connect(0, SwayX);
+	XY->B.Connect(0, SwayY);
+	UMaterialExpressionAppendVector* Offset = NewExpr<UMaterialExpressionAppendVector>(Mat);
+	Offset->A.Connect(0, XY);
+	Offset->B.Connect(0, Down);
+
+	Mat->GetEditorOnlyData()->EmissiveColor.Connect(0, Color);
+	Mat->GetEditorOnlyData()->Opacity.Connect(0, Opacity);
+	Mat->GetEditorOnlyData()->WorldPositionOffset.Connect(0, Offset);
+	Mat->PreEditChange(nullptr);
+	Mat->PostEditChange();
+	Cached.Reset(Mat);
+#endif
+	return Cached.Get();
+}
+
+bool ParseWeather(const FString& Name, ESnowmanWeather& Out)
+{
+	struct FWeatherName { const TCHAR* Key; ESnowmanWeather Value; };
+	static const FWeatherName Names[] = {
+		{ TEXT("Clear"), ESnowmanWeather::Clear }, { TEXT("Overcast"), ESnowmanWeather::Overcast },
+		{ TEXT("Rain"), ESnowmanWeather::Rain }, { TEXT("Storm"), ESnowmanWeather::Storm },
+		{ TEXT("Snow"), ESnowmanWeather::Snowfall }, { TEXT("Snowfall"), ESnowmanWeather::Snowfall },
+	};
+	for (const auto& N : Names)
+	{
+		if (Name.Equals(N.Key, ESearchCase::IgnoreCase))
+		{
+			Out = N.Value;
+			return true;
+		}
+	}
+	return false;
+}
+} // namespace
+
+ASnowmanWeather::ASnowmanWeather()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent = Root;
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+
+	auto MakePrecip = [this](const TCHAR* Name, UStaticMesh* Mesh)
+	{
+		UInstancedStaticMeshComponent* Comp = CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
+		Comp->SetupAttachment(Root);
+		Comp->SetStaticMesh(Mesh);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetCastShadow(false);
+		Comp->SetMobility(EComponentMobility::Movable);
+		Comp->SetBoundsScale(20.f); // instances move far in the material
+		return Comp;
+	};
+	RainStreaks = MakePrecip(TEXT("Rain"), Cube.Object);
+	SnowFlakes = MakePrecip(TEXT("Snow"), Sphere.Object);
+}
+
+void ASnowmanWeather::FillBox(UInstancedStaticMeshComponent* Comp, int32 Count, float HalfSize, float Height)
+{
+	const bool bRain = Comp == RainStreaks;
+	TArray<FTransform> Xf;
+	Xf.Reserve(Count);
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const FVector At(FMath::FRandRange(-HalfSize, HalfSize), FMath::FRandRange(-HalfSize, HalfSize), Height);
+		// Basic shapes are 1 m: rain is a thin 70 cm streak, snow a 3-5 cm flake.
+		const FVector Scale = bRain ? FVector(0.012f, 0.012f, 0.7f) : FVector(FMath::FRandRange(0.03f, 0.05f));
+		Xf.Add(FTransform(FRotator::ZeroRotator, At, Scale));
+	}
+	Comp->AddInstances(Xf, false);
+}
+
+void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
+{
+	Terrain = InTerrain;
+	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It) { SunActor = *It; break; }
+	for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It) { SkyActor = *It; break; }
+	for (TActorIterator<AExponentialHeightFog> It(GetWorld()); It; ++It) { FogActor = *It; break; }
+	if (SunActor.IsValid())
+	{
+		SunColor = SunActor->GetLightComponent()->GetLightColor();
+	}
+
+	if (UMaterialInterface* Base = PrecipMaterial())
+	{
+		RainMat = UMaterialInstanceDynamic::Create(Base, this);
+		RainMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.55f, 0.6f, 0.68f));
+		RainMat->SetScalarParameterValue(TEXT("FallSpeed"), 1100.f);
+		RainMat->SetScalarParameterValue(TEXT("BoxHeight"), RainHeight);
+		RainMat->SetScalarParameterValue(TEXT("Sway"), 15.f);
+		RainStreaks->SetMaterial(0, RainMat);
+
+		SnowMat = UMaterialInstanceDynamic::Create(Base, this);
+		SnowMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.9f, 0.93f, 1.f));
+		SnowMat->SetScalarParameterValue(TEXT("FallSpeed"), 110.f);
+		SnowMat->SetScalarParameterValue(TEXT("BoxHeight"), SnowHeight);
+		SnowMat->SetScalarParameterValue(TEXT("Sway"), 60.f);
+		SnowFlakes->SetMaterial(0, SnowMat);
+	}
+	FillBox(RainStreaks, 7000, RainHalf, RainHeight);
+	FillBox(SnowFlakes, 6000, SnowHalf, SnowHeight);
+
+	ESnowmanWeather Start = ESnowmanWeather::Clear;
+	FString Forced;
+	if (FParse::Value(FCommandLine::Get(), TEXT("Weather="), Forced))
+	{
+		ParseWeather(Forced, Start);
+	}
+	SetWeather(Start, true);
+}
+
+ASnowmanWeather::FLook ASnowmanWeather::LookFor(ESnowmanWeather W)
+{
+	FLook L;
+	switch (W)
+	{
+	case ESnowmanWeather::Clear:
+		break;
+	case ESnowmanWeather::Overcast:
+		L.Sun = 1.2f; L.Sky = 0.45f; L.Fog = 0.035f; L.FogColor = FLinearColor(0.12f, 0.14f, 0.17f);
+		break;
+	case ESnowmanWeather::Rain:
+		L.Rain = 0.7f; L.Sun = 0.6f; L.Sky = 0.35f; L.Fog = 0.05f; L.Wet = 0.8f;
+		L.SnowCover = 0.6f; L.SnowLine = SnowAltitude; L.FogColor = FLinearColor(0.09f, 0.11f, 0.13f);
+		break;
+	case ESnowmanWeather::Storm:
+		L.Rain = 1.f; L.Sun = 0.3f; L.Sky = 0.25f; L.Fog = 0.06f; L.Wet = 1.f;
+		L.SnowCover = 0.8f; L.SnowLine = SnowAltitude; L.FogColor = FLinearColor(0.06f, 0.07f, 0.09f);
+		break;
+	case ESnowmanWeather::Snowfall:
+		L.Rain = 0.85f; L.SnowOnly = 1.f; L.Sun = 0.9f; L.Sky = 0.55f; L.Fog = 0.05f; L.Wet = 0.15f;
+		L.SnowCover = 1.f; L.SnowLine = 2000.f; L.FogColor = FLinearColor(0.32f, 0.35f, 0.40f);
+		break;
+	}
+	return L;
+}
+
+ASnowmanWeather::FLook ASnowmanWeather::Blend(const FLook& A, const FLook& B, float T)
+{
+	FLook L;
+	L.Rain = FMath::Lerp(A.Rain, B.Rain, T);
+	L.SnowOnly = FMath::Lerp(A.SnowOnly, B.SnowOnly, T);
+	L.Sun = FMath::Lerp(A.Sun, B.Sun, T);
+	L.Sky = FMath::Lerp(A.Sky, B.Sky, T);
+	L.Fog = FMath::Lerp(A.Fog, B.Fog, T);
+	L.Wet = FMath::Lerp(A.Wet, B.Wet, T);
+	L.SnowCover = FMath::Lerp(A.SnowCover, B.SnowCover, T);
+	// Snow line moves in log space so it glides down the mountains.
+	L.SnowLine = FMath::Exp(FMath::Lerp(FMath::Loge(FMath::Max(A.SnowLine, 1000.f)), FMath::Loge(FMath::Max(B.SnowLine, 1000.f)), T));
+	L.FogColor = FMath::Lerp(A.FogColor, B.FogColor, T);
+	return L;
+}
+
+void ASnowmanWeather::SetWeather(ESnowmanWeather Next, bool bInstant)
+{
+	Current = Next;
+	From = Now;
+	To = LookFor(Next);
+	BlendT = bInstant ? 1.f : 0.f;
+	if (bInstant)
+	{
+		Now = To;
+		From = To;
+		SnowCoverNow = To.SnowCover;
+	}
+	UntilChange = FMath::FRandRange(150.f, 300.f);
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Weather: %s"), *UEnum::GetValueAsString(Next));
+}
+
+void ASnowmanWeather::NextWeather()
+{
+	SetWeather(static_cast<ESnowmanWeather>((static_cast<uint8>(Current) + 1) % 5));
+}
+
+void ASnowmanWeather::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (PC && !PC->bShowMouseCursor && PC->WasInputKeyJustPressed(EKeys::N))
+	{
+		NextWeather();
+	}
+
+	UntilChange -= DeltaSeconds;
+	if (UntilChange <= 0.f)
+	{
+		// Weighted toward fair weather; snowstorms are rarer.
+		const float Roll = FMath::FRand();
+		SetWeather(Roll < 0.35f ? ESnowmanWeather::Clear : Roll < 0.55f ? ESnowmanWeather::Overcast : Roll < 0.78f ? ESnowmanWeather::Rain : Roll < 0.9f ? ESnowmanWeather::Storm : ESnowmanWeather::Snowfall);
+	}
+	if (BlendT < 1.f)
+	{
+		BlendT = FMath::Min(1.f, BlendT + DeltaSeconds / BlendSeconds);
+		Now = Blend(From, To, FMath::SmoothStep(0.f, 1.f, BlendT));
+	}
+	Apply(Now, DeltaSeconds);
+}
+
+void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
+{
+	// Keep the rain and snow boxes around the camera.
+	FVector Cam = GetActorLocation();
+	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		if (PC->PlayerCameraManager)
+		{
+			Cam = PC->PlayerCameraManager->GetCameraLocation();
+		}
+	}
+	SetActorLocation(Cam - FVector(0.f, 0.f, RainHeight * 0.35f));
+
+	// Rain becomes snow high up (or everywhere in a snowstorm).
+	const float Base = Terrain.IsValid() ? Terrain->GetActorLocation().Z : 0.f;
+	const float HighUp = FMath::Clamp((Cam.Z - Base - SnowAltitude) / SnowBlendHeight + 0.5f, 0.f, 1.f);
+	const float SnowFrac = FMath::Max(HighUp, L.SnowOnly);
+	const float RainAmt = L.Rain * (1.f - SnowFrac);
+	const float SnowAmt = L.Rain * SnowFrac;
+	if (RainMat) { RainMat->SetScalarParameterValue(TEXT("Opacity"), 0.35f * RainAmt); }
+	if (SnowMat) { SnowMat->SetScalarParameterValue(TEXT("Opacity"), 0.9f * SnowAmt); }
+	RainStreaks->SetVisibility(RainAmt > 0.01f);
+	SnowFlakes->SetVisibility(SnowAmt > 0.01f);
+
+	// Settling snow builds up slowly and melts slowly.
+	SnowCoverNow = FMath::FInterpConstantTo(SnowCoverNow, L.SnowCover, DeltaSeconds, 1.f / 60.f);
+	if (Terrain.IsValid())
+	{
+		Terrain->SetWeatherLook(L.Wet, SnowCoverNow, Base + L.SnowLine);
+	}
+
+	// Storm lightning: two quick bright flashes.
+	float Flash = 0.f;
+	if (Current == ESnowmanWeather::Storm && BlendT > 0.5f)
+	{
+		UntilLightning -= DeltaSeconds;
+		if (UntilLightning <= 0.f)
+		{
+			FlashTime = 0.f;
+			UntilLightning = FMath::FRandRange(6.f, 16.f);
+		}
+	}
+	if (FlashTime >= 0.f)
+	{
+		FlashTime += DeltaSeconds;
+		Flash = (FlashTime < 0.07f || (FlashTime > 0.16f && FlashTime < 0.24f)) ? 1.f : 0.f;
+		if (FlashTime > 0.3f)
+		{
+			FlashTime = -1.f;
+		}
+	}
+
+	if (ADirectionalLight* Sun = SunActor.Get())
+	{
+		ULightComponent* Light = Sun->GetLightComponent();
+		Light->SetIntensity(L.Sun + Flash * 25.f);
+		Light->SetLightColor(Flash > 0.f ? FLinearColor(0.75f, 0.82f, 1.f) : SunColor);
+	}
+	if (ASkyLight* Sky = SkyActor.Get())
+	{
+		Sky->GetLightComponent()->SetIntensity(L.Sky + Flash * 2.f);
+	}
+	if (AExponentialHeightFog* FogA = FogActor.Get())
+	{
+		UExponentialHeightFogComponent* Fog = FogA->GetComponent();
+		Fog->SetFogDensity(L.Fog);
+		Fog->SetFogInscatteringColor(L.FogColor);
+	}
+}

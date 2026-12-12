@@ -11,6 +11,7 @@ class ASnowmanTerrain;
 //   ?game=/Script/Snowman.SnowmanWorldGameMode
 // after the map name. Press F to toggle a fast fly mode for looking around
 // (stand-in for flying mounts): Space up, Left Ctrl down, Shift faster.
+// Weather (ASnowmanWeather) changes on its own; N skips to the next weather.
 UCLASS()
 class ASnowmanWorldGameMode : public ASnowmanGameMode
 {
