@@ -21,12 +21,17 @@ namespace
 {
 FString Str(const std::string& S) { return UTF8_TO_TCHAR(S.c_str()); }
 
-// Card frames are colored by class. Only Legendary (Relic) cards stand apart, in gold.
+// Card frames are colored by class. Cards costing 5+ are purple; Legendary (Relic) cards are always gold.
 FLinearColor FrameColor(const CardDef& Card)
 {
 	if (Card.Legendary)
 	{
 		return FLinearColor(1.f, 0.78f, 0.18f);
+	}
+	if (Card.Rank >= 5)
+	{
+		// Big spells (5 Focus and up) get a purple frame.
+		return FLinearColor(0.62f, 0.25f, 1.f);
 	}
 	switch (Card.Elem)
 	{
