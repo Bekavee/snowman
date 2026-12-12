@@ -6,6 +6,8 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
+#include "Engine/SkyLight.h"
+#include "Components/SkyLightComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -43,26 +45,35 @@ void ASnowmanWorldGameMode::ClearTemplateFloor()
 
 void ASnowmanWorldGameMode::TuneSkyAndFog()
 {
-	// Low warm sun for long painted shadows across the ranges.
+	// Darker, moodier look: a low amber sun near dusk, long shadows, and cool
+	// blue-grey mist that pools in the valleys while the peaks stay clear.
 	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
 	{
-		It->SetActorRotation(FRotator(-22.f, -135.f, 0.f));
+		It->SetActorRotation(FRotator(-11.f, -135.f, 0.f));
 		if (UDirectionalLightComponent* Sun = Cast<UDirectionalLightComponent>(It->GetLightComponent()))
 		{
-			Sun->SetLightColor(FLinearColor(1.f, 0.9f, 0.76f));
-			Sun->SetIntensity(9.f);
+			Sun->SetLightColor(FLinearColor(1.f, 0.66f, 0.42f));
+			Sun->SetIntensity(4.5f);
 		}
 		break;
 	}
-	// Soft blue-gold haze so distant ranges layer like a painting.
+	for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
+	{
+		if (USkyLightComponent* Sky = It->GetLightComponent())
+		{
+			Sky->SetIntensity(0.55f);
+			Sky->SetLightColor(FLinearColor(0.7f, 0.78f, 1.f));
+		}
+		break;
+	}
 	for (TActorIterator<AExponentialHeightFog> It(GetWorld()); It; ++It)
 	{
 		UExponentialHeightFogComponent* Fog = It->GetComponent();
-		// First PC test (0.01 density) washed everything out; keep it light so colors stay rich.
-		Fog->SetFogDensity(0.0025f);
-		Fog->SetFogHeightFalloff(0.05f);
-		Fog->SetFogInscatteringColor(FLinearColor(0.35f, 0.5f, 0.8f));
-		Fog->SetStartDistance(15000.f);
+		Fog->SetFogDensity(0.02f);
+		Fog->SetFogHeightFalloff(0.07f); // thick near the valley floor, thin by the peaks (halves every ~150 m)
+		Fog->SetFogInscatteringColor(FLinearColor(0.10f, 0.13f, 0.19f));
+		Fog->SetStartDistance(4000.f);
+		Fog->SetFogMaxOpacity(0.85f);
 		break;
 	}
 }

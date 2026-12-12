@@ -142,36 +142,48 @@ double Generator::Height(double X, double Y) const
 
 Rgb Generator::Color(double X, double Y, double H, double Slope) const
 {
-	static const Rgb Lush{ 0.36f, 0.66f, 0.20f };
-	static const Rgb Golden{ 0.70f, 0.72f, 0.24f };
-	static const Rgb Deep{ 0.14f, 0.46f, 0.22f };
-	static const Rgb Teal{ 0.16f, 0.56f, 0.40f };
-	static const Rgb Alpine{ 0.46f, 0.56f, 0.32f };
-	static const Rgb WarmRock{ 0.58f, 0.44f, 0.36f };
-	static const Rgb CoolRock{ 0.44f, 0.42f, 0.54f };
-	static const Rgb Snow{ 0.95f, 0.96f, 1.0f };
-	static const Rgb Sand{ 0.90f, 0.80f, 0.52f };
+	// Darker, moodier high-fantasy palette (Branden: "more World of Warcraft, darker
+	// atmosphere"): deep forest greens and olive, earthy dirt, slate cliffs.
+	static const Rgb Forest{ 0.13f, 0.26f, 0.10f };
+	static const Rgb Moss{ 0.22f, 0.34f, 0.13f };
+	static const Rgb Olive{ 0.34f, 0.35f, 0.15f };
+	static const Rgb Pine{ 0.09f, 0.20f, 0.13f };
+	static const Rgb Heath{ 0.30f, 0.30f, 0.20f };   // dry upland grass
+	static const Rgb Dirt{ 0.30f, 0.22f, 0.15f };
+	static const Rgb BrownRock{ 0.34f, 0.29f, 0.25f };
+	static const Rgb Slate{ 0.27f, 0.28f, 0.31f };
+	static const Rgb Snow{ 0.80f, 0.84f, 0.90f };
+	static const Rgb Mud{ 0.26f, 0.23f, 0.16f };
 
-	// Big painted patches of different greens.
 	const double A = Fbm(X / 700.0 + 3.0, Y / 700.0, 3) * 0.5 + 0.5;
 	const double B = Fbm(X / 260.0 - 7.0, Y / 260.0 + 2.0, 2) * 0.5 + 0.5;
-	Rgb C = Mix(Deep, Lush, Smooth(0.3, 0.6, A));
-	C = Mix(C, Golden, Smooth(0.55, 0.8, B) * 0.8);
-	C = Mix(C, Teal, Smooth(0.6, 0.85, 1.0 - A) * 0.7);
-	C = Mix(C, Alpine, Smooth(280.0, 520.0, H));
+	const double Fine = Fbm(X / 40.0 + 11.0, Y / 40.0 - 5.0, 2) * 0.5 + 0.5;
 
-	// Cliffs: warm rock low, cool violet rock high.
-	const Rgb Rock = Mix(WarmRock, CoolRock, Smooth(150.0, 700.0, H + B * 120.0));
-	const double Cliff = Smooth(0.28, 0.5, Slope + (B - 0.5) * 0.08);
+	// Patchy greens: dark pine stands, moss, olive clearings.
+	Rgb C = Mix(Pine, Forest, Smooth(0.3, 0.55, A));
+	C = Mix(C, Moss, Smooth(0.5, 0.75, B) * 0.8);
+	C = Mix(C, Olive, Smooth(0.62, 0.85, A * 0.6 + B * 0.4) * 0.7);
+	// Worn dirt patches and a little fine grain so it doesn't look flat-painted.
+	C = Mix(C, Dirt, Smooth(0.68, 0.82, Fine * 0.5 + B * 0.5) * 0.55);
+	const float Grain = static_cast<float>(0.88 + Fine * 0.24);
+	C = { C.R * Grain, C.G * Grain, C.B * Grain };
+	// Upland heath above the valleys.
+	C = Mix(C, Heath, Smooth(260.0, 520.0, H + (B - 0.5) * 80.0));
+
+	// Cliffs: brown rock low, cold slate high; steeper faces get darker.
+	const Rgb Rock = Mix(BrownRock, Slate, Smooth(150.0, 650.0, H + B * 120.0));
+	const double Cliff = Smooth(0.26, 0.48, Slope + (B - 0.5) * 0.08);
 	C = Mix(C, Rock, Cliff);
+	const float Shade = static_cast<float>(1.0 - Smooth(0.5, 0.9, Slope) * 0.35);
+	C = { C.R * Shade, C.G * Shade, C.B * Shade };
 
 	// Snow caps, which slide off steep faces.
-	const double SnowLine = 560.0 + (A - 0.5) * 160.0;
+	const double SnowLine = 620.0 + (A - 0.5) * 160.0;
 	const double SnowAmt = Smooth(SnowLine, SnowLine + 90.0, H) * (1.0 - Smooth(0.5, 0.75, Slope));
 	C = Mix(C, Snow, SnowAmt);
 
-	// Beaches around lakes.
-	C = Mix(C, Sand, (1.0 - Smooth(P.WaterLevel + 1.5, P.WaterLevel + 6.0, H)) * (1.0 - Cliff));
+	// Muddy lake shores.
+	C = Mix(C, Mud, (1.0 - Smooth(P.WaterLevel + 1.5, P.WaterLevel + 6.0, H)) * (1.0 - Cliff));
 	return C;
 }
 

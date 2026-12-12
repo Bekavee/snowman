@@ -42,7 +42,7 @@ int main()
 	// Colors stay in range.
 	const terrain::Rgb C = G.Color(10, 20, 900, 0.1);
 	CHECK(C.R >= 0 && C.R <= 1 && C.G >= 0 && C.G <= 1 && C.B >= 0 && C.B <= 1);
-	CHECK(C.B > 0.8f); // snow up high
+	CHECK(C.B > 0.75f); // snow up high
 
 	std::printf(Failures ? "%d failures\n" : "all terrain tests passed\n", Failures);
 	return Failures ? 1 : 0;

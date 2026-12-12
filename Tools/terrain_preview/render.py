@@ -17,11 +17,11 @@ half = (n - 1) * cell / 2
 gy, gx = np.gradient(H, cell)
 nrm = np.dstack([-gx, -gy, np.ones_like(H)])
 nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
-sun = np.array([-0.55, -0.45, 0.62]); sun /= np.linalg.norm(sun)
+sun = np.array([-0.70, -0.70, 0.19]); sun /= np.linalg.norm(sun)
 lam = np.clip(nrm @ sun, 0, 1)[..., None]
 sky = np.clip(nrm[..., 2:3] * 0.5 + 0.5, 0, 1)
 lin = C ** 2.2
-lit = lin * (lam * np.array([1.25, 1.1, 0.9]) + sky * np.array([0.30, 0.36, 0.48]))
+lit = lin * (lam * np.array([1.6, 1.0, 0.62]) + sky * np.array([0.16, 0.19, 0.27]))
 # Water: depth tinted turquoise.
 depth = np.clip(WATER - H, 0, None)[..., None]
 water = np.where(depth > 0, 1.0, 0.0)
@@ -41,9 +41,9 @@ def view(cx, cy, cz, yaw_deg, pitch, name, W=1280, Hh=720, fov=70, far=7000.0):
     rows = np.arange(Hh)[:, None]
     # sky gradient
     t = rows / Hh
-    skytop, skyhor = np.array([0.18, 0.42, 0.85]), np.array([0.95, 0.80, 0.62])
+    skytop, skyhor = np.array([0.05, 0.08, 0.18]), np.array([0.70, 0.42, 0.25])
     img[:] = (skytop * (1 - t / 0.6).clip(0, 1) + skyhor * (t / 0.6).clip(0, 1))[:, None, :]
-    haze = np.array([0.80, 0.78, 0.80])
+    haze = np.array([0.12, 0.15, 0.22])
     ybuf = np.full(W, Hh, dtype=np.int64)
     ang = yaw + np.radians(np.linspace(-fov / 2, fov / 2, W))
     dx, dy = np.cos(ang), np.sin(ang)
@@ -59,8 +59,9 @@ def view(cx, cy, cz, yaw_deg, pitch, name, W=1280, Hh=720, fov=70, far=7000.0):
         ys = (Hh / 2 - (hz - cz) / zz * focal + pitch).astype(np.int64)
         ys = np.clip(ys, 0, Hh)
         col = lit[iy, ix]
-        f = 1 - np.exp(-z / 9000.0)
-        col = col * (1 - f) + haze * f * 0.9
+        fd = np.exp2(-np.clip(hz, 0, None) / 150.0)  # valley mist, thins with height
+        f = (1 - np.exp(-z / 3000.0 * (0.25 + fd))) * 0.85
+        col = col * (1 - f)[:, None] + haze * f[:, None]
         m = (rows >= ys[None, :]) & (rows < ybuf[None, :])
         if m.any():
             img = np.where(m[..., None], col[None, :, :], img)
