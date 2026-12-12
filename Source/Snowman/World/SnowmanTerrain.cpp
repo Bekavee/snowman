@@ -62,7 +62,9 @@ UMaterialInterface* GroundMaterial()
 	UMaterialExpressionVertexColor* VC = NewExpr<UMaterialExpressionVertexColor>(Mat);
 	UMaterialExpressionPower* Linear = NewExpr<UMaterialExpressionPower>(Mat);
 	Linear->Base.Connect(0, VC);
-	Linear->ConstExponent = 2.2f;
+	// 1.6 instead of the exact 2.2 lifts the dark forest palette (a 2.2 curve put
+	// the greens at 1-2% albedo, which went pitch black at night).
+	Linear->ConstExponent = 1.6f;
 
 	// Real ground photos (CC0, Poly Haven) add fine detail on top of the painted
 	// colors: forest floor on flat ground, rock on slopes (projected sideways on
