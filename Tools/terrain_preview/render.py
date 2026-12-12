@@ -76,6 +76,9 @@ views = [
     (0, 0, 2.0, 30, 40, "view_spawn"),   # standing in the start meadow
     (-400, -300, 160.0, 45, 60, "view_rise"),
     (-1500, -1500, 650.0, 45, -120, "view_flyover"),
+    (300, 0, 250.0, 120, -40, "view_peak_city"),
+    (-900, -400, 60.0, 180, 20, "view_haunted"),
+    (1200, -600, 80.0, -30, 20, "view_bright"),
 ]
 for x, y, up, yaw, pitch, name in views:
     view(x, y, ground(x, y) + up, yaw, pitch, name)

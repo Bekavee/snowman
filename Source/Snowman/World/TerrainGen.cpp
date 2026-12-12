@@ -110,6 +110,42 @@ double Generator::MountainMask(double X, double Y) const
 	return 0.3 + 0.7 * Smooth(-0.3, 0.3, Fbm(X / 3000.0 + 40.0, Y / 3000.0 - 12.0, 3));
 }
 
+ZoneWeights Generator::Zones(double X, double Y) const
+{
+	using L = ZoneLayout;
+	// Wobbly borders so zones don't look like circles.
+	const double Wob = Fbm(X / 700.0 + 61.0, Y / 700.0 - 17.0, 2) * 0.18;
+	auto Disc = [&](double CX, double CY, double R, double Soft)
+	{
+		const double D = std::sqrt((X - CX) * (X - CX) + (Y - CY) * (Y - CY)) / R + Wob;
+		return 1.0 - Smooth(1.0 - Soft, 1.0 + Soft, D);
+	};
+	ZoneWeights W;
+	W.Haunted = Disc(L::HauntedX, L::HauntedY, L::HauntedR, 0.25);
+	W.Bright = Disc(L::BrightX, L::BrightY, L::BrightR, 0.25);
+	W.Peak = Disc(L::PeakX, L::PeakY, L::PeakR, 0.2);
+	const double CD = std::sqrt((X - L::CityX) * (X - L::CityX) + (Y - L::CityY) * (Y - L::CityY));
+	W.City = 1.0 - Smooth(L::CityR, L::CityR * 2.1, CD);
+	return W;
+}
+
+Zone Generator::ZoneAt(double X, double Y) const
+{
+	const ZoneWeights W = Zones(X, Y);
+	double Best = 0.5;
+	Zone Z = Zone::Wilds;
+	if (W.City > Best) { Best = W.City; Z = Zone::City; }
+	if (W.Peak > Best) { Best = W.Peak; Z = Zone::Peak; }
+	if (W.Haunted > Best) { Best = W.Haunted; Z = Zone::Haunted; }
+	if (W.Bright > Best) { Best = W.Bright; Z = Zone::Bright; }
+	return Z;
+}
+
+double Generator::PeakTop() const
+{
+	return Height(ZoneLayout::PeakX, ZoneLayout::PeakY);
+}
+
 double Generator::Height(double X, double Y) const
 {
 	// Domain warp makes ranges wind and branch instead of forming blobs.
@@ -119,13 +155,32 @@ double Generator::Height(double X, double Y) const
 	const double Dist = std::sqrt(X * X + Y * Y);
 	// Keep the big peaks back from the start point so it opens onto a valley.
 	const double NearSpawn = 0.25 + 0.75 * Smooth(P.SpawnRadius + 200.0, P.SpawnRadius + 1400.0, Dist);
-	const double Mask = MountainMask(WX, WY) * NearSpawn;
+	const ZoneWeights Z = Zones(X, Y);
+	// Haunted forest and bright meadows are rolling lowlands; the city sits on a plateau.
+	const double Mask = MountainMask(WX, WY) * NearSpawn * (1.0 - 0.55 * Z.Haunted) * (1.0 - 0.75 * Z.Bright) * (1.0 - Z.City);
 
-	const double Hills = Fbm(WX / 900.0, WY / 900.0, 5) * P.HillHeight * 1.6;
+	const double Hills = Fbm(WX / 900.0, WY / 900.0, 5) * P.HillHeight * 1.6 * (1.0 - 0.35 * Z.Bright);
 	const double Rough = Fbm(WX / 180.0, WY / 180.0, 3) * 14.0 * (0.6 + Mask);
 	const double Ridge = Ridged(WX / 1500.0, WY / 1500.0, 6);
 	const double Mountains = std::pow(Ridge, 1.5) * P.MountainHeight * Mask;
 	double H = Hills + Rough + Mountains;
+
+	// Wyvern Peak: one huge mountain with a flat ledge on top for the wyvern.
+	{
+		using L = ZoneLayout;
+		const double D = std::sqrt((X - L::PeakX) * (X - L::PeakX) + (Y - L::PeakY) * (Y - L::PeakY));
+		const double Cone = std::pow(std::max(0.0, 1.0 - D / L::PeakR), 1.7);
+		double Peak = L::PeakHeight * Cone * (0.85 + 0.3 * Ridge) + Ridge * 120.0 * Cone;
+		const double Ledge = L::PeakHeight * 0.93;
+		if (Peak > Ledge)
+		{
+			Peak = Ledge + (Peak - Ledge) * 0.04; // flat summit
+		}
+		H = std::max(H, H * (1.0 - Cone) + Peak + 200.0 * Cone);
+	}
+
+	// City plateau.
+	H = Lerp(H, ZoneLayout::CityGround + Fbm(X / 60.0, Y / 60.0, 2) * 0.4, Z.City);
 
 	// A ring of high peaks hides the edge of the map.
 	const double Half = P.SizeMeters * 0.5;
@@ -182,6 +237,34 @@ Rgb Generator::Color(double X, double Y, double H, double Slope) const
 	const double SnowAmt = Smooth(SnowLine, SnowLine + 90.0, H) * (1.0 - Smooth(0.5, 0.75, Slope));
 	C = Mix(C, Snow, SnowAmt);
 
+	// Zones.
+	const ZoneWeights Z = Zones(X, Y);
+	if (Z.Haunted > 0.0)
+	{
+		// Dead, grey-brown ground with a sickly purple tint.
+		const float Lum = C.R * 0.3f + C.G * 0.59f + C.B * 0.11f;
+		Rgb Dead{ Lum * 0.95f, Lum * 0.9f, Lum * 0.85f };
+		Dead = Mix(Dead, Rgb{ 0.20f, 0.17f, 0.12f }, Smooth(0.45, 0.7, B) * 0.6);
+		Dead = Mix(Dead, Rgb{ 0.17f, 0.13f, 0.19f }, Smooth(0.55, 0.8, A) * 0.5);
+		C = Mix(C, Dead, Z.Haunted * 0.85);
+	}
+	if (Z.Bright > 0.0 && Cliff < 0.5)
+	{
+		// Vivid emerald meadows sprinkled with wildflowers.
+		Rgb Vivid = Mix(Rgb{ 0.22f, 0.55f, 0.14f }, Rgb{ 0.45f, 0.66f, 0.18f }, Smooth(0.4, 0.7, B));
+		const double Flowers = Fbm(X / 9.0 + 3.3, Y / 9.0 - 8.1, 2);
+		const double Kind = Fbm(X / 120.0 - 40.0, Y / 120.0 + 7.0, 2);
+		const Rgb Petal = Kind < -0.15 ? Rgb{ 0.95f, 0.55f, 0.75f } : Kind < 0.0 ? Rgb{ 0.98f, 0.86f, 0.30f } : Kind < 0.15 ? Rgb{ 0.95f, 0.95f, 0.92f } : Rgb{ 0.62f, 0.48f, 0.95f };
+		Vivid = Mix(Vivid, Petal, Smooth(0.25, 0.45, Flowers) * 0.75);
+		C = Mix(C, Vivid, Z.Bright * (1.0 - Cliff * 2.0) * 0.9);
+	}
+	if (Z.City > 0.0)
+	{
+		// Packed earth and worn cobbles across the plateau.
+		const Rgb Cobble = Mix(Rgb{ 0.40f, 0.38f, 0.35f }, Rgb{ 0.33f, 0.28f, 0.22f }, Smooth(0.4, 0.7, Fine));
+		C = Mix(C, Cobble, Smooth(0.5, 0.95, Z.City));
+	}
+
 	// Some regions are much darker (deep woods), and it gets a little brighter up high.
 	const float Dim = static_cast<float>((1.0 - 0.45 * Gloom(X, Y, H)) * (1.0 + 0.12 * Smooth(300.0, 700.0, H)));
 	C = { C.R * Dim, C.G * Dim, C.B * Dim };
@@ -194,8 +277,10 @@ Rgb Generator::Color(double X, double Y, double H, double Slope) const
 
 double Generator::Gloom(double X, double Y, double H) const
 {
-	const double Region = Smooth(0.0, 0.35, Fbm(X / 2200.0 - 21.0, Y / 2200.0 + 33.0, 3));
-	return Region * (1.0 - Smooth(60.0, 380.0, H));
+	const ZoneWeights Z = Zones(X, Y);
+	double Region = Smooth(0.0, 0.35, Fbm(X / 2200.0 - 21.0, Y / 2200.0 + 33.0, 3));
+	Region = std::max(Region, Z.Haunted * 0.9) * (1.0 - Z.Bright) * (1.0 - Z.City);
+	return Region * (1.0 - Smooth(60.0, 380.0, H) * (1.0 - Z.Haunted * 0.7));
 }
 
 int Generator::VertsPerSide() const

@@ -28,7 +28,7 @@ enum class ESnowmanWeather : uint8
 // drives sun, sky light, fog, wet ground, settling snow and storm lightning.
 // The weather changes by itself every few minutes; N skips to the next one, and
 // -Weather=Clear|Overcast|Rain|Storm|Snowfall forces one at launch.
-// Also runs the day and night cycle (a full day takes DayMinutes: 1 for testing right now, about 40 later):
+// Also runs the day and night cycle (a full day takes DayMinutes, 20 by default):
 // at night two moons rise, stars come out and mist thickens. T jumps 3 hours;
 // -Time=<hour 0-24> sets the starting hour (default 20, dusk), -DayMinutes=<n>.
 UCLASS()
@@ -43,6 +43,8 @@ public:
 	void SetWeather(ESnowmanWeather Next, bool bInstant = false);
 	void NextWeather();
 	ESnowmanWeather GetWeather() const { return Current; }
+	// 0 in daylight, 1 at full night (lamps and campfires use it).
+	float GetNightAmount() const { return NightAmount; }
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -70,6 +72,14 @@ private:
 	TObjectPtr<UInstancedStaticMeshComponent> RainStreaks;
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> SnowFlakes;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Wisps;     // haunted forest
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Fireflies; // bright meadows
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> WispMat;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> FireflyMat;
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> Stars;
 	UPROPERTY()
@@ -103,6 +113,7 @@ private:
 	FLinearColor SunColor = FLinearColor(1.f, 0.66f, 0.42f);
 
 	bool bEmbers = false;
+	float NightAmount = 0.f;
 	float Hour = 20.f;
-	float DayMinutes = 1.f; // 1 minute for testing (Branden); normal plan is about 40
+	float DayMinutes = 20.f; // Branden: 20 minute days
 };

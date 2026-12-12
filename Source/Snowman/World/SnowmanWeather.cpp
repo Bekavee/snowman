@@ -196,6 +196,8 @@ ASnowmanWeather::ASnowmanWeather()
 	};
 	RainStreaks = MakePrecip(TEXT("Rain"), Cube.Object);
 	SnowFlakes = MakePrecip(TEXT("Snow"), Sphere.Object);
+	Wisps = MakePrecip(TEXT("Wisps"), Sphere.Object);
+	Fireflies = MakePrecip(TEXT("Fireflies"), Sphere.Object);
 	Stars = MakePrecip(TEXT("Stars"), Sphere.Object);
 	Stars->SetBoundsScale(1.f);
 
@@ -257,6 +259,37 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 	}
 	FillBox(RainStreaks, 7000, RainHalf, RainHeight);
 	FillBox(SnowFlakes, 6000, SnowHalf, SnowHeight);
+
+	// Zone motes: drifting ghost-lights in the haunted forest, fireflies and
+	// golden pollen in the bright meadows.
+	if (UMaterialInterface* Base = PrecipMaterial())
+	{
+		WispMat = UMaterialInstanceDynamic::Create(Base, this);
+		WispMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.35f, 1.6f, 1.1f));
+		WispMat->SetScalarParameterValue(TEXT("FallSpeed"), 8.f);
+		WispMat->SetScalarParameterValue(TEXT("BoxHeight"), 900.f);
+		WispMat->SetScalarParameterValue(TEXT("Sway"), 260.f);
+		Wisps->SetMaterial(0, WispMat);
+		FireflyMat = UMaterialInstanceDynamic::Create(Base, this);
+		FireflyMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(2.6f, 1.9f, 0.45f));
+		FireflyMat->SetScalarParameterValue(TEXT("FallSpeed"), 5.f);
+		FireflyMat->SetScalarParameterValue(TEXT("BoxHeight"), 500.f);
+		FireflyMat->SetScalarParameterValue(TEXT("Sway"), 120.f);
+		Fireflies->SetMaterial(0, FireflyMat);
+	}
+	{
+		TArray<FTransform> W, F;
+		for (int32 I = 0; I < 260; ++I)
+		{
+			W.Add(FTransform(FRotator::ZeroRotator, FVector(FMath::FRandRange(-2500.f, 2500.f), FMath::FRandRange(-2500.f, 2500.f), FMath::FRandRange(300.f, 1300.f)), FVector(FMath::FRandRange(0.12f, 0.3f))));
+		}
+		for (int32 I = 0; I < 900; ++I)
+		{
+			F.Add(FTransform(FRotator::ZeroRotator, FVector(FMath::FRandRange(-2200.f, 2200.f), FMath::FRandRange(-2200.f, 2200.f), FMath::FRandRange(250.f, 800.f)), FVector(FMath::FRandRange(0.03f, 0.06f))));
+		}
+		Wisps->AddInstances(W, false);
+		Fireflies->AddInstances(F, false);
+	}
 
 	// Night sky: stars on a dome, and two moons (a big pale one and a small violet one).
 	if (UMaterialInterface* Base = PrecipMaterial())
@@ -432,6 +465,16 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	// No rain or snow under the ground (cave, underworld).
 	const bool bUnderground = Terrain.IsValid() && Cam.Z < Terrain->GroundZ(Cam.X, Cam.Y) - 500.f;
 	const float Open = bUnderground ? 0.f : 1.f;
+
+	// Which zone the camera is in (soft weights).
+	float Haunted = 0.f, Bright = 0.f;
+	if (Terrain.IsValid() && Terrain->GetGenerator() && !bUnderground)
+	{
+		const FVector Local = (Cam - Terrain->GetActorLocation()) / 100.0;
+		const terrain::ZoneWeights ZW = Terrain->GetGenerator()->Zones(Local.X, Local.Y);
+		Haunted = static_cast<float>(ZW.Haunted);
+		Bright = static_cast<float>(ZW.Bright);
+	}
 	const float RainAmt = L.Rain * (1.f - SnowFrac) * Open;
 	// Underground the snow flakes become drifting ash and embers.
 	const float SnowAmt = bUnderground ? 0.7f : L.Rain * SnowFrac;
@@ -481,6 +524,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	const float BigAz = 60.f + (Hour - 24.f) * 10.f, SmallAz = 100.f + (Hour - 24.f) * 13.f;
 	const float Day = FMath::SmoothStep(-4.f, 8.f, SunElev);
 	const float Night = FMath::SmoothStep(-2.f, -10.f, SunElev);
+	NightAmount = FMath::Max(Night, 1.f - FMath::SmoothStep(-2.f, 6.f, SunElev)); // lamps light at dusk
 	const float Clouds = FMath::Clamp(1.f - L.Sun / 4.5f, 0.f, 1.f); // 0 clear .. ~1 storm
 	const float SunUp = FMath::SmoothStep(10.f, 40.f, SunElev);
 
@@ -493,14 +537,14 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		if (SunElev > -3.f)
 		{
 			LightFrom = SkyDir(FMath::Max(SunElev, 1.f), SunAz);
-			Intensity = L.Sun * Day;
+			Intensity = L.Sun * Day * (1.f - 0.5f * Haunted) * (1.f + 0.45f * Bright);
 			Color = FMath::Lerp(SunColor, FLinearColor(1.f, 0.94f, 0.86f), SunUp);
 		}
 		else
 		{
 			LightFrom = SkyDir(FMath::Max(BigElev, 2.f), BigAz);
-			Intensity = 0.45f * Night * FMath::SmoothStep(0.f, 10.f, BigElev) * (1.f - 0.7f * Clouds);
-			Color = FLinearColor(0.55f, 0.65f, 1.f);
+			Intensity = 1.6f * Night * FMath::Max(FMath::SmoothStep(0.f, 10.f, BigElev), 0.35f) * (1.f - 0.6f * Clouds);
+			Color = FLinearColor(0.62f, 0.72f, 1.f);
 		}
 		Sun->SetActorRotation((-LightFrom).Rotation());
 		Light->SetIntensity(Intensity + Flash * 25.f);
@@ -509,8 +553,18 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	if (ASkyLight* Sky = SkyActor.Get())
 	{
 		// The sky light isn't blocked by rock, so turn it almost off underground.
-		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(0.07f, 1.f, Day) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
+		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(0.45f, 1.f, Day) * (1.f - 0.35f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
 	}
+
+	// Zone motes follow the camera.
+	Wisps->SetWorldLocation(Cam - FVector(0.f, 0.f, 600.f));
+	Fireflies->SetWorldLocation(Cam - FVector(0.f, 0.f, 400.f));
+	const float WispAmt = Haunted * (0.35f + 0.65f * Night);
+	const float FlyAmt = Bright * (0.15f + 0.85f * Night);
+	if (WispMat) { WispMat->SetScalarParameterValue(TEXT("Opacity"), 0.7f * WispAmt); }
+	if (FireflyMat) { FireflyMat->SetScalarParameterValue(TEXT("Opacity"), 0.9f * FlyAmt); }
+	Wisps->SetVisibility(WispAmt > 0.02f);
+	Fireflies->SetVisibility(FlyAmt > 0.02f);
 
 	// Stars and moons sit far out around the camera.
 	const float SkyClear = (1.f - Clouds) * Night;
@@ -529,6 +583,10 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	{
 		UExponentialHeightFogComponent* Fog = FogA->GetComponent();
 		// Low mist thickens at night.
+		// Volumetric fog: lamps and campfires glow through the mist at night.
+		Fog->SetVolumetricFog(true);
+		Fog->SetVolumetricFogScatteringDistribution(0.4f);
+		Fog->SetVolumetricFogExtinctionScale(1.2f);
 		if (bUnderground)
 		{
 			// Thin smoky red haze (height fog gets very dense this far down).
@@ -537,8 +595,12 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		}
 		else
 		{
-			Fog->SetFogDensity(L.Fog * FMath::Lerp(1.f, 1.8f, Night));
-			Fog->SetFogInscatteringColor(FMath::Lerp(L.FogColor, FLinearColor(0.015f, 0.022f, 0.04f), Night));
+			// Haunted forest: thick grey-violet fog. Bright meadows: thin golden haze.
+			Fog->SetFogDensity(L.Fog * FMath::Lerp(1.f, 1.4f, Night) * (1.f + 2.2f * Haunted) * (1.f - 0.5f * Bright));
+			FLinearColor FogC = FMath::Lerp(L.FogColor, FLinearColor(0.04f, 0.06f, 0.11f), Night);
+			FogC = FMath::Lerp(FogC, FLinearColor(0.06f, 0.05f, 0.075f), Haunted);
+			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.30f, 0.26f, 0.16f), FLinearColor(0.05f, 0.07f, 0.12f), Night), Bright);
+			Fog->SetFogInscatteringColor(FogC);
 		}
 	}
 }

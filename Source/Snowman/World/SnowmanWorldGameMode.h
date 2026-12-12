@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "SnowmanGameMode.h"
+#include "SWorldNav.h"
 #include "SnowmanWorldGameMode.generated.h"
 
 class ASnowmanTerrain;
@@ -12,6 +13,8 @@ class ASnowmanTerrain;
 // after the map name. Press F to toggle a fast fly mode for looking around
 // (stand-in for flying mounts): Space up, Left Ctrl down, Shift faster.
 // Weather (ASnowmanWeather) changes on its own; N skips to the next weather.
+// A compass, on-screen markers and edge arrows point to the cave, the floating
+// island and the start camp; a tall beam of light marks the cave mouth.
 UCLASS()
 class ASnowmanWorldGameMode : public ASnowmanGameMode
 {
@@ -28,6 +31,20 @@ private:
 	void ClearTemplateFloor();
 	void TuneSkyAndFog();
 	void PlacePlayers();
+	void SetupNavigation();
+	void UpdateNavigation(APlayerController* PC, bool bHide);
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+	struct FPlace
+	{
+		FString Label;
+		FVector Where;
+		FLinearColor Color;
+		bool bUnderground = false; // shown only when you're underground (and vice versa)
+	};
+	TArray<FPlace> Places;
+	TSharedPtr<FNavState> Nav;
+	TSharedPtr<SWorldNav> NavWidget;
 
 	UPROPERTY()
 	TObjectPtr<ASnowmanTerrain> Terrain;

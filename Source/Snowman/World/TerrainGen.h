@@ -21,6 +21,23 @@ struct Params
 
 struct Rgb { float R, G, B; }; // sRGB, 0..1
 
+// Distinct regions of the map.
+enum class Zone { Wilds, Haunted, Bright, Peak, City };
+
+// How strongly each zone applies at a point, 0..1 (soft borders).
+struct ZoneWeights { double Haunted = 0, Bright = 0, Peak = 0, City = 0; };
+
+// Zone centers in meters (map is centered on the start camp at 0,0).
+struct ZoneLayout
+{
+	static constexpr double HauntedX = -2300, HauntedY = -200, HauntedR = 1500;   // dark haunted forest, west
+	static constexpr double BrightX = 2300, BrightY = -1300, BrightR = 1500;      // bright magical meadows, east (under the floating island)
+	static constexpr double PeakX = -1500, PeakY = 2500, PeakR = 950;             // Wyvern Peak, north-west
+	static constexpr double PeakHeight = 1900;                                    // extra height at the summit
+	static constexpr double CityX = 1400, CityY = 1700, CityR = 330;              // city hub plateau, north-east
+	static constexpr double CityGround = 40;                                      // plateau height
+};
+
 class Generator
 {
 public:
@@ -30,6 +47,11 @@ public:
 
 	// Raw height in meters at a world position (meters). Height 0 is the spawn meadow.
 	double Height(double X, double Y) const;
+
+	ZoneWeights Zones(double X, double Y) const;
+	Zone ZoneAt(double X, double Y) const;
+	// Height of Wyvern Peak's flat summit ledge (meters).
+	double PeakTop() const;
 
 	// Painted ground color for a point, given its height and slope (0 flat, 1 vertical).
 	Rgb Color(double X, double Y, double H, double Slope) const;

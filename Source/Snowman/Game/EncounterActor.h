@@ -42,6 +42,13 @@ public:
 	void ResetFigures();
 
 	// After a lost duel the encounter ignores the player for a moment.
+	// Which kind of creatures this fight uses (set before BeginPlay: spawn with
+	// SpawnActorDeferred, set Theme, then FinishSpawning). Underground fights
+	// count as Demon automatically.
+	enum class ETheme : uint8 { Wilds, Demon, Haunted, Bright, Peak };
+	ETheme Theme = ETheme::Wilds;
+	ETheme GetTheme() const { return IsUnderground() ? ETheme::Demon : Theme; }
+
 	// Deep under the surface (inside the cavern): enemies use the demon/ghoul looks.
 	bool IsUnderground() const { return GetActorLocation().Z < -10000.f; }
 	void Cooldown(float Seconds);
