@@ -742,8 +742,8 @@ FName FindHand(USkeletalMeshComponent* Body, bool bRight)
 	}
 	for (int32 i = 0; i < Body->GetNumBones(); ++i)
 	{
-		const FName Bone = Body->GetBoneName(i);
-		const FString L = Bone.ToString().ToLower();
+		const FName BoneName = Body->GetBoneName(i);
+		const FString L = BoneName.ToString().ToLower();
 		if (!L.Contains(TEXT("hand")) || L.StartsWith(TEXT("ik")))
 		{
 			continue;
@@ -752,7 +752,7 @@ FName FindHand(USkeletalMeshComponent* Body, bool bRight)
 		const bool bL = L.EndsWith(TEXT("_l")) || L.StartsWith(TEXT("l_")) || L.Contains(TEXT("left"));
 		if ((bRight && bR) || (!bRight && bL))
 		{
-			return Bone;
+			return BoneName;
 		}
 	}
 	UE_LOG(LogSnowman, Warning, TEXT("Weapon: no %s hand bone on %s; attaching to the body."), bRight ? TEXT("right") : TEXT("left"), *GetNameSafe(Body->GetSkeletalMeshAsset()));
@@ -792,8 +792,8 @@ void HideBuiltInWeapons(USkeletalMeshComponent* Body)
 		TEXT("gun"), TEXT("axe"), TEXT("hammer"), TEXT("spear"), TEXT("dagger"), TEXT("knife"), TEXT("mace"), TEXT("club"), TEXT("scythe"), TEXT("wand") };
 	for (int32 i = 0; i < Body->GetNumBones(); ++i)
 	{
-		const FName Bone = Body->GetBoneName(i);
-		const FString L = Bone.ToString().ToLower();
+		const FName BoneName = Body->GetBoneName(i);
+		const FString L = BoneName.ToString().ToLower();
 		if (L.StartsWith(TEXT("ik")) || L.Contains(TEXT("elbow")) || L.Contains(TEXT("shoulder")))
 		{
 			continue; // IK helpers aren't skinned; "elbow" contains "bow", shoulder blades aren't blades
@@ -802,10 +802,10 @@ void HideBuiltInWeapons(USkeletalMeshComponent* Body)
 		{
 			if (L.Contains(W))
 			{
-				if (!Body->IsBoneHiddenByName(Bone))
+				if (!Body->IsBoneHiddenByName(BoneName))
 				{
-					Body->HideBoneByName(Bone, EPhysBodyOp::PBO_None);
-					UE_LOG(LogSnowman, Log, TEXT("Weapon: hid the mesh's own weapon bone %s"), *Bone.ToString());
+					Body->HideBoneByName(BoneName, EPhysBodyOp::PBO_None);
+					UE_LOG(LogSnowman, Log, TEXT("Weapon: hid the mesh's own weapon bone %s"), *BoneName.ToString());
 				}
 				break;
 			}
