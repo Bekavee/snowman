@@ -804,7 +804,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	const float Open = bUnderground ? 0.f : 1.f;
 
 	// Which zone the camera is in (soft weights).
-	float Haunted = 0.f, Bright = 0.f, Desert = 0.f, Fae = 0.f, City = 0.f;
+	float Haunted = 0.f, Bright = 0.f, Desert = 0.f, Fae = 0.f, City = 0.f, Peak = 0.f;
 	if (Terrain.IsValid() && Terrain->GetGenerator())
 	{
 		const FVector Local = (Cam - Terrain->GetActorLocation()) / 100.0;
@@ -814,6 +814,8 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		Desert = static_cast<float>(ZW.Desert);
 		City = bUnderground ? 0.f : static_cast<float>(FMath::Clamp(ZW.City * 1.6, 0.0, 1.0));
 		Fae = bUnderground ? 0.f : static_cast<float>(ZW.Fae);
+		// Wyvern Peak: it always snows there, from the foothills up.
+		Peak = bUnderground ? 0.f : static_cast<float>(FMath::Clamp((ZW.Peak - 0.3) / 0.3, 0.0, 1.0));
 	}
 	// The desert's secret lair is underground too, but it isn't the hellish cavern.
 	const bool bHell = bUnderground && Desert < 0.5f;
@@ -821,9 +823,11 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	const float Dry = 1.f - Desert;
 	// The city is the rain city: it always rains there. High in the mountains
 	// it always snows a little.
-	const float RainAmt = FMath::Max(L.Rain, 0.8f * City) * (1.f - SnowFrac) * Open * Dry;
+	// Around Wyvern Peak any rain falls as snow, and some snow always falls.
+	const float SnowHere = FMath::Max(SnowFrac, Peak);
+	const float RainAmt = FMath::Max(L.Rain, 0.8f * City) * (1.f - SnowHere) * Open * Dry;
 	// Underground the snow flakes become drifting ash and embers.
-	const float SnowAmt = bHell ? 0.7f : FMath::Max(L.Rain * SnowFrac, 0.55f * HighUp) * Open * Dry;
+	const float SnowAmt = bHell ? 0.7f : FMath::Max3(L.Rain * SnowHere, 0.55f * HighUp, 0.65f * Peak) * Open * Dry;
 	if (SnowMat && bHell != bEmbers)
 	{
 		bEmbers = bHell;
