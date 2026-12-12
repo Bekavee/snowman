@@ -270,6 +270,24 @@ TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 			}
 		}
 	}
+	if (GetTheme() == ETheme::Demon)
+	{
+		// Underworld: a demon bruiser and a ghoul caster. The castle gate guards
+		// and the Hell Lord before the keep door are much tougher.
+		Enemies[0].Name = "Cinder Demon";
+		Enemies[1].Name = "Grave Ghoul";
+		const bool bLord = ActorHasTag(TEXT("HellLord"));
+		if (bLord || ActorHasTag(TEXT("CastleGate")))
+		{
+			Enemies[0].Name = bLord ? "The Hell Lord" : "Gate Fiend";
+			Enemies[1].Name = bLord ? "Ghoul Matriarch" : "Bone Warden";
+			for (SnowmanDuel::Combatant& E : Enemies)
+			{
+				E.Hp = E.MaxHp = FMath::RoundToInt(E.MaxHp * (bLord ? 2.8f : 1.6f));
+				E.GearDamage += bLord ? 45 : 15;
+			}
+		}
+	}
 	if (Theme == ETheme::Fae)
 	{
 		// Fairy Glade: a thorn dryad bruiser and a wild sprite caster. Cage guards

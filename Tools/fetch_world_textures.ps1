@@ -20,9 +20,14 @@ $slots = [ordered]@{
   "wood"      = @("wood_planks", "brown_planks_03", "old_planks_02", "weathered_planks")
   "cobble"    = @("cobblestone_floor_01", "cobblestone_05", "cobblestone_floor_08", "cobblestone_pavement")
   "sandstone" = @("sandstone_blocks_08", "sandstone_brick_wall_01", "sandstone_blocks_04", "sandstone_cracks")
+  # City roofs and timber frames, elf village stone and tree bark
+  "slate"     = @("roof_slates_02", "roof_slates_03", "slate_floor_02", "slate_floor")
+  "timber"    = @("dark_wood", "dark_planks", "wood_table_001", "old_wood_floor")
+  "marble"    = @("marble_01", "white_marble_03", "marble_tiles", "beige_wall_001")
+  "bark"      = @("bark_brown_02", "bark_brown_01", "bark_willow_02", "pine_bark")
 }
 # Keyword fallback: if none of the named slugs exist, take the first texture whose name matches.
-$keywords = @{ "grass" = "forest|ground"; "rock" = "rock|cliff"; "snow" = "snow"; "ash" = "burn|ash|dry"; "stonewall" = "castle|stone_wall|blocks"; "plaster" = "plaster"; "roof" = "roof"; "wood" = "plank"; "cobble" = "cobble"; "sandstone" = "sandstone" }
+$keywords = @{ "grass" = "forest|ground"; "rock" = "rock|cliff"; "snow" = "snow"; "ash" = "burn|ash|dry"; "stonewall" = "castle|stone_wall|blocks"; "plaster" = "plaster"; "roof" = "roof"; "wood" = "plank"; "cobble" = "cobble"; "sandstone" = "sandstone"; "slate" = "slate"; "timber" = "dark_wood|wood"; "marble" = "marble"; "bark" = "bark" }
 try { $allTex = Invoke-RestMethod -Headers @{ "User-Agent" = "snowman-prototype-asset-fetch" } -Uri "https://api.polyhaven.com/assets?t=textures" } catch { $allTex = $null }
 
 $credits = @("World ground textures - all from Poly Haven (https://polyhaven.com), license CC0 1.0.", "")
