@@ -40,7 +40,7 @@ const FLinearColor FloraTints[] = {
 // Looks drawn with the additive glow material instead of the lit one.
 bool IsGlowLook(int32 Look) { return Look == static_cast<int32>(EFloraLook::Ice) || Look == static_cast<int32>(EFloraLook::Gold); }
 // Cull distances (cm): grass close, bushes mid, trees far.
-constexpr float GrassCull = 7000.f, BushCull = 25000.f, TreeCull = 90000.f;
+constexpr float GrassCull = 4500.f, BushCull = 15000.f, TreeCull = 60000.f;
 constexpr float FloraUU = 100.f;
 }
 
@@ -48,6 +48,7 @@ ASnowmanFlora::ASnowmanFlora()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent->SetMobility(EComponentMobility::Static); // its instanced parts are static
 }
 
 void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
@@ -266,6 +267,8 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 	// basic-shape trees and bushes in the plain wilds step back to a few.
 	const bool bRealModels = FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("World/PolyHaven/manifest.txt"));
 	const double WildsKeep = bRealModels ? 0.25 : 1.0;
+	// Basic cone grass is the biggest instance count; real grass models replace most of it.
+	const double GrassKeep = bRealModels ? 0.35 : 1.0;
 	const double Half = P.SizeMeters * 0.5 - 250.0;
 	constexpr double Cell = 12.0;
 	int32 Trees = 0, Dead = 0, Bushes = 0, Grass = 0;
@@ -339,16 +342,16 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			if (Z.Haunted > 0.45)
 			{
 				if (Slope < 0.2 && Rng.FRand() < 0.0012f) { Graveyard(JX, JY); }
-				if (Roll < 0.22) { DeadTree(JX, JY); ++Dead; }
-				else if (Roll < 0.24) { Bush(JX, JY, EFloraLook::GrassDry); ++Bushes; }
-				else if (Roll < 0.45) { GrassClump(JX, JY, EFloraLook::GrassDry); ++Grass; }
+				if (Roll < 0.07) { DeadTree(JX, JY); ++Dead; }
+				else if (Roll < 0.085) { Bush(JX, JY, EFloraLook::GrassDry); ++Bushes; }
+				else if (Roll < 0.085 + 0.12 * GrassKeep) { GrassClump(JX, JY, EFloraLook::GrassDry); ++Grass; }
 				continue;
 			}
 			if (Z.Bright > 0.45)
 			{
 				if (Roll < 0.035) { Broadleaf(JX, JY, EFloraLook::LeafBright); ++Trees; }
 				else if (Roll < 0.08) { Bush(JX, JY, EFloraLook::LeafBright); ++Bushes; }
-				else if (Roll < 0.5) { GrassClump(JX, JY, EFloraLook::Grass); ++Grass; }
+				else if (Roll < 0.08 + 0.15 * GrassKeep) { GrassClump(JX, JY, EFloraLook::Grass); ++Grass; }
 				continue;
 			}
 			// Wyvern Peak and the high snowfields: snow-laden pines and frozen creatures.
@@ -372,7 +375,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 				Bush(JX, JY, EFloraLook::Bush);
 				++Bushes;
 			}
-			else if (Roll < TreeChance + 0.06 + 0.3 * (1.0 - Alpine))
+			else if (Roll < TreeChance + 0.06 + 0.1 * GrassKeep * (1.0 - Alpine))
 			{
 				GrassClump(JX, JY, H > 300.0 ? EFloraLook::GrassDry : EFloraLook::Grass);
 				++Grass;

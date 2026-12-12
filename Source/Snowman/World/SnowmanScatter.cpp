@@ -22,10 +22,10 @@ struct FKindRule
 };
 
 const FKindRule Rules[] = {
-	{ TEXT("tree"), 14.0, 30000, 120000.f, false },
-	{ TEXT("rock"), 26.0, 20000, 90000.f, true },
-	{ TEXT("bush"), 10.0, 25000, 12000.f, false },
-	{ TEXT("debris"), 35.0, 6000, 30000.f, true },
+	{ TEXT("tree"), 18.0, 14000, 80000.f, false },
+	{ TEXT("rock"), 34.0, 7000, 60000.f, true },
+	{ TEXT("bush"), 14.0, 12000, 9000.f, false },
+	{ TEXT("debris"), 40.0, 2500, 25000.f, true },
 };
 } // namespace
 
@@ -33,6 +33,7 @@ ASnowmanScatter::ASnowmanScatter()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent->SetMobility(EComponentMobility::Static); // its instanced parts are static
 	RootComponent->SetMobility(EComponentMobility::Static);
 }
 
