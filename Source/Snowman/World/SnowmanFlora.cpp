@@ -12,7 +12,7 @@
 namespace
 {
 enum class EFloraShape : uint8 { Cylinder, Cone, Sphere, Cube, Count };
-enum class EFloraLook : uint8 { Bark, DeadBark, PineDark, PineLight, Leaf, LeafBright, LeafAutumn, Bush, Grass, GrassDry, SnowCap, Rock, MossRock, Grave, Count };
+enum class EFloraLook : uint8 { Bark, DeadBark, PineDark, PineLight, Leaf, LeafBright, LeafAutumn, Bush, Grass, GrassDry, SnowCap, Rock, MossRock, Grave, Cactus, Bone, Sandstone, Gold, Chest, Ice, Frozen, Count };
 const FLinearColor FloraTints[] = {
 	FLinearColor(0.22f, 0.15f, 0.10f),  // bark
 	FLinearColor(0.16f, 0.15f, 0.15f),  // dead grey bark
@@ -28,9 +28,18 @@ const FLinearColor FloraTints[] = {
 	FLinearColor(0.30f, 0.29f, 0.28f),  // grey rock
 	FLinearColor(0.20f, 0.24f, 0.15f),  // mossy rock
 	FLinearColor(0.24f, 0.24f, 0.25f),  // weathered gravestones
+	FLinearColor(0.20f, 0.32f, 0.16f),  // cactus green
+	FLinearColor(0.78f, 0.74f, 0.64f),  // bleached bones
+	FLinearColor(0.58f, 0.40f, 0.25f),  // sandstone rocks
+	FLinearColor(1.20f, 0.85f, 0.25f),  // treasure gold (glows a little)
+	FLinearColor(0.30f, 0.19f, 0.10f),  // buried chests
+	FLinearColor(0.35f, 0.65f, 1.10f),  // ice shell (additive, see-through)
+	FLinearColor(0.10f, 0.12f, 0.16f),  // creature frozen inside
 };
+// Looks drawn with the additive glow material instead of the lit one.
+bool IsGlowLook(int32 Look) { return Look == static_cast<int32>(EFloraLook::Ice) || Look == static_cast<int32>(EFloraLook::Gold); }
 // Cull distances (cm): grass close, bushes mid, trees far.
-constexpr float GrassCull = 9000.f, BushCull = 30000.f, TreeCull = 150000.f;
+constexpr float GrassCull = 7000.f, BushCull = 25000.f, TreeCull = 90000.f;
 constexpr float FloraUU = 100.f;
 }
 
@@ -58,8 +67,16 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 	UMaterialInterface* Mats[static_cast<int32>(EFloraLook::Count)] = {};
 	if (UMaterialInterface* Base = snowman_world::BuildingMaterial())
 	{
+		UMaterialInterface* Glow = snowman_world::BeamMaterial();
 		for (int32 I = 0; I < static_cast<int32>(EFloraLook::Count); ++I)
 		{
+			if (IsGlowLook(I) && Glow)
+			{
+				UMaterialInstanceDynamic* G = UMaterialInstanceDynamic::Create(Glow, this);
+				G->SetVectorParameterValue(TEXT("Color"), FloraTints[I] * (I == static_cast<int32>(EFloraLook::Ice) ? 0.35f : 0.6f));
+				Mats[I] = G;
+				continue;
+			}
 			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
 			M->SetVectorParameterValue(TEXT("Tint"), FloraTints[I]);
 			M->SetScalarParameterValue(TEXT("Tile"), 100.f);
@@ -70,7 +87,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 	TMap<int32, FBucket> Buckets;
 	auto Add = [&Buckets](EFloraShape S, EFloraLook L, const FTransform& Xf, float Cull, bool bSolid)
 	{
-		FBucket& B = Buckets.FindOrAdd(static_cast<int32>(S) * 16 + static_cast<int32>(L));
+		FBucket& B = Buckets.FindOrAdd(static_cast<int32>(S) * 64 + static_cast<int32>(L));
 		B.Xf.Add(Xf);
 		B.Cull = Cull;
 		B.bSolid |= bSolid;
@@ -92,6 +109,11 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			const double TierW = Width * (1.0 - T * 0.55), TierH = Height * 0.42;
 			const FVector C = Foot + FVector(0, 0, (Height * (0.3 + T * 0.27) + TierH * 0.5) * 100.0);
 			Add(EFloraShape::Cone, Needles, FTransform(FRotator(0.0, Rng.FRandRange(0.f, 360.f), 0.0), C, FVector(TierW, TierW, TierH)), TreeCull, false);
+			if (bSnow)
+			{
+				// Snow lying on each tier of branches.
+				Add(EFloraShape::Cone, EFloraLook::SnowCap, FTransform(FRotator(0.0, Rng.FRandRange(0.f, 360.f), 0.0), C + FVector(0, 0, TierH * 18.0), FVector(TierW * 0.86, TierW * 0.86, TierH * 0.62)), TreeCull, false);
+			}
 		}
 		if (bSnow)
 		{
@@ -142,7 +164,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 	auto GrassClump = [&](double X, double Y, EFloraLook Look)
 	{
 		const FVector Foot = At(X, Y, 0.0);
-		for (int32 B = 0; B < 3; ++B)
+		for (int32 B = 0; B < 2; ++B)
 		{
 			const double H = Rng.FRandRange(0.35f, 0.8f);
 			Add(EFloraShape::Cone, Look, FTransform(FRotator(Rng.FRandRange(-14.f, 14.f), Rng.FRandRange(0.f, 360.f), Rng.FRandRange(-14.f, 14.f)),
@@ -182,6 +204,63 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 		}
 	};
 
+	// Desert life: saguaro-like cacti, bleached bones, sandstone rocks, and
+	// patches of half-buried treasure.
+	auto Cactus = [&](double X, double Y)
+	{
+		const double H = Rng.FRandRange(3.f, 8.f);
+		const FVector Foot = At(X, Y, -0.2);
+		Add(EFloraShape::Cylinder, EFloraLook::Cactus, FTransform(FRotator::ZeroRotator, Foot + FVector(0, 0, H * 50.0), FVector(0.6, 0.6, H)), BushCull * 2.f, true);
+		Add(EFloraShape::Sphere, EFloraLook::Cactus, FTransform(FRotator::ZeroRotator, Foot + FVector(0, 0, H * 100.0), FVector(0.6)), BushCull * 2.f, false);
+		const int32 Arms = Rng.RandHelper(3);
+		for (int32 A = 0; A < Arms; ++A)
+		{
+			const double Yaw = Rng.FRandRange(0.f, 360.f), AH = H * Rng.FRandRange(0.35f, 0.6f), Out = 0.9, Up = Rng.FRandRange(1.2f, 2.4f);
+			const FVector Side = FRotator(0.0, Yaw, 0.0).Vector();
+			Add(EFloraShape::Cylinder, EFloraLook::Cactus, FTransform(FRotator(90.0, Yaw, 0.0), Foot + FVector(0, 0, AH * 100.0) + Side * Out * 50.0, FVector(0.4, 0.4, Out)), BushCull * 2.f, false);
+			Add(EFloraShape::Cylinder, EFloraLook::Cactus, FTransform(FRotator::ZeroRotator, Foot + FVector(0, 0, (AH + Up * 0.5) * 100.0) + Side * Out * 100.0, FVector(0.42, 0.42, Up)), BushCull * 2.f, false);
+			Add(EFloraShape::Sphere, EFloraLook::Cactus, FTransform(FRotator::ZeroRotator, Foot + FVector(0, 0, (AH + Up) * 100.0) + Side * Out * 100.0, FVector(0.42)), BushCull * 2.f, false);
+		}
+	};
+	auto Bones = [&](double X, double Y)
+	{
+		const FVector Foot = At(X, Y, 0.1);
+		// A ribcage arching out of the sand and a skull.
+		const double Yaw = Rng.FRandRange(0.f, 360.f);
+		for (int32 R = 0; R < 6; ++R)
+		{
+			const FVector Along = FRotator(0.0, Yaw, 0.0).Vector() * (R * 45.0 - 110.0);
+			Add(EFloraShape::Cylinder, EFloraLook::Bone, FTransform(FRotator(0.0, Yaw, 70.0), Foot + Along + FVector(0, 0, 60.0), FVector(0.1, 0.1, 1.6 - FMath::Abs(R - 2.5) * 0.2)), BushCull, false);
+		}
+		Add(EFloraShape::Sphere, EFloraLook::Bone, FTransform(FRotator(0.0, Yaw, 0.0), Foot + FRotator(0.0, Yaw, 0.0).Vector() * 200.0 + FVector(0, 0, 25.0), FVector(0.7, 0.5, 0.45)), BushCull, false);
+	};
+	auto Treasure = [&](double X, double Y)
+	{
+		for (int32 I = 0; I < 18; ++I)
+		{
+			const double R = FMath::Sqrt(Rng.FRand()) * 4.0, A = Rng.FRandRange(0.f, 2.f * PI);
+			const double S = (1.0 - R / 5.0) * 1.2 + 0.2;
+			Add(EFloraShape::Sphere, EFloraLook::Gold, FTransform(FRotator::ZeroRotator, At(X + FMath::Cos(A) * R, Y + FMath::Sin(A) * R, S * 0.05), FVector(S, S, S * 0.35)), BushCull, false);
+		}
+		// A chest half sunk in the sand, tilted, lid ajar.
+		const FRotator Tilt(Rng.FRandRange(-18.f, 18.f), Rng.FRandRange(0.f, 360.f), Rng.FRandRange(-12.f, 12.f));
+		const FVector C = At(X + 2.5, Y + 1.0, 0.2);
+		Add(EFloraShape::Cube, EFloraLook::Chest, FTransform(Tilt, C, FVector(1.4, 0.9, 0.8)), BushCull, true);
+		Add(EFloraShape::Cube, EFloraLook::Chest, FTransform(Tilt + FRotator(25.0, 0.0, 0.0), C + Tilt.RotateVector(FVector(-20.0, 0.0, 55.0)), FVector(1.45, 0.95, 0.15)), BushCull, false);
+	};
+	// Wyvern Peak: creatures frozen in blocks of ice (a dark shape seen through glowing ice).
+	auto IceBlock = [&](double X, double Y)
+	{
+		const double S = Rng.FRandRange(2.5f, 4.5f);
+		const FRotator Rot(Rng.FRandRange(-8.f, 8.f), Rng.FRandRange(0.f, 360.f), Rng.FRandRange(-8.f, 8.f));
+		const FVector C = At(X, Y, S * 0.35);
+		// The frozen thing: hunched body, head and a raised arm.
+		Add(EFloraShape::Sphere, EFloraLook::Frozen, FTransform(Rot, C, FVector(S * 0.35, S * 0.3, S * 0.5)), BushCull * 2.f, false);
+		Add(EFloraShape::Sphere, EFloraLook::Frozen, FTransform(Rot, C + Rot.RotateVector(FVector(0.0, 0.0, S * 32.0)), FVector(S * 0.18)), BushCull * 2.f, false);
+		Add(EFloraShape::Cylinder, EFloraLook::Frozen, FTransform(Rot + FRotator(0.0, 0.0, 35.0), C + Rot.RotateVector(FVector(0.0, S * 18.0, S * 25.0)), FVector(S * 0.07, S * 0.07, S * 0.45)), BushCull * 2.f, false);
+		Add(EFloraShape::Cube, EFloraLook::Ice, FTransform(Rot, C, FVector(S * 0.8, S * 0.7, S)), BushCull * 2.f, true);
+	};
+
 	const double Half = P.SizeMeters * 0.5 - 250.0;
 	constexpr double Cell = 12.0;
 	int32 Trees = 0, Dead = 0, Bushes = 0, Grass = 0;
@@ -196,8 +275,26 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 				continue;
 			}
 			const terrain::ZoneWeights Z = Gen->Zones(JX, JY);
-			if (Z.City > 0.12 || Z.Desert > 0.3 || Z.Fae > 0.5)
+			if (Z.City > 0.12 || Z.Fae > 0.5)
 			{
+				continue;
+			}
+			if (Z.Desert > 0.3)
+			{
+				double TLX0, TLY0;
+				terrain::TempleLayout::ToLocal(JX, JY, TLX0, TLY0);
+				if (TLX0 * TLX0 + TLY0 * TLY0 < 120.0 * 120.0 || Gen->TrailDistance(JX, JY) < 8.0)
+				{
+					continue;
+				}
+				const float R = Rng.FRand();
+				// Treasure lands: one patch of the desert is strewn with lost hoards.
+				const double Hoard = Gen->Fbm(JX / 260.0 + 70.0, JY / 260.0 - 30.0, 2);
+				if (R < 0.012f) { Cactus(JX, JY); ++Bushes; }
+				else if (R < 0.016f) { Bones(JX, JY); }
+				else if (R < 0.016f + (Hoard > 0.2 ? 0.02f : 0.002f)) { Treasure(JX, JY); }
+				else if (R < 0.045f) { Boulder(JX, JY, Rng.FRandRange(0.8f, 3.f), EFloraLook::Sandstone); }
+				else if (R < 0.07f) { Bush(JX, JY, EFloraLook::GrassDry); }
 				continue;
 			}
 			double TLX, TLY;
@@ -243,16 +340,19 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 				else if (Roll < 0.5) { GrassClump(JX, JY, EFloraLook::Grass); ++Grass; }
 				continue;
 			}
-			if (H > 720.0)
+			// Wyvern Peak and the high snowfields: snow-laden pines and frozen creatures.
+			if (Z.Peak > 0.3 || H > 560.0)
 			{
-				continue; // bare rock and snow up high
+				if (H < 900.0 && Slope < 0.35 && Roll < 0.07f) { Pine(JX, JY, H, true); ++Trees; }
+				else if (Slope < 0.25 && Roll < 0.074f) { IceBlock(JX, JY); }
+				continue;
 			}
 			const double Alpine = FMath::SmoothStep(380.0, 620.0, H);
 			const double TreeChance = (0.04 + Forest * 0.22) * (1.0 - Alpine * 0.7) * (Slope < 0.3 ? 1.0 : 0.3);
 			if (Roll < TreeChance)
 			{
 				const bool bPine = H > 260.0 || Rng.FRand() < 0.6f;
-				if (bPine) Pine(JX, JY, H, H > 560.0);
+				if (bPine) Pine(JX, JY, H, H > 420.0);
 				else Broadleaf(JX, JY, Rng.FRand() < 0.12f ? EFloraLook::LeafAutumn : EFloraLook::Leaf);
 				++Trees;
 			}
@@ -271,14 +371,14 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 
 	for (TPair<int32, FBucket>& It : Buckets)
 	{
-		const int32 Shape = It.Key / 16, Look = It.Key % 16;
+		const int32 Shape = It.Key / 64, Look = It.Key % 64;
 		UHierarchicalInstancedStaticMeshComponent* HISM = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 		HISM->SetupAttachment(RootComponent);
 		HISM->SetStaticMesh(Meshes[Shape]);
 		if (Mats[Look]) HISM->SetMaterial(0, Mats[Look]);
 		HISM->SetMobility(EComponentMobility::Static);
 		HISM->SetCullDistances(static_cast<int32>(It.Value.Cull * 0.8f), static_cast<int32>(It.Value.Cull));
-		HISM->SetCastShadow(It.Value.Cull > GrassCull);
+		HISM->SetCastShadow(It.Value.Cull > BushCull); // only trees and rocks cast shadows (perf)
 		if (It.Value.bSolid)
 		{
 			HISM->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);

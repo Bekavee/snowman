@@ -104,6 +104,10 @@ private:
 	TObjectPtr<UTextRenderComponent> Label;
 
 	void BuildCircle();
+	void ClearCircle();
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> CircleParts;
 	void DrapeOnGround(UStaticMeshComponent* M, float HalfLength);
 	bool bFlatCircle = true;
 	UStaticMeshComponent* CirclePart(USceneComponent* Parent, const FVector& Loc, float Yaw, const FVector& Scale, const FLinearColor& Color, float Strength);

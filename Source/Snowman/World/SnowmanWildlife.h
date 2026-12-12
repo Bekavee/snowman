@@ -1,0 +1,151 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "SnowmanWildlife.generated.h"
+
+class ASnowmanTerrain;
+class UAnimationAsset;
+class USkeletalMesh;
+class USkeletalMeshComponent;
+class USceneComponent;
+namespace terrain { class Generator; }
+
+// World life that isn't a duel: drakes flying across the sky and creatures
+// roaming each zone (ogres, orcs, trolls, cyclopes, leprechaun folk, unicorns).
+// Bodies are found at runtime in whatever free packs are imported (Paragon,
+// PolyReady, the Ashwing drake, the template mannequin), so a new pack dropped
+// into Content is picked up without code changes. Missing kinds are skipped
+// with a log line. Turn it all off with -Wildlife=0.
+
+// One creature walking around its home spot: idle a while, walk somewhere
+// nearby, repeat. Follows the terrain height from the generator, no traces.
+UCLASS()
+class AWildCreature : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AWildCreature();
+
+	struct FSetup
+	{
+		USkeletalMesh* Mesh = nullptr;
+		UAnimationAsset* Idle = nullptr;
+		UAnimationAsset* Walk = nullptr;
+		float Scale = 1.f;
+		float MeshYaw = -90.f;   // turns the mesh's forward to the actor's +X
+		float WalkSpeed = 150.f; // cm/s at Scale 1
+		float RoamRadius = 3000.f;
+		float ViewDistance = 40000.f;
+		FVector2D Home = FVector2D::ZeroVector; // cm
+		float Hover = 0.f;       // cm above the ground (ghosts)
+		float Bob = 0.f;         // cm of slow up-and-down drift
+		bool bGlide = false;     // moves even without a walk clip (ghosts, the shrine, code-built bodies)
+	};
+	void Init(const terrain::Generator* InGen, const FSetup& InSetup, int32 Seed);
+
+	USkeletalMeshComponent* GetBody() const { return Body; }
+
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	bool IsWalking() const { return bWalking; }
+	float Clock = 0.f;
+
+private:
+	void StartIdle();
+	void StartWalk();
+	double GroundZ(double X, double Y) const;
+	bool Walkable(double X, double Y) const;
+
+	UPROPERTY()
+	TObjectPtr<USkeletalMeshComponent> Body;
+
+	UPROPERTY()
+	TObjectPtr<UAnimationAsset> IdleAnim;
+
+	UPROPERTY()
+	TObjectPtr<UAnimationAsset> WalkAnim;
+
+	const terrain::Generator* Gen = nullptr;
+	FSetup Setup;
+	FRandomStream Rng;
+	FVector2D Target = FVector2D::ZeroVector;
+	float Yaw = 0.f;
+	float StateTime = 0.f;
+	bool bWalking = false;
+};
+
+// A desert lizard built from shapes (no free realistic model yet): a long
+// low body whose spine and tail sway as it skitters, legs stepping.
+UCLASS()
+class AWildLizard : public AWildCreature
+{
+	GENERATED_BODY()
+
+public:
+	void BuildBody(const FLinearColor& Skin);
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> Spine;
+
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> Legs;
+
+	float Gait = 0.f;
+};
+
+// A drake on a long loop through the sky, banking into the turn and rising
+// over mountains.
+UCLASS()
+class AWildDrake : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AWildDrake();
+
+	struct FFlight
+	{
+		FVector2D Center = FVector2D::ZeroVector; // m
+		FVector2D Radii = FVector2D(800, 500);   // m
+		float Tilt = 0.f;                         // ellipse rotation, degrees
+		float Speed = 26.f;                       // m/s along the path
+		float Clearance = 110.f;                  // m above the ground under it
+		float Phase = 0.f;                        // start angle, radians
+	};
+	void Init(const terrain::Generator* InGen, USkeletalMesh* Mesh, UAnimationAsset* Fly, float Scale, float MeshYaw, const FFlight& InFlight);
+
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	FVector2D PathAt(double Angle) const;
+
+	UPROPERTY()
+	TObjectPtr<USkeletalMeshComponent> Body;
+
+	const terrain::Generator* Gen = nullptr;
+	FFlight Flight;
+	double Angle = 0.0;
+	double Altitude = 0.0; // m, smoothed
+	float MeshYawOffset = 0.f;
+	float Bank = 0.f;
+};
+
+UCLASS()
+class ASnowmanWildlife : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ASnowmanWildlife();
+
+	void Build(const ASnowmanTerrain& Terrain);
+
+private:
+	void SpawnDrakes(const terrain::Generator& Gen);
+	void SpawnRoamers(const ASnowmanTerrain& Terrain);
+};

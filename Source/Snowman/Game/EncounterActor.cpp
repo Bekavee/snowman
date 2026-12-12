@@ -239,14 +239,14 @@ void AEncounterActor::BeginPlay()
 	}
 	SnowmanVisuals::AttachWeapon(BruteBody, GetWeapon(0), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
 	SnowmanVisuals::AttachWeapon(CallerBody, GetWeapon(1), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
-	BuildCircle();
+	// The circle is built only when a fight starts here and torn down after, so
+	// the dozens of idle encounters in the world cost nothing to draw.
 
 	Aggro->OnComponentBeginOverlap.AddDynamic(this, &AEncounterActor::OnRingOverlap);
 	Aggro->OnComponentEndOverlap.AddDynamic(this, &AEncounterActor::OnRingEndOverlap);
 	// The circle stays hidden until a duel starts here.
 	CircleGlow = 0.f;
 	CircleTarget = 0.f;
-	if (CircleRoot) CircleRoot->SetVisibility(false, true);
 }
 
 TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
@@ -361,6 +361,7 @@ UStaticMeshComponent* AEncounterActor::CirclePart(USceneComponent* Parent, const
 	DrapeOnGround(M, Scale.X * 50.f);
 	CircleMats.Add(Mat);
 	CircleBaseStrength.Add(Strength);
+	CircleParts.Add(M);
 	return M;
 }
 
@@ -417,56 +418,41 @@ void AEncounterActor::BuildCircle()
 				FVector(Seg / 100.f * 1.04f, Width, 0.02f), Color, Strength);
 		}
 	};
-	RingOf(CircleRoot, FVector::ZeroVector, 925.f, 138, 0.09f, Ice, 3.f);
-	RingOf(CircleRoot, FVector::ZeroVector, 825.f, 112, 0.04f, Pale, 2.f);
+	RingOf(CircleRoot, FVector::ZeroVector, 925.f, 96, 0.07f, Ice, 3.f);
+	RingOf(CircleRoot, FVector::ZeroVector, 825.f, 84, 0.03f, Pale, 1.5f);
 	for (int32 i = 0; i < 16; ++i)
 	{
 		const float A = 2.f * PI * i / 16;
 		CirclePart(RuneRing, FVector(FMath::Cos(A) * 875.f, FMath::Sin(A) * 875.f, 0.f), FMath::RadiansToDegrees(A) + 45.f,
 			FVector(0.2f, 0.2f, 0.02f), Pale, 4.f);
 	}
-	// Six-pointed star: two triangles.
-	for (int32 t = 0; t < 2; ++t)
+	// A ring under each fighter only (empty sockets stay clear): warm for your
+	// side, the enemy's element color for theirs.
 	{
-		for (int32 k = 0; k < 3; ++k)
-		{
-			const float A0 = FMath::DegreesToRadians(90.f + t * 60.f + k * 120.f);
-			const float A1 = FMath::DegreesToRadians(90.f + t * 60.f + (k + 1) * 120.f);
-			const FVector V0(FMath::Cos(A0) * 350.f, FMath::Sin(A0) * 350.f, 0.f);
-			const FVector V1(FMath::Cos(A1) * 350.f, FMath::Sin(A1) * 350.f, 0.f);
-			CirclePart(RuneRing, (V0 + V1) * 0.5f, (V1 - V0).Rotation().Yaw, FVector(FVector::Dist(V0, V1) / 100.f, 0.04f, 0.02f), Ice, 2.f);
-		}
+		const FVector P = SocketPos(false, PlayerSocket) + FVector(0.f, 0.f, 1.f);
+		const FLinearColor Mine(0.3f, 0.95f, 0.35f);
+		RingOf(CircleRoot, P, 115.f, 28, 0.07f, Mine, 3.f);
+		RingOf(CircleRoot, P, 95.f, 24, 0.025f, Mine, 2.f);
 	}
-	// Ten fighter sockets, five a side, each a double ring: warm colors for the
-	// players' side, cold and dark for the enemies'. Empty ones glow dimmer.
-	const FLinearColor PlayerCols[5] = { FLinearColor(0.55f, 0.25f, 1.f), FLinearColor(0.2f, 0.45f, 1.f), FLinearColor(1.f, 0.45f, 0.1f), FLinearColor(0.1f, 0.85f, 0.9f), FLinearColor(0.3f, 0.95f, 0.35f) };
-	for (int32 i = 0; i < 5; ++i)
+	for (int32 k = 0; k < 2; ++k)
 	{
-		const bool bUsed = i == PlayerSocket;
-		const FVector P = SocketPos(false, i) + FVector(0.f, 0.f, 1.f);
-		RingOf(CircleRoot, P, 130.f, 34, 0.09f, PlayerCols[i], bUsed ? 6.f : 2.5f);
-		RingOf(CircleRoot, P, 105.f, 28, 0.03f, PlayerCols[i], bUsed ? 4.f : 1.5f);
-	}
-	for (int32 i = 0; i < 5; ++i)
-	{
-		const bool bUsed = i == EnemySockets[0] || i == EnemySockets[1];
-		const FLinearColor C = i == EnemySockets[0] ? SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone)
-			: i == EnemySockets[1] ? SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm) : FLinearColor(0.75f, 0.15f, 0.15f);
-		const FVector P = SocketPos(true, i) + FVector(0.f, 0.f, 1.f);
-		RingOf(CircleRoot, P, 130.f, 34, 0.09f, C, bUsed ? 6.f : 2.f);
-		RingOf(CircleRoot, P, 105.f, 28, 0.03f, C, bUsed ? 4.f : 1.2f);
+		const FLinearColor C = SnowmanVisuals::ElementColor(k == 0 ? SnowmanDuel::Element::Stone : SnowmanDuel::Element::Storm);
+		const FVector P = SocketPos(true, EnemySockets[k]) + FVector(0.f, 0.f, 1.f);
+		RingOf(CircleRoot, P, 115.f, 28, 0.07f, C, 3.f);
+		RingOf(CircleRoot, P, 95.f, 24, 0.025f, C, 2.f);
 	}
 }
 
-float AEncounterActor::Darkness() const
+void AEncounterActor::ClearCircle()
 {
-	// 0 in full daylight, 1 at night or underground. No weather (plain duel map) = day.
-	if (IsUnderground()) return 1.f;
-	for (TActorIterator<ASnowmanWeather> It(GetWorld()); It; ++It)
-	{
-		return FMath::Clamp(It->GetNightAmount(), 0.f, 1.f);
-	}
-	return 0.f;
+	for (UStaticMeshComponent* M : CircleParts) if (M) M->DestroyComponent();
+	CircleParts.Reset();
+	CircleMats.Reset();
+	CircleBaseStrength.Reset();
+	if (RuneRing) RuneRing->DestroyComponent();
+	if (CircleRoot) CircleRoot->DestroyComponent();
+	RuneRing = nullptr;
+	CircleRoot = nullptr;
 }
 
 void AEncounterActor::SetDueling(bool bOn)
@@ -480,10 +466,11 @@ void AEncounterActor::SetDueling(bool bOn)
 	{
 		Label->SetVisibility(!bOn);
 	}
-	if (CircleRoot && bOn)
+	if (bOn)
 	{
 		// Appears out of nothing when the fight starts and glows up.
 		CircleGlow = 0.f;
+		if (!CircleRoot) BuildCircle();
 		for (int32 i = 0; i < CircleMats.Num(); ++i) SnowmanVisuals::SetGlow(CircleMats[i], 0.f);
 		CircleRoot->SetVisibility(true, true);
 	}
@@ -519,7 +506,7 @@ void AEncounterActor::Tick(float DeltaSeconds)
 		if (CircleTarget <= 0.f && CircleGlow < 0.03f && CircleRoot)
 		{
 			CircleGlow = 0.f;
-			CircleRoot->SetVisibility(false, true);
+			ClearCircle();
 		}
 		for (int32 i = 0; i < CircleMats.Num(); ++i)
 		{
