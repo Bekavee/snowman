@@ -442,6 +442,24 @@ void AEncounterActor::Tick(float DeltaSeconds)
 			Cooldown(2.f);
 		}
 	}
+	// Walking into the enemies starts the fight. Checked by distance as well as
+	// by overlap, so it works however the encounter or the player got placed.
+	else if (GetWorld()->GetTimeSeconds() >= IgnoreUntil && Aggro)
+	{
+		APlayerController* PCBase = GetWorld()->GetFirstPlayerController();
+		const APawn* P = PCBase ? PCBase->GetPawn() : nullptr;
+		if (P)
+		{
+			const FVector D = P->GetActorLocation() - Aggro->GetComponentLocation();
+			if (D.SizeSquared2D() < FMath::Square(AggroRadius) && FMath::Abs(D.Z) < 400.f)
+			{
+				if (ASnowmanPlayerController* PC = Cast<ASnowmanPlayerController>(PCBase))
+				{
+					if (!PC->IsInDuel()) PC->StartDuel(this);
+				}
+			}
+		}
+	}
 	if (RuneRing && bFlatCircle)
 	{
 		RuneRing->AddRelativeRotation(FRotator(0.f, (CircleTarget > 1.f ? 14.f : 5.f) * DeltaSeconds, 0.f));
