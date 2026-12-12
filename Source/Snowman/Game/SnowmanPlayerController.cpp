@@ -383,7 +383,7 @@ FVector ASnowmanPlayerController::CastPointOf(int32 CombatantIndex) const
 	if (const USkeletalMeshComponent* Mesh = FigureFor(CombatantIndex))
 	{
 		TArray<USceneComponent*> ChildComps;
-		Mesh->GetChildCompsComponents(true, ChildComps);
+		Mesh->GetChildrenComponents(true, ChildComps);
 		for (const USceneComponent* Child : ChildComps)
 		{
 			if (Child && Child->ComponentHasTag(TEXT("SnowmanWeaponTip")))
