@@ -23,7 +23,7 @@ DEFINE_LOG_CATEGORY(LogSnowmanWorld);
 namespace
 {
 constexpr float MetersToUU = 100.f;
-constexpr int32 ChunkCells = 64;
+constexpr int32 ChunkCells = 128;
 
 // Lit material that shows the painted vertex colors. Built in code like the
 // duel effects' glow material, so it only exists in editor builds (how the
@@ -125,6 +125,7 @@ void ASnowmanTerrain::Build()
 		P.CellMeters = Cell;
 	}
 	Gen = MakeUnique<terrain::Generator>(P);
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Building terrain (seed %u, cell %.0f m)..."), P.Seed, P.CellMeters);
 
 	std::vector<float> Heights;
 	Gen->BuildHeights(Heights);
@@ -141,6 +142,12 @@ void ASnowmanTerrain::Build()
 	const int32 Cells = N - 1;
 	const int32 Chunks = FMath::DivideAndRoundUp(Cells, ChunkCells);
 	int32 Section = 0;
+	// Kept outside the loop so the last chunk can be re-sent once with collision (see below).
+	TArray<FVector> Verts;
+	TArray<FVector> Normals;
+	TArray<FVector2D> UVs;
+	TArray<FColor> Colors;
+	TArray<int32> Tris;
 	for (int32 CY = 0; CY < Chunks; ++CY)
 	{
 		for (int32 CX = 0; CX < Chunks; ++CX)
@@ -149,11 +156,11 @@ void ASnowmanTerrain::Build()
 			const int32 X1 = FMath::Min(X0 + ChunkCells, Cells), Y1 = FMath::Min(Y0 + ChunkCells, Cells);
 			const int32 W = X1 - X0 + 1, D = Y1 - Y0 + 1;
 
-			TArray<FVector> Verts;
-			TArray<FVector> Normals;
-			TArray<FVector2D> UVs;
-			TArray<FColor> Colors;
-			TArray<int32> Tris;
+			Verts.Reset();
+			Normals.Reset();
+			UVs.Reset();
+			Colors.Reset();
+			Tris.Reset();
 			Verts.Reserve(W * D);
 			Normals.Reserve(W * D);
 			UVs.Reserve(W * D);
@@ -189,7 +196,9 @@ void ASnowmanTerrain::Build()
 					Tris.Append({ V0, V2, V1, V1, V2, V3 });
 				}
 			}
-			Ground->CreateMeshSection(Section, Verts, Tris, Normals, UVs, Colors, TArray<FProcMeshTangent>(), true);
+			// No collision yet: every section created with collision rebuilds the
+			// collision of all sections so far, which made startup hang.
+			Ground->CreateMeshSection(Section, Verts, Tris, Normals, UVs, Colors, TArray<FProcMeshTangent>(), false);
 			if (Mat)
 			{
 				Ground->SetMaterial(Section, Mat);
@@ -197,6 +206,26 @@ void ASnowmanTerrain::Build()
 			++Section;
 		}
 	}
+
+	// Collision for the whole terrain, cooked once: flag every section, then
+	// re-send the last one with collision on to trigger a single rebuild.
+	const double CollisionStart = FPlatformTime::Seconds();
+	if (Section > 0)
+	{
+		for (int32 I = 0; I < Section - 1; ++I)
+		{
+			if (FProcMeshSection* Sec = Ground->GetProcMeshSection(I))
+			{
+				Sec->bEnableCollision = true;
+			}
+		}
+		Ground->CreateMeshSection(Section - 1, Verts, Tris, Normals, UVs, Colors, TArray<FProcMeshTangent>(), true);
+		if (Mat)
+		{
+			Ground->SetMaterial(Section - 1, Mat);
+		}
+	}
+	const double CollisionSeconds = FPlatformTime::Seconds() - CollisionStart;
 
 	// One flat lake surface; it only shows where the ground dips below it.
 	const float Size = static_cast<float>(P.SizeMeters) * MetersToUU;
@@ -209,6 +238,6 @@ void ASnowmanTerrain::Build()
 		Water->SetMaterial(0, WaterMat);
 	}
 
-	UE_LOG(LogSnowmanWorld, Log, TEXT("Terrain built: seed %u, %d x %d vertices, %d sections, %.0f m wide, %.1f s"),
-		P.Seed, N, N, Section, P.SizeMeters, FPlatformTime::Seconds() - Start);
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Terrain built: seed %u, %d x %d vertices, %d sections, %.0f m wide, %.1f s (collision %.1f s)"),
+		P.Seed, N, N, Section, P.SizeMeters, FPlatformTime::Seconds() - Start, CollisionSeconds);
 }
