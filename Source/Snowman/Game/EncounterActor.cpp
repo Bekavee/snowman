@@ -110,12 +110,15 @@ void AEncounterActor::BeginPlay()
 		if (Best > 120.f)
 		{
 			FVector BestLoc = GetActorLocation();
-			for (float Dist : { 800.f, 1600.f, 2500.f })
+			// Stay close: a big jump can carry the circle away from the fight the
+			// player just walked into. Draping handles the rest of the slope.
+			for (float Dist : { 500.f, 1000.f })
 			{
 				for (int32 i = 0; i < 8; ++i)
 				{
 					const float A = FMath::DegreesToRadians(45.f * i);
 					const FVector Try = GroundAt(GetWorld(), GetActorLocation() + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * Dist, this);
+					if (FMath::Abs(Try.Z - GetActorLocation().Z) > 300.f) continue;
 					const float U = Unevenness(GetWorld(), Try, Fwd);
 					if (U < Best) { Best = U; BestLoc = Try; }
 				}
@@ -350,11 +353,11 @@ void AEncounterActor::BuildCircle()
 void AEncounterActor::SetDueling(bool bOn)
 {
 	CircleTarget = bOn ? 1.6f : 0.5f;
-	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 6000.f : 0.f);
-	if (FillLight) FillLight->SetIntensity(bOn ? 3500.f : 0.f);
+	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 2000.f : 0.f);
+	if (FillLight) FillLight->SetIntensity(bOn ? 1200.f : 0.f);
 	for (UPointLightComponent* Glow : { BruteGlow.Get(), CallerGlow.Get() })
 	{
-		if (Glow) { Glow->SetIntensity(bOn ? 9000.f : 2500.f); Glow->SetAttenuationRadius(bOn ? 450.f : 260.f); }
+		if (Glow) { Glow->SetIntensity(bOn ? 4000.f : 2500.f); Glow->SetAttenuationRadius(bOn ? 450.f : 260.f); }
 	}
 }
 
