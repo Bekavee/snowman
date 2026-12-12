@@ -87,7 +87,7 @@ const TCHAR* SBackpack::TabName(ETab T)
 {
 	switch (T)
 	{
-	case ETab::Deck: return TEXT("Spell Deck");
+	case ETab::Deck: return TEXT("Cup");
 	case ETab::Character: return TEXT("Character");
 	default: return TEXT("Backpack");
 	}
@@ -187,9 +187,9 @@ TSharedRef<SWidget> SBackpack::MakeDeckInfo()
 {
 	const int32 DeckCount = Profile->Deck.Num();
 	const bool bDeckOk = DeckCount >= FPlayerProfile::MinDeck && DeckCount <= FPlayerProfile::MaxDeck;
-	return Section(TEXT("Deck"), SNew(SVerticalBox)
+	return Section(TEXT("Cup"), SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[Text(FString::Printf(TEXT("%d / %d cards"), DeckCount, FPlayerProfile::MaxDeck), 22.f, true, bDeckOk ? FLinearColor::White : FLinearColor(1.f, 0.4f, 0.3f))]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Text(FString::Printf(TEXT("At least %d cards, at most %d copies of any card."), FPlayerProfile::MinDeck, FPlayerProfile::MaxCopies), 12.f, false, FLinearColor(0.75f, 0.8f, 0.9f))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Text(FString::Printf(TEXT("Your Cup holds your spells for duels. %d to %d cards. Up to %d copies of a spell from your class, %d of a spell from another class."), FPlayerProfile::MinDeck, FPlayerProfile::MaxDeck, FPlayerProfile::MaxCopiesOwnClass, FPlayerProfile::MaxCopiesOtherClass), 12.f, false, FLinearColor(0.75f, 0.8f, 0.9f))]
 		+ SVerticalBox::Slot().AutoHeight()[Text(Message.IsEmpty() ? FString(TEXT(" ")) : Message, 13.f, true, FLinearColor(1.f, 0.7f, 0.3f))]);
 }
 
@@ -350,7 +350,7 @@ TSharedRef<SWidget> SBackpack::MakeCards()
 					Message = Profile->RemoveFromDeck(Id, Why) ? FString() : Why;
 					Rebuild();
 				}, In > 0)]]
-				+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Center).VAlign(VAlign_Center)[Text(FString::Printf(TEXT("In deck %d"), In), 12.f, true, In > 0 ? FLinearColor(0.5f, 1.f, 0.6f) : FLinearColor(0.6f, 0.6f, 0.65f))]
+				+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Center).VAlign(VAlign_Center)[Text(FString::Printf(TEXT("In Cup %d / %d"), In, Profile->MaxCopiesOf(Id)), 12.f, true, In > 0 ? FLinearColor(0.5f, 1.f, 0.6f) : FLinearColor(0.6f, 0.6f, 0.65f))]
 				+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(34.f)[Button(TEXT("+"), FLinearColor(0.2f, 0.5f, 0.25f), [this, Id]()
 				{
 					FString Why;
@@ -360,5 +360,5 @@ TSharedRef<SWidget> SBackpack::MakeCards()
 			]
 		];
 	}
-	return Section(TEXT("Cards: + / - to build your deck"), SNew(SBox).HeightOverride(700.f)[SNew(SScrollBox) + SScrollBox::Slot()[Wrap]]);
+	return Section(TEXT("Spells: + / - to fill your Cup"), SNew(SBox).HeightOverride(700.f)[SNew(SScrollBox) + SScrollBox::Slot()[Wrap]]);
 }

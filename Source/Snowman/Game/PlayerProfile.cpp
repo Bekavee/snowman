@@ -78,9 +78,12 @@ FPlayerProfile::FPlayerProfile()
 {
 	// Starter collection: the Warden's deck plus a few spares to swap in.
 	Collection = {
-		{ TEXT("cinder_flick"), 3 }, { TEXT("meditate"), 2 }, { TEXT("ember_bolt"), 3 }, { TEXT("kindle"), 3 },
-		{ TEXT("scorch"), 2 }, { TEXT("stoke"), 2 }, { TEXT("flame_lance"), 2 }, { TEXT("inferno"), 1 },
-		{ TEXT("smolder"), 1 }, { TEXT("wildfire"), 1 }, { TEXT("ash_ward"), 2 }, { TEXT("mend"), 2 }, { TEXT("heat_wave"), 1 },
+		{ TEXT("cinder_flick"), 4 }, { TEXT("ember_bolt"), 4 }, { TEXT("kindle"), 4 }, { TEXT("scorch"), 4 },
+		{ TEXT("stoke"), 3 }, { TEXT("flame_lance"), 3 }, { TEXT("inferno"), 2 }, { TEXT("smolder"), 2 },
+		{ TEXT("wildfire"), 2 }, { TEXT("ash_ward"), 3 }, { TEXT("heat_wave"), 2 },
+		// Spells from other classes (max 2 copies in a Cup).
+		{ TEXT("meditate"), 3 }, { TEXT("mend"), 3 }, { TEXT("spark"), 3 }, { TEXT("static_pop"), 3 },
+		{ TEXT("boulder_toss"), 3 }, { TEXT("pebble"), 3 }, { TEXT("bulwark"), 2 },
 	};
 	for (const std::string& Id : SnowmanDuel::MakeFireWarden().Deck)
 	{
@@ -110,18 +113,30 @@ bool FPlayerProfile::AddToDeck(const FString& Id, FString& OutWhy)
 {
 	const int32 Owned = Collection.FindRef(Id);
 	const int32 In = CountInDeck(Id);
-	if (Deck.Num() >= MaxDeck) { OutWhy = FString::Printf(TEXT("Deck is full (%d cards)."), MaxDeck); return false; }
+	const int32 Max = MaxCopiesOf(Id);
+	if (Deck.Num() >= MaxDeck) { OutWhy = FString::Printf(TEXT("Your Cup is full (%d cards)."), MaxDeck); return false; }
+	if (In >= Max)
+	{
+		OutWhy = Max == MaxCopiesOwnClass ? FString::Printf(TEXT("Max %d copies of a spell from your class."), Max)
+			: FString::Printf(TEXT("Max %d copies of a spell from another class."), Max);
+		return false;
+	}
 	if (In >= Owned) { OutWhy = TEXT("You don't own another copy."); return false; }
-	if (In >= MaxCopies) { OutWhy = FString::Printf(TEXT("Max %d copies of a card."), MaxCopies); return false; }
 	Deck.Add(Id);
 	return true;
 }
 
+int32 FPlayerProfile::MaxCopiesOf(const FString& Id) const
+{
+	const SnowmanDuel::CardDef* Card = SnowmanDuel::CardLibrary::Get().Find(TCHAR_TO_UTF8(*Id));
+	return Card && Card->Elem == Class ? MaxCopiesOwnClass : MaxCopiesOtherClass;
+}
+
 bool FPlayerProfile::RemoveFromDeck(const FString& Id, FString& OutWhy)
 {
-	if (Deck.Num() <= MinDeck) { OutWhy = FString::Printf(TEXT("A deck needs at least %d cards."), MinDeck); return false; }
+	if (Deck.Num() <= MinDeck) { OutWhy = FString::Printf(TEXT("A Cup needs at least %d cards."), MinDeck); return false; }
 	const int32 Index = Deck.Find(Id);
-	if (Index == INDEX_NONE) { OutWhy = TEXT("That card isn't in your deck."); return false; }
+	if (Index == INDEX_NONE) { OutWhy = TEXT("That spell isn't in your Cup."); return false; }
 	Deck.RemoveAt(Index);
 	return true;
 }

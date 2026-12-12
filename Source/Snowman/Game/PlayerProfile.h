@@ -40,7 +40,11 @@ struct FPlayerProfile
 {
 	static constexpr int32 MaxDeck = 20;
 	static constexpr int32 MinDeck = 10;
-	static constexpr int32 MaxCopies = 3;
+	// Cup rules (the Cup is the spell deck): copies allowed of one spell.
+	static constexpr int32 MaxCopiesOwnClass = 4;
+	static constexpr int32 MaxCopiesOtherClass = 2;
+	SnowmanDuel::Element Class = SnowmanDuel::Element::Fire;
+	int32 MaxCopiesOf(const FString& Id) const;
 
 	TMap<FString, int32> Collection;      // card id -> copies owned
 	TArray<FString> Deck;                 // card ids, repeats allowed
