@@ -1543,14 +1543,29 @@ void AStatusAura::Follow(USkeletalMeshComponent* InBody)
 	for (int32 k = 0; k < KCount; ++k)
 	{
 		Lights.Add(MakeLight(LightCols[k]));
-		UNiagaraComponent* Loop = nullptr;
+		UFXSystemComponent* Loop = nullptr;
 		const TCHAR* Path = SpellFx::StatusLoopFx[k];
 		if (Path && *Path)
 		{
-			if (UNiagaraSystem* Sys = LoadObject<UNiagaraSystem>(nullptr, Path))
+			UObject* Asset = LoadObject<UObject>(nullptr, Path);
+			if (UNiagaraSystem* Sys = Cast<UNiagaraSystem>(Asset))
 			{
-				Loop = NewObject<UNiagaraComponent>(this);
-				Loop->SetAsset(Sys);
+				UNiagaraComponent* N = NewObject<UNiagaraComponent>(this);
+				N->SetAsset(Sys);
+				Loop = N;
+			}
+			else if (UParticleSystem* PS = Cast<UParticleSystem>(Asset))
+			{
+				UParticleSystemComponent* P = NewObject<UParticleSystemComponent>(this);
+				P->SetTemplate(PS);
+				Loop = P;
+			}
+			else
+			{
+				UE_LOG(LogTemp, Warning, TEXT("StatusLoopFx %d not found: %s"), k, Path);
+			}
+			if (Loop)
+			{
 				Loop->SetAutoActivate(false);
 				Loop->SetupAttachment(Root);
 				Loop->RegisterComponent();

@@ -225,7 +225,15 @@ namespace SpellFx
 {
 // Optional looping Niagara systems per status kind (Blades, Cracks, Shield,
 // Blessing, Hex, Burn), e.g. free Paragon FX. Empty = shapes and lights only.
-inline const TCHAR* StatusLoopFx[6] = { TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT("") };
+// Niagara or Cascade both work (the Paragon packs are Cascade).
+inline const TCHAR* StatusLoopFx[6] = {
+	TEXT("/Game/ParagonGrux/FX/Particles/Abilities/Ultimate/FX/P_ExecuteBuff_Loop.P_ExecuteBuff_Loop"),                    // Blades: red battle glow
+	TEXT("/Game/ParagonMinions/FX/Particles/PlayerBuffs/P_CarriedBuff_Mid_BlackBuff.P_CarriedBuff_Mid_BlackBuff"),           // Cracks: dark wisps
+	TEXT("/Game/ParagonGreystone/FX/Particles/Greystone/Abilities/Deflect/FX/P_Greystone_Deflect_Looping.P_Greystone_Deflect_Looping"), // Shield
+	TEXT("/Game/ParagonMinions/FX/Particles/PlayerBuffs/P_CarriedBuff_GoldBuff.P_CarriedBuff_GoldBuff"),                     // Blessing: gold
+	TEXT("/Game/ParagonMinions/FX/Particles/PlayerBuffs/P_CarriedBuff_Mid_PurpleBuff.P_CarriedBuff_Mid_PurpleBuff"),         // Hex: purple
+	TEXT("/Game/ParagonRampage/FX/Particles/Abilities/Ultimate/FX/P_Enrage_Looping.P_Enrage_Looping") };                    // Burn
+
 }
 
 UCLASS()
@@ -266,7 +274,7 @@ private:
 	TArray<TObjectPtr<UPointLightComponent>> Lights; // one per EKind
 
 	UPROPERTY()
-	TArray<TObjectPtr<class UNiagaraComponent>> Loops; // one per EKind, may be null
+	TArray<TObjectPtr<class UFXSystemComponent>> Loops; // one per EKind, may be null (Niagara or Cascade)
 
 	TWeakObjectPtr<USkeletalMeshComponent> Body;
 	FStatusLook Current;
