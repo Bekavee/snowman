@@ -8,6 +8,7 @@
 #include "SnowmanCity.h"
 #include "SnowmanLamps.h"
 #include "SnowmanZoneLife.h"
+#include "SnowmanWildlife.h"
 #include "SnowmanTemple.h"
 #include "SnowmanFaeGlade.h"
 #include "SnowmanFlora.h"
@@ -123,6 +124,14 @@ void ASnowmanWorldGameMode::StartPlay()
 		if (ASnowmanZoneLife* Life = GetWorld()->SpawnActor<ASnowmanZoneLife>(FVector::ZeroVector, FRotator::ZeroRotator))
 		{
 			Life->Build(*Terrain);
+		}
+	}
+	// Drakes in the sky and creatures roaming every zone (-Wildlife=0 turns it off).
+	if (Terrain)
+	{
+		if (ASnowmanWildlife* Wild = GetWorld()->SpawnActor<ASnowmanWildlife>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Wild->Build(*Terrain);
 		}
 	}
 	Super::StartPlay();
