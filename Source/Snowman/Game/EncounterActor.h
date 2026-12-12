@@ -37,6 +37,8 @@ public:
 	void ResetFigures();
 
 	// After a lost duel the encounter ignores the player for a moment.
+	// Deep under the surface (inside the cavern): enemies use the demon/ghoul looks.
+	bool IsUnderground() const { return GetActorLocation().Z < -10000.f; }
 	void Cooldown(float Seconds);
 	// After fleeing: no pull back in until the player has walked out of the ring.
 	void IgnoreUntilPlayerLeaves();
