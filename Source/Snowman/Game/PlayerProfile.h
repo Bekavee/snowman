@@ -17,7 +17,7 @@ struct FGearItem
 	EGearTier Tier;
 	FString RelicEffect; // Relic pieces only: the duel effect id (see RelicArmorName)
 	int32 Health = 0;    // added to max health
-	int32 DamagePct = 0; // percent more damage from card hits
+	int32 Damage = 0;    // flat damage added to each card hit
 	int32 ResistPct = 0; // percent less damage taken from card hits
 };
 
@@ -26,7 +26,7 @@ struct FCharacterStats
 {
 	int32 BaseHealth = 0;
 	int32 Health = 0;
-	int32 DamagePct = 0;
+	int32 Damage = 0;
 	int32 ResistPct = 0;
 };
 
@@ -45,7 +45,7 @@ struct FPlayerProfile
 	TMap<FString, int32> Collection;      // card id -> copies owned
 	TArray<FString> Deck;                 // card ids, repeats allowed
 	TArray<SnowmanVisuals::EWeapon> Wands;
-	SnowmanVisuals::EWeapon Wand = SnowmanVisuals::EWeapon::Relic;
+	SnowmanVisuals::EWeapon Wand = SnowmanVisuals::EWeapon::Common; // everyone starts with the Common wand
 	TArray<FString> Gear;                 // armor pieces owned
 	TMap<EGearSlot, FString> Equipped;    // slot -> item id
 

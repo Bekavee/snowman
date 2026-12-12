@@ -225,8 +225,8 @@ TSharedRef<SWidget> SBackpack::MakeCharacter()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)[Text(TEXT("Fire Warden"), 16.f, true, FLinearColor(1.f, 0.55f, 0.2f))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Row(TEXT("Health"), FString::FromInt(S.Health),
 			FString::Printf(TEXT("%d base + %d from armor"), S.BaseHealth, S.Health - S.BaseHealth), FLinearColor(0.4f, 1.f, 0.5f))]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Row(TEXT("Damage"), FString::Printf(TEXT("+%d%%"), S.DamagePct),
-			TEXT("More damage from every spell that hits"), FLinearColor(1.f, 0.6f, 0.3f))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Row(TEXT("Damage"), FString::Printf(TEXT("+%d"), S.Damage),
+			TEXT("Added to every spell that hits"), FLinearColor(1.f, 0.6f, 0.3f))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Row(TEXT("Resist"), FString::Printf(TEXT("%d%%"), S.ResistPct),
 			TEXT("Less damage taken from enemy spells"), FLinearColor(0.5f, 0.75f, 1.f))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f)
@@ -289,7 +289,7 @@ TSharedRef<SWidget> SBackpack::MakeGear()
 			FString Line = FString::Printf(TEXT("%s  (%s)%s"), *Item->Name, GearTierName(Item->Tier), bOn ? TEXT("  - equipped") : TEXT(""));
 			TArray<FString> Bits;
 			if (Item->Health) Bits.Add(FString::Printf(TEXT("+%d health"), Item->Health));
-			if (Item->DamagePct) Bits.Add(FString::Printf(TEXT("+%d%% damage"), Item->DamagePct));
+			if (Item->Damage) Bits.Add(FString::Printf(TEXT("+%d damage"), Item->Damage));
 			if (Item->ResistPct) Bits.Add(FString::Printf(TEXT("+%d%% resist"), Item->ResistPct));
 			if (Bits.Num()) Line += FString(TEXT("\n")) + FString::Join(Bits, TEXT(", "));
 			if (!Item->RelicEffect.IsEmpty())

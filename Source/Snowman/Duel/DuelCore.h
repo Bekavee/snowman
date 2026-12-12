@@ -110,9 +110,9 @@ struct Combatant
 	// enemy explode at once for 150% of their full damage instead of ticking.
 	std::string RelicArmor;
 
-	// From equipped gear: percent more damage dealt by card hits, and percent
+	// From equipped gear: flat damage added to each card hit, and percent
 	// less damage taken from card hits.
-	int GearDamagePct = 0;
+	int GearDamage = 0;
 	int GearResistPct = 0;
 
 	std::vector<Modifier> Buffs;      // different buffs stack, same id refreshes

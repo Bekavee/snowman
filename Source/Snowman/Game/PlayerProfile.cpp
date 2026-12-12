@@ -2,7 +2,7 @@
 
 const TArray<FGearItem>& GearCatalog()
 {
-	// Every piece gives +2% damage (Branden). Common set: +200 health, +7% resist (base 900 health).
+	// Every piece gives +2 damage (Branden). Common set: +200 health, +7% resist (base 900 health).
 	static const TArray<FGearItem> All = {
 		{ TEXT("leather_cap"), TEXT("Leather Cap"), EGearSlot::Hat, EGearTier::Common, TEXT(""), 40, 2, 2 },
 		{ TEXT("leather_bracers"), TEXT("Leather Bracers"), EGearSlot::Arms, EGearTier::Common, TEXT(""), 30, 2, 0 },
@@ -140,7 +140,7 @@ FCharacterStats FPlayerProfile::Stats() const
 		if (const FGearItem* Item = FindGear(Pair.Value))
 		{
 			S.Health += Item->Health;
-			S.DamagePct += Item->DamagePct;
+			S.Damage += Item->Damage;
 			S.ResistPct += Item->ResistPct;
 		}
 	}
@@ -159,7 +159,7 @@ SnowmanDuel::Combatant FPlayerProfile::MakeCombatant() const
 	C.RelicArmor = TCHAR_TO_UTF8(*RelicArmorEffect());
 	const FCharacterStats S = Stats();
 	C.Hp = C.MaxHp = S.Health;
-	C.GearDamagePct = S.DamagePct;
+	C.GearDamage = S.Damage;
 	C.GearResistPct = S.ResistPct;
 	return C;
 }

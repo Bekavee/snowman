@@ -342,7 +342,7 @@ std::vector<int> Duel::ResolveTargets(int Who, TargetRule Rule, int Chosen) cons
 // Attacker bonus percent for a hit of this element, and which buffs it uses.
 static int AttackBonus(const Combatant& A, Element Elem, const std::optional<GlobalEffect>& Global, std::vector<std::string>* UsedBuffs)
 {
-	int Bonus = A.GearDamagePct;
+	int Bonus = 0;
 	for (const Modifier& M : A.Buffs)
 	{
 		if (M.Filter == Element::Neutral || M.Filter == Elem)
@@ -376,7 +376,7 @@ static int Scale(int Base, int Percent) { return std::max(0, Base * (100 + Perce
 int Duel::PreviewDamage(int Attacker, int Target, int Base, Element Elem) const
 {
 	// Damage order: base, attacker buffs, target weaknesses (shields come after).
-	int Dmg = Scale(Base, AttackBonus(Combatants[Attacker], Elem, Global, nullptr));
+	int Dmg = Scale(Base + Combatants[Attacker].GearDamage, AttackBonus(Combatants[Attacker], Elem, Global, nullptr));
 	return Scale(Dmg, TakenBonus(Combatants[Target], Elem, nullptr));
 }
 
@@ -414,7 +414,7 @@ void Duel::DealHit(int Attacker, int Target, int Base, Element Elem, const std::
 {
 	Combatant& T = Combatants[Target];
 	std::vector<std::string> UsedWeak;
-	int Dmg = Scale(Base, AttackBonus(Combatants[Attacker], Elem, Global, nullptr));
+	int Dmg = Scale(Base + Combatants[Attacker].GearDamage, AttackBonus(Combatants[Attacker], Elem, Global, nullptr));
 	Dmg = Scale(Dmg, TakenBonus(T, Elem, &UsedWeak));
 	// Matching weaknesses are used up by this hit.
 	T.Weaknesses.erase(std::remove_if(T.Weaknesses.begin(), T.Weaknesses.end(),
