@@ -66,17 +66,8 @@ void AEncounterActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// Stand on the floor, wherever we were spawned (hills included), and put each
-	// enemy's feet on the ground under it so nobody floats or sinks on a slope.
+	// Stand on the floor, wherever we were spawned (hills included).
 	SetActorLocation(GroundAt(GetWorld(), GetActorLocation(), this));
-	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
-	{
-		if (!Body) continue;
-		const FVector Feet = GroundAt(GetWorld(), Body->GetComponentLocation(), this);
-		FVector Rel = Body->GetRelativeLocation();
-		Rel.Z = FMath::Clamp(Feet.Z - GetActorLocation().Z, -250.f, 250.f);
-		Body->SetRelativeLocation(Rel);
-	}
 
 	// Bodies come from the Paragon heroes, picked from the spot so an encounter
 	// always looks the same. Surface: brutes from the big heroes, casters from the
@@ -99,6 +90,16 @@ void AEncounterActor::BeginPlay()
 	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
 	{
 		if (Body) Body->SetRelativeScale3D(Body->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale);
+	}
+	// Each enemy's feet on the ground under it so nobody floats or sinks on a
+	// slope (after ApplyBody, which resets the height).
+	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
+	{
+		if (!Body) continue;
+		const FVector Feet = GroundAt(GetWorld(), Body->GetComponentLocation(), this);
+		FVector Rel = Body->GetRelativeLocation();
+		Rel.Z = FMath::Clamp(Feet.Z - GetActorLocation().Z, -250.f, 250.f);
+		Body->SetRelativeLocation(Rel);
 	}
 	const FLinearColor Ember(1.f, 0.22f, 0.04f);
 	BruteGlow->SetLightColor(bDemon ? Ember : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
