@@ -72,7 +72,8 @@ namespace SpellFx
 FPlan PlanFor(const CardDef& Card)
 {
 	const std::string& Id = Card.Id;
-	if (Id == "sunfall" || Id == "inferno")
+	// Every Legendary (Relic) card brings the drake.
+	if (Card.Legendary || Id == "inferno")
 	{
 		return { ESpell::Dragon, 1.9f, true };
 	}

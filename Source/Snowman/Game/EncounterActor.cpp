@@ -13,8 +13,8 @@
 
 namespace
 {
-constexpr float EnemyLineX = 260.f;   // enemies stand this far ahead of the ring center
-constexpr float PlayerLineX = -360.f; // the player stands this far behind it
+constexpr float EnemyLineX = 320.f;   // enemies stand this far ahead of the ring center
+constexpr float PlayerLineX = -540.f; // the player stands this far behind it
 }
 
 AEncounterActor::AEncounterActor()
@@ -157,12 +157,12 @@ void AEncounterActor::BuildCircle()
 				FVector(Seg / 100.f * 1.04f, Width, 0.02f), Color, Strength);
 		}
 	};
-	RingOf(CircleRoot, FVector::ZeroVector, 520.f, 80, 0.09f, Ice, 3.f);
-	RingOf(CircleRoot, FVector::ZeroVector, 455.f, 64, 0.04f, Pale, 2.f);
+	RingOf(CircleRoot, FVector::ZeroVector, 600.f, 90, 0.09f, Ice, 3.f);
+	RingOf(CircleRoot, FVector::ZeroVector, 530.f, 72, 0.04f, Pale, 2.f);
 	for (int32 i = 0; i < 16; ++i)
 	{
 		const float A = 2.f * PI * i / 16;
-		CirclePart(RuneRing, FVector(FMath::Cos(A) * 488.f, FMath::Sin(A) * 488.f, 0.f), FMath::RadiansToDegrees(A) + 45.f,
+		CirclePart(RuneRing, FVector(FMath::Cos(A) * 565.f, FMath::Sin(A) * 565.f, 0.f), FMath::RadiansToDegrees(A) + 45.f,
 			FVector(0.2f, 0.2f, 0.02f), Pale, 4.f);
 	}
 	// Six-pointed star: two triangles.
