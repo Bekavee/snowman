@@ -101,9 +101,14 @@ struct Combatant
 	std::vector<std::string> Hand;    // up to HandSize
 	std::vector<std::string> Discard;
 
-	// Relic weapon card: outside the deck, in hand from the start, once per duel.
+	// Relic weapon card: outside the deck, always in hand, with a cooldown of
+	// RelicCooldownRounds after each use.
 	std::string RelicCard;
-	bool RelicUsed = false;
+	int RelicReadyRound = 0; // the round it can be played again
+
+	// Relic chest piece (one at a time). "cinderheart": burns you put on an
+	// enemy explode at once for 150% of their full damage instead of ticking.
+	std::string RelicArmor;
 
 	std::vector<Modifier> Buffs;      // different buffs stack, same id refreshes
 	std::vector<Modifier> Weaknesses; // same rule
@@ -176,6 +181,8 @@ public:
 	// Queries
 	Phase GetPhase() const { return CurrentPhase; }
 	int GetRound() const { return Round; }
+	// Rounds until a combatant's Relic card can be played again (0 = ready).
+	int RelicWait(int Who) const { return std::max(0, Combatants[Who].RelicReadyRound - Round); }
 	const std::vector<Combatant>& GetCombatants() const { return Combatants; }
 	const Combatant& Get(int Who) const { return Combatants[Who]; }
 	const std::optional<GlobalEffect>& GetGlobal() const { return Global; }
@@ -215,6 +222,10 @@ Combatant MakeFireWarden();
 Combatant MakeRimebornBrute();
 Combatant MakeHollowStormcaller();
 
+constexpr int DetonatePercent = 150;
+constexpr int RelicCooldownRounds = 3; // Branden may tune this
+const char* RelicArmorName(const std::string& Id);
+const char* RelicArmorText(const std::string& Id);
 const char* ElementName(Element E);
 const char* CardTypeName(CardType T);
 

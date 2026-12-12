@@ -165,7 +165,7 @@ int main()
 		Play(D, "wildfire", 1);
 		CHECK(D.Get(2).Burns.size() == 1);
 	}
-	// Relic card: playable once per duel, never in the hand count.
+	// Relic card: reusable after RelicCooldownRounds, never in the hand count.
 	{
 		Duel D(5);
 		Combatant P = MakeFireWarden();
@@ -175,9 +175,16 @@ int main()
 		const_cast<Combatant&>(D.Get(0)).Focus = 20;
 		D.SubmitChoice(0, {ChoiceKind::PlayRelic, -1, 1});
 		D.ResolveRound();
-		CHECK(D.Get(0).RelicUsed);
+		CHECK(D.RelicWait(0) > 0);
 		CHECK(D.Get(1).Hp < 5000);
 		CHECK(!D.IsValidChoice(0, {ChoiceKind::PlayRelic, -1, 1}));
+		for (int r = 0; r < RelicCooldownRounds && D.RelicWait(0) > 0; ++r)
+		{
+			D.SubmitChoice(0, {});
+			D.ResolveRound();
+		}
+		CHECK(D.RelicWait(0) == 0);
+		CHECK(D.IsValidChoice(0, {ChoiceKind::PlayRelic, -1, 1}));
 	}
 	// Stun: the stunned side loses its next action.
 	{

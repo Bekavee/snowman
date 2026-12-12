@@ -418,6 +418,11 @@ TSharedRef<SWidget> SDuelWidget::MakePlayerBar()
 					HpBar(C.MaxHp > 0 ? float(Hp) / float(C.MaxHp) : 0.f, FLinearColor(0.2f, 0.8f, 0.3f), 14.f)
 				]
 				+ SVerticalBox::Slot().AutoHeight()[Label(StatusLine(C), 11.f, false, FLinearColor(1.f, 0.85f, 0.6f))]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					Label(C.RelicArmor.empty() ? FString(TEXT(" ")) : FString::Printf(TEXT("Relic: %s. %s"), UTF8_TO_TCHAR(RelicArmorName(C.RelicArmor)), UTF8_TO_TCHAR(RelicArmorText(C.RelicArmor))),
+						10.f, true, FLinearColor(1.f, 0.78f, 0.18f))
+				]
 			]
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 16.f, 0.f)
@@ -449,9 +454,10 @@ TSharedRef<SWidget> SDuelWidget::MakeCard(int32 HandIndex)
 	}
 
 	const int32 Cost = D.CostFor(Me, *Card);
-	const bool bUsable = S->IsPlanning() && !(bRelic && C.RelicUsed) && Cost <= C.Focus && !C.Stunned;
+	const int32 RelicWait = bRelic ? D.RelicWait(Me) : 0;
+	const bool bUsable = S->IsPlanning() && RelicWait == 0 && Cost <= C.Focus && !C.Stunned;
 	TWeakPtr<FDuelSession> Weak = Session;
-	const FString Footer = bRelic ? (C.RelicUsed ? FString(TEXT("Used")) : FString(TEXT("[R]"))) : FString::Printf(TEXT("[%d]"), HandIndex + 1);
+	const FString Footer = bRelic ? (RelicWait > 0 ? FString::Printf(TEXT("Ready in %d"), RelicWait) : FString(TEXT("[R]"))) : FString::Printf(TEXT("[%d]"), HandIndex + 1);
 
 	// Hovering a card pops it up a little toward the player. It grows from its
 	// bottom edge, so the card never slides out from under the mouse.

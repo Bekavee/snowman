@@ -8,6 +8,16 @@ namespace SnowmanDuel
 // ---------------------------------------------------------------------------
 // Names
 // ---------------------------------------------------------------------------
+const char* RelicArmorName(const std::string& Id)
+{
+	return Id == "cinderheart" ? "Cinderheart Chestpiece" : "";
+}
+
+const char* RelicArmorText(const std::string& Id)
+{
+	return Id == "cinderheart" ? "Your burns explode instantly for 150%." : "";
+}
+
 const char* ElementName(Element E)
 {
 	switch (E)
@@ -114,7 +124,7 @@ CardLibrary::CardLibrary()
 	Add({"meditate", "Meditate", "+1 Focus.", Element::Neutral, CardType::Buff, 0, false, {FocusFx(1)}});
 	Add({"mend", "Mend", "Heal 220.", Element::Neutral, CardType::Heal, 2, false, {HealFx(T::Self, 220)}});
 
-	// Relic weapon card (Legendary, once per duel, not in the deck)
+	// Relic weapon card (Legendary, reusable after a cooldown, not in the deck)
 	Add({"sunfall", "Sunfall", "300 damage to all. Burn 60 a round, 3 rounds.", Element::Fire, CardType::Strike, 5, true,
 		{DmgFx(T::AllEnemies, 300), BurnFx(T::AllEnemies, 60, 3, 0)}});
 
@@ -168,10 +178,11 @@ Combatant MakeFireWarden()
 	C.Name = "Warden";
 	C.Side = Team::Players;
 	C.Class = Element::Fire;
-	C.Hp = C.MaxHp = 1100;
+	C.Hp = C.MaxHp = 800;
 	C.Deck = Repeat({{"cinder_flick", 2}, {"meditate", 1}, {"ember_bolt", 2}, {"kindle", 2}, {"scorch", 1}, {"stoke", 1}, {"flame_lance", 1},
 		{"inferno", 1}, {"smolder", 1}, {"wildfire", 1}, {"ash_ward", 1}, {"mend", 1}}); // 15 cards
 	C.RelicCard = "sunfall";
+	C.RelicArmor = "cinderheart";
 	return C;
 }
 
@@ -247,7 +258,7 @@ int Duel::CostFor(int Who, const CardDef& Card) const
 
 bool Duel::IsValidChoice(int Who, const Choice& Ch, std::string* Why) const
 {
-	auto Fail = [Why](const char* Reason) { if (Why) *Why = Reason; return false; };
+	auto Fail = [Why](const std::string& Reason) { if (Why) *Why = Reason; return false; };
 	if (CurrentPhase != Phase::Plan) return Fail("The duel is over.");
 	if (Who < 0 || Who >= static_cast<int>(Combatants.size())) return Fail("No such combatant.");
 	const Combatant& C = Combatants[Who];
@@ -263,7 +274,8 @@ bool Duel::IsValidChoice(int Who, const Choice& Ch, std::string* Why) const
 	}
 	else
 	{
-		if (C.RelicCard.empty() || C.RelicUsed) return Fail("Your Relic card is already used this duel.");
+		if (C.RelicCard.empty()) return Fail("You have no Relic card.");
+		if (RelicWait(Who) > 0) return Fail("Your Relic card is ready again in " + std::to_string(RelicWait(Who)) + " round(s).");
 		Card = CardLibrary::Get().Find(C.RelicCard);
 	}
 	if (!Card) return Fail("Unknown card.");
@@ -444,9 +456,21 @@ void Duel::ApplyEffect(int Who, int Target, const CardDef& Card, const Effect& E
 		DealHit(Who, Target, E.Amount, Card.Elem, Card.Id, Out);
 		break;
 	case EffectKind::Burn:
-		AddOrRefresh(T.Burns, Burn{Card.Id, Card.Name, E.Amount, E.Rounds, E.Growth, Card.Elem});
+	{
+		const Burn B{Card.Id, Card.Name, E.Amount, E.Rounds, E.Growth, Card.Elem};
+		if (Combatants[Who].RelicArmor == "cinderheart" && IsEnemyOf(Who, Target))
+		{
+			// Cinderheart: the whole burn goes off at once, at 150%.
+			int Total = 0;
+			for (int k = 0; k < B.RoundsLeft; ++k) Total += B.Damage + k * B.Growth;
+			Status(Card.Name + " detonates on " + T.Name + "!");
+			DealRaw(Who, Target, Total * DetonatePercent / 100, Card.Elem, true, Card.Name + " (detonated)", Card.Id, Out);
+			break;
+		}
+		AddOrRefresh(T.Burns, B);
 		Status(T.Name + " is burning (" + Card.Name + ").");
 		break;
+	}
 	case EffectKind::Heal:
 		HealTarget(Who, Target, E.Amount, Card.Name, Card.Id, Out);
 		break;
@@ -529,7 +553,7 @@ void Duel::Act(int Who, const Choice& Ch, std::vector<DuelEvent>& Out)
 	else
 	{
 		CardId = C.RelicCard;
-		C.RelicUsed = true;
+		C.RelicReadyRound = Round + RelicCooldownRounds;
 	}
 	const CardDef& Card = *CardLibrary::Get().Find(CardId);
 	C.Focus -= CostFor(Who, Card);
@@ -650,12 +674,13 @@ Choice Duel::SuggestChoice(int Who) const
 		if (Card.Type == CardType::Strike && Score < 6) Score = 6; // free pokes are better than nothing
 		if (Card.Effects[0].Kind == EffectKind::GainFocus) Score = 8;
 		if (Card.Legendary) Score += 20;
+		if (C.RelicArmor == "cinderheart" && std::any_of(Card.Effects.begin(), Card.Effects.end(), [](const Effect& E) { return E.Kind == EffectKind::Burn; })) Score += 30;
 		if (Score > BestScore) { BestScore = Score; Best = Ch; }
 	};
 
 	for (int h = 0; h < static_cast<int>(C.Hand.size()); ++h)
 		if (const CardDef* Card = CardLibrary::Get().Find(C.Hand[h])) Consider(*Card, Choice{ChoiceKind::PlayHand, h, -1});
-	if (!C.RelicCard.empty() && !C.RelicUsed)
+	if (!C.RelicCard.empty() && RelicWait(Who) == 0)
 		if (const CardDef* Card = CardLibrary::Get().Find(C.RelicCard)) Consider(*Card, Choice{ChoiceKind::PlayRelic, -1, -1});
 
 	// Saving up: if a much bigger card is one or two rounds away, spend nothing
