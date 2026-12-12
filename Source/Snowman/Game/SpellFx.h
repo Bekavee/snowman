@@ -44,6 +44,14 @@ inline const TCHAR* DemonIdlePath = TEXT("/Game/PolyReady/InfernalDragonDemon/A_
 constexpr float DemonScale = 1.6f;      // tune to the mesh's import size
 constexpr float DemonYawOffset = -90.f; // turns the mesh's forward toward the enemies
 
+// The Legendary dragon: free Ashwing Drake Lite (Literock Studios). If the mesh
+// is missing, the code-built dragon flies instead.
+inline const TCHAR* DragonMeshPath = TEXT("/Game/Characters/Dragon/Ashwing/Ashwing_Drake_Lite/SkeletalMeshes/Ashwing_Drake_Lite.Ashwing_Drake_Lite");
+inline const TCHAR* DragonFlyPath = TEXT("/Game/Characters/Dragon/Ashwing/Ashwing_Drake_Lite/Ashwing_Drake_Lite_fly_loop.Ashwing_Drake_Lite_fly_loop");
+inline const TCHAR* DragonRoarPath = TEXT("/Game/Characters/Dragon/Ashwing/Ashwing_Drake_Lite/Ashwing_Drake_Lite_roar.Ashwing_Drake_Lite_roar");
+constexpr float DragonMeshScale = 0.45f;  // about a 5 m wingspan
+constexpr float DragonMeshYaw = 0.f;      // mesh faces +X, the flight direction
+
 // Which field animation a card gets. The duel waits for ImpactAt before it
 // shows the card's damage, so numbers land with the hit.
 FPlan PlanFor(const SnowmanDuel::CardDef& Card);
@@ -141,6 +149,7 @@ private:
 	void TickFireTrail();
 	void SetupDemon();
 	void TickDemon();
+	void TickMeshDragon();
 	// Spawns rocks and dust flying out of the ground at a spot.
 	void Debris(const FVector& Where, const FLinearColor& C, float Amount);
 	FVector FightDir() const;
@@ -155,7 +164,9 @@ private:
 	TObjectPtr<UPointLightComponent> Light;
 
 	UPROPERTY()
-	TObjectPtr<USkeletalMeshComponent> Creature; // Fire Demon
+	TObjectPtr<USkeletalMeshComponent> Creature; // Fire Demon or the dragon
+	int32 CreatureAnim = -1; // which animation is playing (mesh dragon)
+	FName MouthBone;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Parts;

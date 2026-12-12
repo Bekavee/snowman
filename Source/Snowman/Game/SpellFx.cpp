@@ -482,6 +482,7 @@ FVector ASpellCinematic::DragonHead(float T, FVector& OutFwd) const
 void ASpellCinematic::SetupDragon()
 {
 	Duration = DragonGone + 0.2f;
+	USkeletalMesh* DragonMesh = LoadObject<USkeletalMesh>(nullptr, SpellFx::DragonMeshPath);
 	const FVector C = Center();
 	const FVector Dir = (C - From).GetSafeNormal2D();       // caster -> enemies
 	const FVector Side = FVector::CrossProduct(Up(), Dir).GetSafeNormal();
@@ -512,6 +513,32 @@ void ASpellCinematic::SetupDragon()
 	PartC = AddPart(EShape::Cone, FLinearColor(1.f, 0.9f, 0.5f), 20.f);   // breath core
 	Show(PartB, false);
 	Show(PartC, false);
+	if (DragonMesh)
+	{
+		// A real animated dragon: hide the shape parts except the breath.
+		for (int32 i = 0; i < Parts.Num(); ++i)
+		{
+			if (i != PartB && i != PartC) Show(i, false);
+		}
+		Creature = NewObject<USkeletalMeshComponent>(this, TEXT("Dragon"));
+		Creature->SetupAttachment(Root);
+		Creature->SetSkeletalMesh(DragonMesh);
+		Creature->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Creature->RegisterComponent();
+		// Breath comes out of the head (or jaw) bone.
+		const FReferenceSkeleton& Ref = DragonMesh->GetRefSkeleton();
+		for (int32 b = 0; b < Ref.GetNum(); ++b)
+		{
+			const FString N = Ref.GetBoneName(b).ToString().ToLower();
+			if (N.Contains(TEXT("jaw")) || (MouthBone.IsNone() && N.Contains(TEXT("head"))))
+			{
+				MouthBone = Ref.GetBoneName(b);
+			}
+		}
+		Light->SetLightColor(FLinearColor(1.f, 0.35f, 0.04f));
+		Light->SetAttenuationRadius(2600.f);
+		return;
+	}
 	for (int32 i = 0; i < DragonSegments; ++i)
 	{
 		Group.Add(AddPart(EShape::Sphere, Scale, 0.f, true));             // body
@@ -532,6 +559,11 @@ void ASpellCinematic::SetupDragon()
 
 void ASpellCinematic::TickDragon()
 {
+	if (Creature)
+	{
+		TickMeshDragon();
+		return;
+	}
 	const float S = DragonSize * FMath::Clamp(Age / 0.25f, 0.f, 1.f) * FMath::Clamp((Duration - Age) / 0.2f, 0.f, 1.f);
 	FVector Fwd;
 	const FVector H = DragonHead(Age, Fwd);
@@ -2112,5 +2144,68 @@ void ASpellCinematic::TickDemon()
 			Spark(Tg.Chest, FLinearColor(1.f, 0.4f, 0.05f), true, 1.8f);
 		}
 		Shake(18.f);
+	}
+}
+
+// ---- The animated dragon mesh: same flight path as the built one, with a
+// ---- roar while it hovers and breathes fire over the enemies ----
+
+void ASpellCinematic::TickMeshDragon()
+{
+	FVector Fwd;
+	const FVector H = DragonHead(Age, Fwd);
+	const float Grow = FMath::Clamp(Age / 0.25f, 0.f, 1.f) * FMath::Clamp((Duration - Age) / 0.25f, 0.f, 1.f);
+	const bool bBreathing = Age > DragonArrive + 0.05f && Age < DragonLeave - 0.1f && Targets.Num() > 0;
+	const int32 Want = bBreathing ? 1 : 0;
+	if (Want != CreatureAnim)
+	{
+		CreatureAnim = Want;
+		if (UAnimSequence* Anim = LoadObject<UAnimSequence>(nullptr, Want == 1 ? SpellFx::DragonRoarPath : SpellFx::DragonFlyPath))
+		{
+			Creature->PlayAnimation(Anim, Want == 0);
+		}
+	}
+	FRotator Rot = Fwd.Rotation();
+	Rot.Yaw += SpellFx::DragonMeshYaw;
+	Creature->SetWorldLocationAndRotation(H, Rot);
+	Creature->SetWorldScale3D(FVector(SpellFx::DragonMeshScale * FMath::Max(0.01f, Grow)));
+	const FVector Mouth = MouthBone.IsNone() ? H + Fwd * 250.f * SpellFx::DragonMeshScale : Creature->GetBoneLocation(MouthBone);
+	Light->SetWorldLocation(Mouth);
+	Light->SetIntensity((bBreathing ? 220000.f : 50000.f) * Grow);
+	Show(PartB, bBreathing);
+	Show(PartC, bBreathing);
+	if (bBreathing)
+	{
+		// Sweep the fire across the enemy line.
+		const float Sweep = (Age - DragonArrive) / (DragonLeave - DragonArrive);
+		FVector Aim = Targets[0].Feet;
+		if (Targets.Num() > 1)
+		{
+			const float P = (0.5f - 0.5f * FMath::Cos(Sweep * 2.f * PI)) * (Targets.Num() - 1);
+			const int32 K = FMath::Min(FMath::FloorToInt(P), Targets.Num() - 2);
+			Aim = FMath::Lerp(Targets[K].Feet, Targets[K + 1].Feet, P - K);
+		}
+		Aim.Z += 20.f;
+		const float Len = FVector::Dist(Mouth, Aim);
+		const float W = 2.2f + 0.4f * FMath::Sin(Age * 37.f);
+		Place(PartB, (Mouth + Aim) * 0.5f, FromZ(Mouth - Aim), FVector(W, W, Len / 100.f));
+		Place(PartC, Mouth + (Aim - Mouth) * 0.35f, FromZ(Mouth - Aim), FVector(W * 0.35f, W * 0.35f, Len * 0.7f / 100.f));
+		Glow(PartB, 9.f + 5.f * FMath::Sin(Age * 29.f));
+		if (Age >= NextTrail)
+		{
+			NextTrail = Age + 0.07f;
+			Spark(Aim + FVector(FMath::FRandRange(-60.f, 60.f), FMath::FRandRange(-60.f, 60.f), 0.f), FLinearColor(1.f, 0.4f, 0.05f), true, 1.3f);
+			Spark(Mouth, FLinearColor(1.f, 0.55f, 0.1f), false, 0.8f);
+		}
+		Shake(0.6f);
+	}
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		for (const SpellFx::FTarget& Tg : Targets)
+		{
+			Spark(Tg.Chest, FLinearColor(1.f, 0.35f, 0.05f), true, 2.6f);
+		}
+		Shake(14.f);
 	}
 }
