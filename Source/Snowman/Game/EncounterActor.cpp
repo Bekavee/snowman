@@ -1,7 +1,6 @@
 #include "EncounterActor.h"
 
 #include "Components/PointLightComponent.h"
-#include "Components/PostProcessComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -86,15 +85,6 @@ AEncounterActor::AEncounterActor()
 	FillLight->SetLightColor(FLinearColor(0.85f, 0.9f, 1.f));
 	FillLight->SetCastShadows(false);
 
-	// While this circle's duel runs, brighten the whole picture (exposure +2
-	// stops) so night fights stay readable whatever the world's lighting does.
-	DuelLook = CreateDefaultSubobject<UPostProcessComponent>(TEXT("DuelLook"));
-	DuelLook->SetupAttachment(Ring);
-	DuelLook->bUnbound = true;
-	DuelLook->bEnabled = false;
-	DuelLook->Priority = 100.f;
-	DuelLook->Settings.bOverride_AutoExposureBias = true;
-	DuelLook->Settings.AutoExposureBias = 2.f;
 
 	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
 	Label->SetupAttachment(Ring);
@@ -162,7 +152,26 @@ void AEncounterActor::BeginPlay()
 
 TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 {
-	return { SnowmanDuel::MakeRimebornBrute(), SnowmanDuel::MakeHollowStormcaller() };
+	TArray<SnowmanDuel::Combatant> Enemies = { SnowmanDuel::MakeRimebornBrute(), SnowmanDuel::MakeHollowStormcaller() };
+	if (Theme == ETheme::Desert)
+	{
+		// Desert: a mummy bruiser and a sand wraith caster (same decks for now).
+		Enemies[0].Name = "Tomb Mummy";
+		Enemies[1].Name = "Sand Wraith";
+		// The two temple bosses hit harder and last longer.
+		const bool bLair = ActorHasTag(TEXT("LairBoss"));
+		if (bLair || ActorHasTag(TEXT("TempleBoss")))
+		{
+			Enemies[0].Name = bLair ? "Sepulcher King" : "Temple Colossus";
+			Enemies[1].Name = bLair ? "Dune Scorpion Queen" : "High Sand Priest";
+			for (SnowmanDuel::Combatant& E : Enemies)
+			{
+				E.Hp = E.MaxHp = FMath::RoundToInt(E.MaxHp * (bLair ? 2.6f : 1.9f));
+				E.GearDamage += bLair ? 40 : 20;
+			}
+		}
+	}
+	return Enemies;
 }
 
 USkeletalMeshComponent* AEncounterActor::GetFigure(int32 EnemyIndex) const
@@ -343,7 +352,6 @@ void AEncounterActor::SetDueling(bool bOn)
 	CircleTarget = bOn ? 1.6f : 0.5f;
 	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 6000.f : 0.f);
 	if (FillLight) FillLight->SetIntensity(bOn ? 3500.f : 0.f);
-	if (DuelLook) DuelLook->bEnabled = bOn;
 	for (UPointLightComponent* Glow : { BruteGlow.Get(), CallerGlow.Get() })
 	{
 		if (Glow) { Glow->SetIntensity(bOn ? 9000.f : 2500.f); Glow->SetAttenuationRadius(bOn ? 450.f : 260.f); }

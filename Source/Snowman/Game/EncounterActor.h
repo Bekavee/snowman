@@ -96,9 +96,6 @@ private:
 	TObjectPtr<UPointLightComponent> FillLight;
 
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<class UPostProcessComponent> DuelLook;
-
-	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UTextRenderComponent> Label;
 
 	void BuildCircle();
