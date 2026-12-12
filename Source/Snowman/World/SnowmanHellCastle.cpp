@@ -308,7 +308,7 @@ void ASnowmanHellCastle::Build(double CX, double CY, double GZ)
 	}
 
 	// Fires: a flickering flame cone and an orange light on each fire spot.
-	float Boost = 1.f;
+	float Boost = 2.f; // -HellLight=N overrides (2 looked right on the PC)
 	FParse::Value(FCommandLine::Get(), TEXT("HellLight="), Boost);
 	if (UMaterialInterface* GM = snowman_underworld::GlowSolidMaterial())
 	{

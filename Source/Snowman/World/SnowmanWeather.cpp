@@ -368,14 +368,8 @@ ASnowmanWeather::ASnowmanWeather()
 	BigHalo = MakeMoon(TEXT("BigHalo"), Sphere.Object);
 	SmallHalo = MakeMoon(TEXT("SmallHalo"), Sphere.Object);
 
-	RedMoonLight = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("RedMoonLight"));
-	RedMoonLight->SetupAttachment(Root);
-	RedMoonLight->SetMobility(EComponentMobility::Movable);
-	RedMoonLight->SetCastShadows(false);
-	RedMoonLight->SetIntensity(0.f);
-	RedMoonLight->SetLightColor(FLinearColor(1.f, 0.32f, 0.26f));
-	RedMoonLight->SetAtmosphereSunLight(false);
-	RedMoonLight->SetVolumetricScatteringIntensity(0.4f);
+	// (No second directional light for the red moon: two movable directional
+	// lights compete for the forward/translucent/fog light slot and Unreal warns.)
 
 	Bolt = MakePrecip(TEXT("Bolt"), Cube.Object);
 	Bolt->SetBoundsScale(1.f);
@@ -925,7 +919,9 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		StrikeLight->SetIntensity(0.f);
 		Bolt->SetVisibility(false);
 	}
-	const float Clouds = FMath::Clamp(1.f - L.Sun / 4.5f, 0.f, 1.f); // 0 clear .. ~1 storm
+	const float WeatherClouds = FMath::Clamp(1.f - L.Sun / 4.5f, 0.f, 1.f); // 0 clear .. ~1 storm
+	// The rain city sits under its own cloud deck: grey by day, no stars at night.
+	const float Clouds = FMath::Max(WeatherClouds, City * (bCityStorm ? 1.f : 0.85f));
 	const float SunUp = FMath::SmoothStep(10.f, 40.f, SunElev);
 
 	if (ADirectionalLight* Sun = SunActor.Get())
@@ -943,10 +939,19 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		else
 		{
 			LightFrom = SkyDir(FMath::Max(BigElev, 2.f), BigAz);
-			Intensity = 2.f * Night * FMath::Max(FMath::SmoothStep(0.f, 10.f, BigElev), 0.6f) * (1.f - 0.4f * Clouds);
-			Color = FLinearColor(0.58f, 0.58f, 1.f); // blue-violet starlight
+			Intensity = 0.7f * Night * FMath::Max(FMath::SmoothStep(0.f, 10.f, BigElev), 0.6f) * (1.f - 0.4f * Clouds);
+			Color = FLinearColor(0.62f, 0.68f, 1.f); // cool moonlight
 		}
 		Sun->SetActorRotation((-LightFrom).Rotation());
+		if (UDirectionalLightComponent* SoftDir = Cast<UDirectionalLightComponent>(Light))
+		{
+			// Moonlight through haze casts soft shadows, not hard sun-like ones.
+			const float Angle = SunElev > -3.f ? 0.5357f : 3.f;
+			if (!FMath::IsNearlyEqual(SoftDir->LightSourceAngle, Angle))
+			{
+				SoftDir->SetLightSourceAngle(Angle);
+			}
+		}
 		// Only the real sun drives the sky atmosphere; as the moon light the
 		// atmosphere would dim and redden it to almost nothing near the horizon.
 		if (UDirectionalLightComponent* Dir = Cast<UDirectionalLightComponent>(Light))
@@ -960,22 +965,15 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		Light->SetIntensity(Intensity + Flash * 25.f);
 		Light->SetLightColor(Flash > 0.f ? FLinearColor(0.75f, 0.82f, 1.f) : Color);
 	}
-	if (RedMoonLight)
-	{
-		// The red moon adds a faint warm rim from its own side of the sky.
-		const float RedUp = FMath::SmoothStep(0.f, 10.f, SmallElev);
-		RedMoonLight->SetWorldRotation((-SkyDir(FMath::Max(SmallElev, 2.f), SmallAz)).Rotation());
-		RedMoonLight->SetIntensity(bUnderground ? 0.f : 0.6f * Night * RedUp * (1.f - 0.7f * Clouds) * (1.f - 0.5f * Haunted));
-	}
 	if (ASkyLight* Sky = SkyActor.Get())
 	{
 		// The sky light isn't blocked by rock, so turn it almost off underground.
 		// Starlight: a cool blue-violet fill over the whole land at night.
-		Sky->GetLightComponent()->SetLightColor(FMath::Lerp(FLinearColor(0.7f, 0.78f, 1.f), FLinearColor(0.62f, 0.56f, 1.f), Night));
+		Sky->GetLightComponent()->SetLightColor(FMath::Lerp(FLinearColor(0.7f, 0.78f, 1.f), FLinearColor(0.58f, 0.62f, 0.9f), Night));
 		// With the fixed cubemap the night fill is a set level, not the black sky.
 		// The ambient cubemap is far brighter than the live-captured sky was, so
 		// by day it is scaled way down (it washed noon out to white).
-		const float NightFill = bFixedAmbient ? 1.6f : 1.1f;
+		const float NightFill = bFixedAmbient ? 1.1f : 1.0f;
 		const float DayFill = bFixedAmbient ? DayAmbient : 1.f;
 		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.35f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
 	}
@@ -1031,8 +1029,22 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	if (BrightStarMat) { BrightStarMat->SetScalarParameterValue(TEXT("Opacity"), SkyClear); }
 	if (NebulaVioletMat) { NebulaVioletMat->SetScalarParameterValue(TEXT("Opacity"), 0.06f * SkyClear); }
 	if (NebulaPinkMat) { NebulaPinkMat->SetScalarParameterValue(TEXT("Opacity"), 0.08f * SkyClear); }
-	if (SkyDomeMat) { SkyDomeMat->SetScalarParameterValue(TEXT("Opacity"), Night); }
-	SkyDome->SetVisibility(Night > 0.01f && !bUnderground);
+	// The dome is the night backdrop, and by day under heavy cloud it becomes a
+	// grey overcast sky (rain city, rain, storms).
+	const float DomeOpacity = FMath::Max(Night, 0.92f * FMath::SmoothStep(0.25f, 0.8f, Clouds));
+	if (SkyDomeMat)
+	{
+		const float Grey = FMath::SmoothStep(0.25f, 0.8f, Clouds);
+		const FLinearColor NightZenith = FMath::Lerp(FLinearColor(0.010f, 0.009f, 0.035f), FLinearColor(0.008f, 0.009f, 0.012f), Grey);
+		const FLinearColor NightHorizon = FMath::Lerp(FLinearColor(0.035f, 0.04f, 0.085f), FLinearColor(0.016f, 0.017f, 0.022f), Grey);
+		const float Dim = bCityStorm ? 0.6f : 1.f;
+		const FLinearColor DayZenith = FLinearColor(0.40f, 0.42f, 0.46f) * Dim;
+		const FLinearColor DayHorizon = FLinearColor(0.55f, 0.57f, 0.60f) * Dim;
+		SkyDomeMat->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(NightZenith, DayZenith, Day));
+		SkyDomeMat->SetVectorParameterValue(TEXT("Color2"), FMath::Lerp(NightHorizon, DayHorizon, Day));
+		SkyDomeMat->SetScalarParameterValue(TEXT("Opacity"), DomeOpacity);
+	}
+	SkyDome->SetVisibility(DomeOpacity > 0.01f && !bUnderground);
 	SkyDome->SetWorldLocation(Cam);
 	for (UInstancedStaticMeshComponent* SkyPart : { Stars.Get(), BrightStars.Get(), NebulaViolet.Get(), NebulaPink.Get() })
 	{
@@ -1184,7 +1196,7 @@ void ASnowmanWeather::UpdateCityStorm(float DeltaSeconds, const FVector& Cam, fl
 		UntilStrike -= DeltaSeconds;
 		if (UntilStrike <= 0.f)
 		{
-			UntilStrike = FMath::FRandRange(4.f, 11.f);
+			UntilStrike = FMath::FRandRange(4.f, 10.f);
 			// Pick a spot in the city. Tracing straight down from above means the
 			// bolt hits whatever is tallest there: towers, spires, roofs.
 			const float Ang = FMath::FRandRange(0.f, 2.f * PI);
@@ -1202,6 +1214,7 @@ void ASnowmanWeather::UpdateCityStorm(float DeltaSeconds, const FVector& Cam, fl
 			BuildBolt(Top, Hit);
 			StrikeLight->SetWorldLocation(Hit + FVector(0.f, 0.f, 3000.f));
 			StrikeTime = 0.f;
+			UE_LOG(LogSnowmanWorld, Log, TEXT("Lightning strike at (%.0f, %.0f, %.0f) m, %d segments"), Hit.X / 100.f, Hit.Y / 100.f, Hit.Z / 100.f, Bolt->GetInstanceCount());
 		}
 	}
 	if (StrikeTime < 0.f)
@@ -1217,8 +1230,8 @@ void ASnowmanWeather::UpdateCityStorm(float DeltaSeconds, const FVector& Cam, fl
 	if (T < 0.06f) Glow = 1.f;
 	else if (T < 0.11f) Glow = 0.25f;
 	else if (T < 0.2f) Glow = 0.9f;
-	else if (T < 0.45f) Glow = 0.9f * (1.f - (T - 0.2f) / 0.25f);
-	if (T >= 0.45f)
+	else if (T < 0.7f) Glow = 0.9f * (1.f - (T - 0.2f) / 0.5f);
+	if (T >= 0.7f)
 	{
 		StrikeTime = -1.f;
 		Glow = 0.f;
