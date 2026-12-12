@@ -434,9 +434,9 @@ void AttachArmor(USkeletalMeshComponent* Body, int32 Slot, int32 Tier, const FLi
 		}
 		break;
 	case 2: // chest
-		Piece(TEXT("spine_03"), EShape::Sphere, FVector(4.f, 3.f, 0.f), FVector(0.36f, 0.32f, 0.38f), false);
-		Piece(TEXT("spine_01"), EShape::Sphere, FVector(0.f, 2.f, 0.f), FVector(0.3f, 0.26f, 0.33f), false);
-		if (bTrim) Piece(TEXT("spine_03"), EShape::Sphere, FVector(4.f, 18.f, 0.f), FVector(0.08f, 0.04f, 0.08f), true);
+		Piece(TEXT("spine_03"), EShape::Sphere, FVector(4.f, -5.f, 0.f), FVector(0.36f, 0.32f, 0.38f), false);
+		Piece(TEXT("spine_01"), EShape::Sphere, FVector(0.f, -4.f, 0.f), FVector(0.3f, 0.26f, 0.33f), false);
+		if (bTrim) Piece(TEXT("spine_03"), EShape::Sphere, FVector(4.f, -18.f, 0.f), FVector(0.08f, 0.04f, 0.08f), true);
 		break;
 	default: // legs and boots
 		Piece(TEXT("calf_l"), EShape::Sphere, FVector(20.f, 0.f, 0.f), FVector(0.42f, 0.14f, 0.14f), false);
