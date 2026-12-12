@@ -8,6 +8,12 @@
 #include "CaveLayout.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "WorldMaterials.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -68,6 +74,110 @@ void ASnowmanWorldGameMode::StartPlay()
 	}
 	Super::StartPlay();
 	PlacePlayers();
+	SetupNavigation();
+}
+
+void ASnowmanWorldGameMode::SetupNavigation()
+{
+	Places.Reset();
+	if (Terrain && Terrain->GetCave())
+	{
+		const terrain::CaveLayout& Cave = *Terrain->GetCave();
+		const terrain::V3 E = Cave.Entrance();
+		const FVector Mouth = FVector(E.X, E.Y, E.Z + 8.0) * 100.0;
+		Places.Add({ TEXT("Cave"), Mouth, FLinearColor(1.f, 0.55f, 0.15f), false });
+		const terrain::V3 End = Cave.Path().back();
+		Places.Add({ TEXT("Way out"), FVector(End.X, End.Y, End.Z + 3.0) * 100.0, FLinearColor(0.6f, 0.9f, 1.f), true });
+
+		// A tall beam of light over the cave mouth, visible from across the map.
+		if (UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")))
+		{
+			AActor* Beacon = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform(Mouth));
+			UStaticMeshComponent* Beam = NewObject<UStaticMeshComponent>(Beacon);
+			Beacon->SetRootComponent(Beam);
+			Beam->SetStaticMesh(Cylinder);
+			Beam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Beam->SetCastShadow(false);
+			Beam->RegisterComponent();
+			// The engine cylinder is 1 m wide and 1 m tall, centered: 6 m wide, 1.5 km tall.
+			Beam->SetWorldLocationAndRotation(Mouth + FVector(0.f, 0.f, 75000.f), FRotator::ZeroRotator);
+			Beam->SetWorldScale3D(FVector(6.f, 6.f, 1500.f));
+			if (UMaterialInterface* BeamMat = snowman_world::BeamMaterial())
+			{
+				UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(BeamMat, Beacon);
+				MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.2f, 0.45f, 0.08f));
+				Beam->SetMaterial(0, MID);
+			}
+		}
+	}
+	Places.Add({ TEXT("Floating Island"), FVector(260000.f, -190000.f, 112000.f), FLinearColor(0.55f, 0.8f, 1.f), false });
+	Places.Add({ TEXT("Start camp"), FVector(0.f, 0.f, 200.f), FLinearColor(0.95f, 0.95f, 0.85f), false });
+
+	Nav = MakeShared<FNavState>();
+	if (GEngine && GEngine->GameViewport)
+	{
+		NavWidget = SNew(SWorldNav).State(Nav);
+		GEngine->GameViewport->AddViewportWidgetContent(NavWidget.ToSharedRef(), 5);
+	}
+}
+
+void ASnowmanWorldGameMode::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (NavWidget.IsValid() && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(NavWidget.ToSharedRef());
+	}
+	NavWidget.Reset();
+	Super::EndPlay(Reason);
+}
+
+void ASnowmanWorldGameMode::UpdateNavigation(APlayerController* PC, bool bHide)
+{
+	if (!Nav.IsValid())
+	{
+		return;
+	}
+	Nav->bVisible = !bHide && PC && PC->PlayerCameraManager;
+	Nav->Markers.Reset();
+	if (!Nav->bVisible)
+	{
+		return;
+	}
+	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
+	const float CamYaw = PC->PlayerCameraManager->GetCameraRotation().Yaw;
+	Nav->HeadingDeg = FMath::UnwindDegrees(CamYaw);
+	if (Nav->HeadingDeg < 0.f)
+	{
+		Nav->HeadingDeg += 360.f;
+	}
+	int32 SX = 0, SY = 0;
+	PC->GetViewportSize(SX, SY);
+	Nav->ViewportSize = FVector2D(SX, SY);
+	const bool bUnder = Terrain && Cam.Z < Terrain->GroundZ(Cam.X, Cam.Y) - 500.f;
+	for (const FPlace& Place : Places)
+	{
+		if (Place.bUnderground != bUnder)
+		{
+			continue;
+		}
+		const FVector To = Place.Where - Cam;
+		FNavMarker M;
+		M.Label = Place.Label;
+		M.Color = Place.Color;
+		M.Meters = static_cast<float>(To.Size2D() / 100.0);
+		if (M.Meters < 12.f)
+		{
+			continue; // you're there
+		}
+		M.RelYaw = FMath::UnwindDegrees(static_cast<float>(To.Rotation().Yaw) - CamYaw);
+		FVector2D Screen;
+		if (PC->ProjectWorldLocationToScreen(Place.Where, Screen, false) && Screen.X >= 0.0 && Screen.Y >= 0.0 && Screen.X <= SX && Screen.Y <= SY)
+		{
+			M.bOnScreen = true;
+			M.Screen = Screen;
+		}
+		Nav->Markers.Add(M);
+	}
 }
 
 void ASnowmanWorldGameMode::ClearTemplateFloor()
@@ -171,9 +281,11 @@ void ASnowmanWorldGameMode::Tick(float DeltaSeconds)
 		PlacePlayers();
 	}
 
-	// World keys are off while a menu has the mouse or a duel is running.
+	// World keys and markers are off while a menu has the mouse or a duel is running.
 	const ASnowmanPlayerController* SPC = Cast<ASnowmanPlayerController>(PC);
-	if (PC->bShowMouseCursor || (SPC && SPC->IsInDuel()))
+	const bool bBusy = PC->bShowMouseCursor || (SPC && SPC->IsInDuel());
+	UpdateNavigation(PC, bBusy);
+	if (bBusy)
 	{
 		return;
 	}

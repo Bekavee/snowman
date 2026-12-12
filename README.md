@@ -26,6 +26,8 @@ Build: `<Engine>\Engine\Build\BatchFiles\Build.bat SnowmanEditor Win64 Developme
 - `Source/Snowman/World/SnowmanFloatingIsland.*` - floating island about 1.1 km up, northeast-ish of the start (reach it with fly mode).
 - `Source/Snowman/World/CaveLayout.*`, `SnowmanUnderworld.*` - cave mouth on a mountainside about 950 m from the start, a 1.5 km tunnel
   down to a hellish cavern 300 m underground (obsidian, lava cracks, hellfire spikes, lava lake, falling embers). `-Start=Cave|Underworld|Island` spawns you there.
+- `Source/Snowman/World/SWorldNav.*` - compass, on-screen markers with distance, edge arrows (cave, floating island, start camp; "Way out" underground).
+  A tall orange light beam marks the cave mouth.
 - `Tools/fetch_world_textures.ps1` - downloads CC0 ground photo textures (Poly Haven) into `Content/WorldTextures/` (gitignored);
   the terrain blends them over its painted colors when present.
 - `Tools/fetch_world_models.ps1` + `Tools/import_world_models.py` - CC0 Poly Haven trees, rocks, bushes, logs: download, then import
