@@ -324,7 +324,7 @@ void ASnowmanPlayerController::OnDuelEvent(const SnowmanDuel::DuelEvent& E)
 				const int32 Count = (int32)D.GetCombatants().size();
 				for (int32 i = 0; i < Count; ++i)
 				{
-					const bool bEnemy = D.IsEnemyOf(E.Source, i);
+					const bool bEnemy = D.Get(E.Source).Side != D.Get(i).Side;
 					if (D.Get(i).Alive() && bEnemy == (Rule == TargetRule::AllEnemies))
 					{
 						AddTarget(i);
@@ -382,9 +382,9 @@ FVector ASnowmanPlayerController::CastPointOf(int32 CombatantIndex) const
 {
 	if (const USkeletalMeshComponent* Mesh = FigureFor(CombatantIndex))
 	{
-		TArray<USceneComponent*> Children;
-		Mesh->GetChildrenComponents(true, Children);
-		for (const USceneComponent* Child : Children)
+		TArray<USceneComponent*> ChildComps;
+		Mesh->GetChildCompsComponents(true, ChildComps);
+		for (const USceneComponent* Child : ChildComps)
 		{
 			if (Child && Child->ComponentHasTag(TEXT("SnowmanWeaponTip")))
 			{
