@@ -111,12 +111,13 @@ FPlayerProfile::FPlayerProfile()
 	Wands = { SnowmanVisuals::EWeapon::Common, SnowmanVisuals::EWeapon::Legendary, SnowmanVisuals::EWeapon::Relic };
 	for (const FGearItem& G : GearCatalog())
 	{
-		if (!G.bLootOnly)
+		// New characters own only the Common set; Legendary and Relic pieces are looted (Branden, 2026-12-12).
+		if (!G.bLootOnly && G.Tier == EGearTier::Common)
 		{
 			Gear.Add(G.Id);
 		}
 	}
-	// Start in the common set; the Relic chest waits in the backpack.
+	// Start in the common set.
 	Equipped = { { EGearSlot::Hat, TEXT("leather_cap") }, { EGearSlot::Arms, TEXT("leather_bracers") },
 		{ EGearSlot::Chest, TEXT("padded_vest") }, { EGearSlot::Legs, TEXT("leather_leggings") } };
 }
