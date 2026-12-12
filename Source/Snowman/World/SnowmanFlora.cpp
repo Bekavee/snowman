@@ -210,6 +210,12 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			{
 				continue;
 			}
+			// The elf village has its own colossal trees: only grass grows between them.
+			if (terrain::ZoneLayout::InElfVillage(JX, JY))
+			{
+				if (Rng.FRand() < 0.35f) { GrassClump(JX, JY, EFloraLook::Grass); ++Grass; }
+				continue;
+			}
 			// Keep the dirt trails open.
 			if (Gen->TrailDistance(JX, JY) < terrain::Generator::TrailHalfWidth + 3.0)
 			{

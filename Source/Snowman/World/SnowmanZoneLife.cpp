@@ -88,7 +88,7 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 			const double A = Rng.FRandRange(0.f, 2.f * PI);
 			const double D = Plan.R * FMath::Sqrt(Rng.FRandRange(0.04f, 0.85f));
 			const FVector2D P(Plan.X + FMath::Cos(A) * D, Plan.Y + FMath::Sin(A) * D);
-			if (Gen.ZoneAt(P.X, P.Y) != Plan.Where || Gen.Zones(P.X, P.Y).City > 0.02)
+			if (Gen.ZoneAt(P.X, P.Y) != Plan.Where || Gen.Zones(P.X, P.Y).City > 0.02 || terrain::ZoneLayout::InElfVillage(P.X, P.Y, 20.0))
 			{
 				continue;
 			}

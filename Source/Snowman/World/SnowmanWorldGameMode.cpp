@@ -6,6 +6,7 @@
 #include "SnowmanUnderworld.h"
 #include "SnowmanScatter.h"
 #include "SnowmanCity.h"
+#include "SnowmanElfVillage.h"
 #include "SnowmanLamps.h"
 #include "SnowmanZoneLife.h"
 #include "SnowmanTemple.h"
@@ -84,6 +85,18 @@ void ASnowmanWorldGameMode::StartPlay()
 	if (Weather)
 	{
 		Weather->Init(Terrain);
+	}
+	if (City)
+	{
+		City->SetWeather(Weather);
+	}
+	// The elf village in Sunmeadow.
+	if (Terrain)
+	{
+		if (ASnowmanElfVillage* Elves = GetWorld()->SpawnActor<ASnowmanElfVillage>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Elves->Build(*Terrain, Weather);
+		}
 	}
 	// Lanterns, campfires and street lamps for the nights.
 	if (Terrain)
@@ -177,6 +190,7 @@ void ASnowmanWorldGameMode::SetupNavigation()
 		}
 		Places.Add({ TEXT("Fairy Glade"), At(ZL::FaeX, ZL::FaeY, 10.0), FLinearColor(0.85f, 0.6f, 1.f), false });
 		Places.Add({ TEXT("Sunmeadow"), At(ZL::BrightX, ZL::BrightY, 10.0), FLinearColor(1.f, 0.95f, 0.5f), false });
+		Places.Add({ TEXT("Elf Village"), At(ZL::ElfX, ZL::ElfY, 10.0), FLinearColor(0.55f, 1.f, 0.9f), false });
 	}
 	Places.Add({ TEXT("Start camp"), FVector(0.f, 0.f, 200.f), FLinearColor(0.95f, 0.95f, 0.85f), false });
 
@@ -331,6 +345,18 @@ void ASnowmanWorldGameMode::PlacePlayers()
 				TL::ToWorld(LX, 0.0, WX, WY);
 				At = FVector(WX * 100.0, WY * 100.0, (bLair ? (TL::Ground + LZ) * 100.0 : Terrain->GroundZ(WX * 100.0, WY * 100.0) + 150.0));
 				It->Get()->SetControlRotation(FRotator(0.f, FMath::RadiansToDegrees(TL::Yaw()) + 180.f, 0.f));
+			}
+			else if (Start.Equals(TEXT("City"), ESearchCase::IgnoreCase) || Start.Equals(TEXT("Elves"), ESearchCase::IgnoreCase))
+			{
+				// -Start=City: on the road outside the main gate. -Start=Elves: outside the elf village gate. Facing in.
+				using ZL = terrain::ZoneLayout;
+				const bool bCity = Start.Equals(TEXT("City"), ESearchCase::IgnoreCase);
+				const double CX = bCity ? ZL::CityX : ZL::ElfX, CY = bCity ? ZL::CityY : ZL::ElfY;
+				const double Out = bCity ? ZL::CityR + 30.0 : ZL::ElfR + 25.0;
+				const double Len = FMath::Max(FMath::Sqrt(CX * CX + CY * CY), 1.0);
+				const double X = (CX - CX / Len * Out) * 100.0, Y = (CY - CY / Len * Out) * 100.0;
+				At = FVector(X, Y, Terrain->GroundZ(X, Y) + 150.0);
+				It->Get()->SetControlRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(CY, CX)), 0.f));
 			}
 			else if (Start.Equals(TEXT("Island"), ESearchCase::IgnoreCase))
 			{
