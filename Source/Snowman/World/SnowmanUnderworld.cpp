@@ -184,8 +184,8 @@ void ASnowmanUnderworld::BuildTunnel(const terrain::Generator& Gen, const terrai
 	const int32 Ring = Shape.Num();
 
 	const FColor Mouth = Col(0.30f, 0.25f, 0.21f);
-	const FColor Deep = Col(0.11f, 0.11f, 0.16f);
-	const FColor Vein = Col(0.10f, 0.75f, 0.70f, 0.7f);
+	const FColor Deep = Col(0.10f, 0.06f, 0.05f);      // scorched basalt further down
+	const FColor Vein = Col(1.00f, 0.36f, 0.06f, 0.8f); // glowing lava cracks
 	FSection S;
 	const int32 N = static_cast<int32>(Path.size());
 	for (int32 R = 0; R < N; ++R)
@@ -271,26 +271,31 @@ void ASnowmanUnderworld::BuildCavern(const terrain::Generator& Gen, const terrai
 				FColor C;
 				if (bCeil)
 				{
-					// Dark rock with glowworm specks.
-					C = Col(0.07f, 0.07f, 0.09f);
-					if (Gen.Fbm(WX / 6.0 + 900.0, WY / 6.0, 2) > 0.42)
+					// Soot-black basalt with a few smouldering ember specks.
+					C = Col(0.06f, 0.045f, 0.04f);
+					if (Gen.Fbm(WX / 6.0 + 900.0, WY / 6.0, 2) > 0.47)
 					{
-						C = Col(0.35f, 0.85f, 0.95f, 0.9f);
+						C = Col(1.0f, 0.25f, 0.04f, 0.7f);
 					}
 				}
 				else
 				{
-					// Slate floor with glowing moss and violet fungus patches.
-					C = Col(0.10f, 0.11f, 0.15f);
-					const double Moss = Gen.Fbm(WX / 60.0 + 400.0, WY / 60.0 - 200.0, 3);
-					const double Fungus = Gen.Fbm(WX / 45.0 - 600.0, WY / 45.0 + 120.0, 3);
-					if (Moss > 0.18)
+					// Hellish floor: obsidian and ash, split by glowing lava cracks.
+					C = Col(0.07f, 0.04f, 0.035f);
+					const double Ash = Gen.Fbm(WX / 70.0 + 400.0, WY / 70.0 - 200.0, 3);
+					if (Ash > 0.1)
 					{
-						C = Mix(C, Col(0.08f, 0.55f, 0.48f, 0.55f), static_cast<float>((Moss - 0.18) * 5.0));
+						C = Mix(C, Col(0.20f, 0.17f, 0.15f), static_cast<float>((Ash - 0.1) * 4.0));
 					}
-					if (Fungus > 0.28)
+					const double Crack = FMath::Abs(Gen.Fbm(WX / 55.0 - 600.0, WY / 55.0 + 120.0, 3));
+					if (Crack < 0.035)
 					{
-						C = Mix(C, Col(0.50f, 0.16f, 0.62f, 0.6f), static_cast<float>((Fungus - 0.28) * 6.0));
+						C = Col(1.0f, 0.33f, 0.05f, static_cast<float>(1.0 - Crack / 0.035) * 0.9f);
+					}
+					const double Scorch = Gen.Fbm(WX / 300.0 - 50.0, WY / 300.0 + 80.0, 2);
+					if (Scorch > 0.25)
+					{
+						C = Mix(C, Col(0.35f, 0.08f, 0.03f, 0.25f), static_cast<float>((Scorch - 0.25) * 3.0));
 					}
 				}
 				S.Colors.Add(C);
@@ -324,17 +329,17 @@ void ASnowmanUnderworld::PlaceCrystalsAndLights(const terrain::Generator& Gen, c
 	if (Glow)
 	{
 		UMaterialInstanceDynamic* Cyan = UMaterialInstanceDynamic::Create(Glow, this);
-		Cyan->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 3.f, 3.2f));
+		Cyan->SetVectorParameterValue(TEXT("Color"), FLinearColor(3.6f, 0.9f, 0.08f)); // hellfire orange
 		CrystalsCyan->SetMaterial(0, Cyan);
 		UMaterialInstanceDynamic* Violet = UMaterialInstanceDynamic::Create(Glow, this);
-		Violet->SetVectorParameterValue(TEXT("Color"), FLinearColor(2.2f, 0.5f, 3.4f));
+		Violet->SetVectorParameterValue(TEXT("Color"), FLinearColor(2.6f, 0.12f, 0.05f)); // blood red
 		CrystalsViolet->SetMaterial(0, Violet);
 		UMaterialInstanceDynamic* LakeMat = UMaterialInstanceDynamic::Create(Glow, this);
-		LakeMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.01f, 0.10f, 0.13f));
+		LakeMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(4.f, 0.9f, 0.1f)); // lava
 		Lake->SetMaterial(0, LakeMat);
 	}
 
-	// Luminous lake filling the low parts of the cavern floor.
+	// A lava lake filling the low parts of the cavern floor.
 	Lake->SetWorldLocation(FVector(Cave.CenterX, Cave.CenterY, CaveLayout::FloorBase - 12.0) * UU);
 	Lake->SetWorldScale3D(FVector(CaveLayout::HalfSize * 2.0, CaveLayout::HalfSize * 2.0, 1.0)); // plane is 1 m
 
@@ -371,21 +376,21 @@ void ASnowmanUnderworld::PlaceCrystalsAndLights(const terrain::Generator& Gen, c
 			const FVector At = FVector(X + Rng.FRandRange(-3.f, 3.f), Y + Rng.FRandRange(-3.f, 3.f), Z - 0.5) * UU;
 			const FRotator Tilt(Rng.FRandRange(-30.f, 30.f), Rng.FRandRange(0.f, 360.f), Rng.FRandRange(-30.f, 30.f));
 			const float S = Size * Rng.FRandRange(0.4f, 1.f);
-			(bViolet ? Violet : Cyan).Add(FTransform(Tilt, At, FVector(S * 0.35f, S * 0.35f, S * 1.4f)));
+			(bViolet ? Violet : Cyan).Add(FTransform(Tilt, At, FVector(S * 0.3f, S * 0.3f, S * 2.2f)));
 		}
 		if (I % 10 == 0)
 		{
-			AddLight(FVector(X, Y, Z + 4.0) * UU, bViolet ? FLinearColor(0.7f, 0.3f, 1.f) : FLinearColor(0.2f, 0.9f, 1.f), 60.f, 6000.f);
+			AddLight(FVector(X, Y, Z + 4.0) * UU, bViolet ? FLinearColor(1.f, 0.12f, 0.04f) : FLinearColor(1.f, 0.45f, 0.1f), 60.f, 6000.f);
 		}
 	}
 	CrystalsCyan->AddInstances(Cyan, false);
 	CrystalsViolet->AddInstances(Violet, false);
 
-	// Faint crystal lights down the tunnel so it's never pitch black.
+	// Faint ember glow down the tunnel so it's never pitch black.
 	const std::vector<terrain::V3>& Path = Cave.Path();
 	for (size_t I = 25; I < Path.size(); I += 20)
 	{
-		AddLight(FVector(Path[I].X, Path[I].Y, Path[I].Z + 6.0) * UU, FLinearColor(0.25f, 0.8f, 1.f), 10.f, 3500.f);
+		AddLight(FVector(Path[I].X, Path[I].Y, Path[I].Z + 6.0) * UU, FLinearColor(1.f, 0.35f, 0.08f), 10.f, 3500.f);
 	}
 	UE_LOG(LogSnowmanWorld, Log, TEXT("Underworld: %d crystals, %d lights"), Cyan.Num() + Violet.Num(), Lights);
 }

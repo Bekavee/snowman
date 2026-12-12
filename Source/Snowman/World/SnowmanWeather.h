@@ -102,6 +102,7 @@ private:
 	float FlashTime = -1.f;
 	FLinearColor SunColor = FLinearColor(1.f, 0.66f, 0.42f);
 
+	bool bEmbers = false;
 	float Hour = 20.f;
 	float DayMinutes = 1.f; // 1 minute for testing (Branden); normal plan is about 40
 };

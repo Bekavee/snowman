@@ -25,7 +25,7 @@ Build: `<Engine>\Engine\Build\BatchFiles\Build.bat SnowmanEditor Win64 Developme
   Also day/night (1 min day for testing, starts at dusk): two moons, stars, night mist. T = +3 hours, `-Time=<hour>`, `-DayMinutes=<n>`.
 - `Source/Snowman/World/SnowmanFloatingIsland.*` - floating island about 1.1 km up, northeast-ish of the start (reach it with fly mode).
 - `Source/Snowman/World/CaveLayout.*`, `SnowmanUnderworld.*` - cave mouth on a mountainside about 950 m from the start, a 1.5 km tunnel
-  down to a glowing cavern 300 m underground (moss, glowworms, crystals, lake). `-Start=Cave|Underworld|Island` spawns you there.
+  down to a hellish cavern 300 m underground (obsidian, lava cracks, hellfire spikes, lava lake, falling embers). `-Start=Cave|Underworld|Island` spawns you there.
 - `Tools/terrain_preview/` - renders preview pictures of the terrain without Unreal.
 
 ## Interaction (loot, chests, NPCs, spell trainers)

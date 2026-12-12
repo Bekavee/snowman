@@ -10,8 +10,8 @@ class UStaticMeshComponent;
 namespace terrain { class CaveLayout; class Generator; }
 
 // The cave and the world underneath: a tunnel from a mountainside near the
-// start that slopes down into a huge glowing cavern far below the surface,
-// with glowing moss, glowworm ceilings, crystal clusters and a luminous lake.
+// start that slopes down into a hellish cavern far below the surface: obsidian
+// and ash split by lava cracks, glowing hellfire spikes and a lava lake.
 UCLASS()
 class ASnowmanUnderworld : public AActor
 {

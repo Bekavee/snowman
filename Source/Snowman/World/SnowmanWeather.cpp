@@ -430,9 +430,16 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	const bool bUnderground = Terrain.IsValid() && Cam.Z < Terrain->GroundZ(Cam.X, Cam.Y) - 500.f;
 	const float Open = bUnderground ? 0.f : 1.f;
 	const float RainAmt = L.Rain * (1.f - SnowFrac) * Open;
-	const float SnowAmt = L.Rain * SnowFrac * Open;
+	// Underground the snow flakes become drifting ash and embers.
+	const float SnowAmt = bUnderground ? 0.7f : L.Rain * SnowFrac;
+	if (SnowMat && bUnderground != bEmbers)
+	{
+		bEmbers = bUnderground;
+		SnowMat->SetVectorParameterValue(TEXT("Color"), bEmbers ? FLinearColor(4.f, 0.8f, 0.1f) : FLinearColor(0.9f, 0.93f, 1.f));
+		SnowMat->SetScalarParameterValue(TEXT("FallSpeed"), bEmbers ? 45.f : 110.f);
+	}
 	if (RainMat) { RainMat->SetScalarParameterValue(TEXT("Opacity"), 0.35f * RainAmt); }
-	if (SnowMat) { SnowMat->SetScalarParameterValue(TEXT("Opacity"), 0.9f * SnowAmt); }
+	if (SnowMat) { SnowMat->SetScalarParameterValue(TEXT("Opacity"), (bEmbers ? 0.6f : 0.9f) * SnowAmt); }
 	RainStreaks->SetVisibility(RainAmt > 0.01f);
 	SnowFlakes->SetVisibility(SnowAmt > 0.01f);
 
@@ -521,9 +528,9 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// Low mist thickens at night.
 		if (bUnderground)
 		{
-			// Thin dark-teal cave haze (height fog gets very dense this far down).
-			Fog->SetFogDensity(0.004f);
-			Fog->SetFogInscatteringColor(FLinearColor(0.004f, 0.02f, 0.025f));
+			// Thin smoky red haze (height fog gets very dense this far down).
+			Fog->SetFogDensity(0.005f);
+			Fog->SetFogInscatteringColor(FLinearColor(0.035f, 0.007f, 0.002f));
 		}
 		else
 		{
