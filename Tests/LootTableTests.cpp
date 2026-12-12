@@ -34,6 +34,16 @@ int main()
 	// Empty Relic pool falls back to Legendary.
 	Table T; T.GoldMax = 0; T.GearRolls = 50; T.RelicChance = 1.0; T.Legendary = { "x" };
 	for (const Drop& D : Roll(T, Rng)) assert(D.Rank == Tier::Legendary && D.Id == "x");
+	// Test tables: spoils always drop one Common piece; the Ancient Chest always has the Relic.
+	for (int i = 0; i < 1000; ++i)
+	{
+		int Gear = 0;
+		for (const Drop& D : Roll(DuelSpoils(), Rng)) if (D.What == Drop::Kind::Gear) { Gear++; assert(D.Rank == Tier::Common); }
+		assert(Gear == 1);
+		bool bRelic = false;
+		for (const Drop& D : Roll(RelicTestChest(), Rng)) bRelic |= (D.Id == "cinderheart" && D.Rank == Tier::Relic);
+		assert(bRelic);
+	}
 	std::puts("ok");
 	return 0;
 }

@@ -47,6 +47,7 @@ std::vector<Drop> Roll(const Table& T, std::mt19937& Rng)
 		D.Id = Pick(Pool, Rng);
 		Out.push_back(D);
 	}
+	for (const Drop& D : T.Guaranteed) Out.push_back(D);
 	if (!T.Spells.empty() && U(Rng) < T.SpellChance)
 	{
 		Drop D;
@@ -101,9 +102,28 @@ const Table& DuelSpoils()
 		Table t;
 		t.Name = "Spoils";
 		t.GoldMin = 10; t.GoldMax = 30;
-		t.GearRolls = 1; t.GearChance = 0.6;
-		t.LegendaryChance = 0.10; t.RelicChance = 0.01; // low-level mobs can still drop a Relic
+		// Testing (Branden): always one random Common piece. Real odds later:
+		// GearChance 0.6, LegendaryChance 0.10, RelicChance 0.01.
+		t.GearRolls = 1; t.GearChance = 1.0;
+		t.LegendaryChance = 0.0; t.RelicChance = 0.0;
 		t.Common = CommonGear; t.Legendary = LegendaryGear; t.Relic = RelicGear;
+		return t;
+	}();
+	return T;
+}
+
+const Table& RelicTestChest()
+{
+	static const Table T = [] {
+		Table t;
+		t.Name = "Ancient Chest";
+		t.GoldMin = 50; t.GoldMax = 80;
+		t.GearRolls = 0;
+		Drop Relic;
+		Relic.What = Drop::Kind::Gear;
+		Relic.Id = "cinderheart";
+		Relic.Rank = Tier::Relic;
+		t.Guaranteed = { Relic };
 		return t;
 	}();
 	return T;

@@ -31,7 +31,7 @@ void ALootChest::SetKind(EChestKind InKind)
 
 FString ALootChest::ChestName() const
 {
-	return Kind == EChestKind::Gilded ? TEXT("Gilded Chest") : TEXT("Wooden Chest");
+	return Kind == EChestKind::Ancient ? TEXT("Ancient Chest") : Kind == EChestKind::Gilded ? TEXT("Gilded Chest") : TEXT("Wooden Chest");
 }
 
 void ALootChest::BeginPlay()
@@ -44,9 +44,10 @@ void ALootChest::Build()
 {
 	using namespace SnowmanVisuals;
 	bBuilt = true;
-	const bool bGilded = Kind == EChestKind::Gilded;
-	const FLinearColor Wood = bGilded ? FLinearColor(0.35f, 0.08f, 0.06f) : FLinearColor(0.33f, 0.19f, 0.09f);
-	const FLinearColor Trim = bGilded ? FLinearColor(1.f, 0.75f, 0.2f) : FLinearColor(0.45f, 0.45f, 0.5f);
+	const bool bAncient = Kind == EChestKind::Ancient;
+	const bool bGilded = Kind == EChestKind::Gilded || bAncient;
+	const FLinearColor Wood = bAncient ? FLinearColor(0.08f, 0.07f, 0.07f) : bGilded ? FLinearColor(0.35f, 0.08f, 0.06f) : FLinearColor(0.33f, 0.19f, 0.09f);
+	const FLinearColor Trim = bAncient ? FLinearColor(1.f, 0.38f, 0.06f) : bGilded ? FLinearColor(1.f, 0.75f, 0.2f) : FLinearColor(0.45f, 0.45f, 0.5f);
 
 	auto Part = [this](USceneComponent* Parent, const FVector& Loc, const FVector& Scale, UMaterialInterface* Mat, EShape Shape = EShape::Cube, const FRotator& Rot = FRotator::ZeroRotator)
 	{
@@ -123,7 +124,7 @@ void ALootChest::Tick(float DeltaSeconds)
 	{
 		bSpilled = true;
 		std::mt19937 Rng(SnowmanInteract::NewSeed());
-		const SnowmanLoot::Table& Table = Kind == EChestKind::Gilded ? SnowmanLoot::GildedChest() : SnowmanLoot::WoodenChest();
+		const SnowmanLoot::Table& Table = Kind == EChestKind::Ancient ? SnowmanLoot::RelicTestChest() : Kind == EChestKind::Gilded ? SnowmanLoot::GildedChest() : SnowmanLoot::WoodenChest();
 		const std::vector<SnowmanLoot::Drop> Drops = SnowmanLoot::Roll(Table, Rng);
 		SnowmanVisuals::Burst(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 60.f), Kind == EChestKind::Gilded ? FLinearColor(1.f, 0.7f, 0.2f) : FLinearColor(1.f, 0.9f, 0.6f), true);
 		SnowmanInteract::SpillLoot(GetWorld(), GetActorLocation(), Drops, 200.f);

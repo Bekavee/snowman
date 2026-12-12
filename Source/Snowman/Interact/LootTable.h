@@ -36,6 +36,7 @@ struct Table
 	std::vector<std::string> Relic;
 	std::vector<std::string> Spells; // rare spell scrolls (learned on pickup)
 	double SpellChance = 0.0;
+	std::vector<Drop> Guaranteed; // always dropped, on top of the rolls
 };
 
 Tier RollTier(std::mt19937& Rng, double LegendaryChance, double RelicChance);
@@ -48,6 +49,7 @@ std::vector<Drop> Roll(const Table& T, std::mt19937& Rng);
 const Table& WoodenChest();   // the common chest around camps
 const Table& GildedChest();   // rarer chest, better odds
 const Table& DuelSpoils();    // what a beaten enemy group drops
+const Table& RelicTestChest(); // test: always holds the Cinderheart Relic
 
 const char* TierName(Tier T);
 }

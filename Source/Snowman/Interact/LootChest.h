@@ -10,7 +10,7 @@ class UPointLightComponent;
 class UStaticMeshComponent;
 
 UENUM()
-enum class EChestKind : uint8 { Wooden, Gilded };
+enum class EChestKind : uint8 { Wooden, Gilded, Ancient }; // Ancient: test chest with the Cinderheart Relic
 
 UCLASS()
 class ALootChest : public AInteractable

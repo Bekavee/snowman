@@ -561,6 +561,14 @@ void FInteractor::SpawnTestCamp()
 		Chest->FinishSpawning(FTransform(FacingPlayer(GildedAt), GildedAt));
 	}
 
+	// Test chest that always holds the Cinderheart Relic.
+	const FVector AncientAt = Camp + Fwd * 550.f + Right * 150.f;
+	if (ALootChest* Chest = World->SpawnActorDeferred<ALootChest>(ALootChest::StaticClass(), FTransform(FacingPlayer(AncientAt), AncientAt)))
+	{
+		Chest->SetKind(EChestKind::Ancient);
+		Chest->FinishSpawning(FTransform(FacingPlayer(AncientAt), AncientAt));
+	}
+
 	auto SpawnNpc = [&](const FVector& Where, const FNpcInfo& Info)
 	{
 		const FTransform T(FacingPlayer(Where), Where);
