@@ -72,6 +72,7 @@ private:
 	TSharedPtr<SWidget> RacePicker;
 	TWeakObjectPtr<AEncounterActor> ActiveEncounter;
 	TWeakObjectPtr<ACameraActor> DuelCamera;
+	bool bDuelScaled = false; // player mesh enlarged for the duel ring
 	uint32 DuelCount = 0;
 	TArray<TWeakObjectPtr<AStatusAura>> Auras;
 	TSharedPtr<FPlayerProfile> Profile;

@@ -139,6 +139,11 @@ void ASnowmanPlayerController::LeaveDuel()
 		{
 			SnowmanVisuals::ResetToLocomotion(Char->GetMesh());
 			Char->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			if (bDuelScaled)
+			{
+				Char->GetMesh()->SetRelativeScale3D(Char->GetMesh()->GetRelativeScale3D() / SnowmanVisuals::DuelBodyScale);
+				bDuelScaled = false;
+			}
 		}
 	}
 	if (ACameraActor* Cam = DuelCamera.Get())
@@ -325,12 +330,18 @@ void ASnowmanPlayerController::StageDuel(AEncounterActor* Encounter)
 	const float HalfHeight = MyPawn->GetSimpleCollisionHalfHeight();
 	MyPawn->SetActorLocationAndRotation(Spot.GetLocation() + FVector(0.f, 0.f, HalfHeight + 2.f), Spot.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
 	SetControlRotation(Spot.Rotator());
+	if (ACharacter* Char = Cast<ACharacter>(MyPawn); Char && !bDuelScaled)
+	{
+		// Bigger bodies in the ring so the fight reads from the high camera.
+		Char->GetMesh()->SetRelativeScale3D(Char->GetMesh()->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale);
+		bDuelScaled = true;
+	}
 
 	// A camera off the player's shoulder that frames both sides of the ring.
 	const FVector Forward = Spot.GetRotation().GetForwardVector();
 	const FVector Right = Spot.GetRotation().GetRightVector();
 	const FVector Center = Encounter->GetActorLocation() + FVector(0.f, 0.f, 70.f) - Forward * 200.f;
-	const FVector NearPos = Spot.GetLocation() - Forward * 620.f - Right * 240.f + FVector(0.f, 0.f, 360.f);
+	const FVector NearPos = Spot.GetLocation() - Forward * 520.f - Right * 110.f + FVector(0.f, 0.f, 620.f); // higher, looking down over the circle
 	constexpr float DuelZoom = 1.5f; // Branden: 50% further out than NearPos
 	const FVector CamPos = Center + (NearPos - Center) * DuelZoom;
 	FActorSpawnParameters Params;

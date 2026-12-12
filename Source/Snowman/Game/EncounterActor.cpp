@@ -14,7 +14,7 @@
 namespace
 {
 constexpr float EnemyLineX = 400.f;   // enemies stand this far ahead of the ring center
-constexpr float PlayerLineX = -675.f; // the player stands this far behind it
+constexpr float PlayerLineX = -790.f; // the player stands this far behind it
 }
 
 AEncounterActor::AEncounterActor()
@@ -78,6 +78,10 @@ void AEncounterActor::BeginPlay()
 	// Ogre brute and elf stormcaller (cosmetic races, same as players get).
 	SnowmanVisuals::ApplyRace(BruteBody, SnowmanVisuals::ERace::Ogre, 0.f);
 	SnowmanVisuals::ApplyRace(CallerBody, SnowmanVisuals::ERace::Elf, 0.f);
+	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
+	{
+		if (Body) Body->SetRelativeScale3D(Body->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale);
+	}
 	BruteGlow->SetLightColor(SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
 	CallerGlow->SetLightColor(SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
 	SnowmanVisuals::AttachWeapon(BruteBody, GetWeapon(0), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));

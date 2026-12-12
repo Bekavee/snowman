@@ -134,14 +134,32 @@ void Play(UWorld* World, const CardDef& Card, EWeapon Weapon, const FLinearColor
 	}
 	// Bigger cards look bigger: rank 0 is 0.75x, rank 7 is about 1.3x.
 	const float Power = 0.75f + 0.08f * Card.Rank;
+	// Most attacks (bolts, lances, rocks, summons) rise out of the middle of the
+	// duel circle and fly at the enemy, not out of the wand.
+	FVector RingMid = CasterFeet;
+	if (Targets.Num() > 0)
+	{
+		FVector Sum = FVector::ZeroVector;
+		for (const FTarget& T : Targets) Sum += T.Feet;
+		RingMid = FMath::Lerp(CasterFeet, Sum / Targets.Num(), 0.45f);
+		RingMid.Z = CasterFeet.Z;
+	}
+	auto FromCenter = [](ESpell Kind)
+	{
+		return Kind == ESpell::Bolt || Kind == ESpell::Lance || Kind == ESpell::Rock || Kind == ESpell::Imp
+			|| Kind == ESpell::Campfire || Kind == ESpell::FireTrail || Kind == ESpell::Demon;
+	};
 	auto Spawn = [&](ESpell Kind, const TArray<FTarget>& Hit, float ImpactAt, bool bBig)
 	{
+		const bool bMid = FromCenter(Kind);
+		const FVector Feet = bMid ? RingMid : CasterFeet;
+		const FVector Src = bMid ? RingMid + FVector(0.f, 0.f, 110.f) : CastFrom;
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		if (ASpellCinematic* Fx = World->SpawnActor<ASpellCinematic>(CasterFeet, FRotator::ZeroRotator, Params))
+		if (ASpellCinematic* Fx = World->SpawnActor<ASpellCinematic>(Feet, FRotator::ZeroRotator, Params))
 		{
 			Fx->CustomTimeDilation = SpellSpeed;
-			Fx->Init(Kind, Weapon, Color, CastFrom, CasterFeet, Hit, ImpactAt, bBig, Power);
+			Fx->Init(Kind, Weapon, Color, Src, Feet, Hit, ImpactAt, bBig, Power);
 		}
 	};
 
@@ -152,6 +170,17 @@ void Play(UWorld* World, const CardDef& Card, EWeapon Weapon, const FLinearColor
 	if (Plan.Kind == ESpell::None || Targets.Num() == 0)
 	{
 		return;
+	}
+	if (FromCenter(Plan.Kind))
+	{
+		// The circle's center lights up where the spell comes out.
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (ASpellCinematic* Fx = World->SpawnActor<ASpellCinematic>(RingMid, FRotator::ZeroRotator, Params))
+		{
+			Fx->CustomTimeDilation = SpellSpeed;
+			Fx->Init(ESpell::Sigil, Weapon, Color, RingMid, RingMid, {}, 0.f, true, Power);
+		}
 	}
 	// Companion pieces: clouds over lightning, a dark cloud for hexes, the heal
 	// pillar after the sprout, a shockwave after the sun, flames after the trail.

@@ -91,6 +91,9 @@ void ResetToLocomotion(USkeletalMeshComponent* Mesh);
 
 FLinearColor ElementColor(SnowmanDuel::Element E);
 
+// Fighters in the duel ring are drawn this much bigger than in the world.
+constexpr float DuelBodyScale = 1.3f;
+
 // A burst of particles plus a colored flash at a spot. Big = card impacts.
 void Burst(UWorld* World, const FVector& Where, const FLinearColor& Color, bool bBig, const FString& FloatingText = FString());
 }
