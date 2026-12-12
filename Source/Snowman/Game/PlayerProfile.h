@@ -36,6 +36,13 @@ const FGearItem* FindGear(const FString& Id);
 const TCHAR* GearSlotName(EGearSlot Slot);
 const TCHAR* GearTierName(EGearTier Tier);
 
+// A Cup is the spell deck: an item you own and equip, holding your duel spells.
+struct FCup
+{
+	FString Name;
+	TArray<FString> Cards; // card ids, repeats allowed
+};
+
 struct FPlayerProfile
 {
 	static constexpr int32 MaxDeck = 20;
@@ -47,7 +54,11 @@ struct FPlayerProfile
 	int32 MaxCopiesOf(const FString& Id) const;
 
 	TMap<FString, int32> Collection;      // card id -> copies owned
-	TArray<FString> Deck;                 // card ids, repeats allowed
+	TArray<FCup> Cups;                    // Cups owned
+	int32 EquippedCup = 0;                // index into Cups; one is always equipped
+	// The equipped Cup's spells (what the duel uses and the Cup tab edits).
+	TArray<FString>& Deck() { return Cups[EquippedCup].Cards; }
+	const TArray<FString>& Deck() const { return Cups[EquippedCup].Cards; }
 	TArray<SnowmanVisuals::EWeapon> Wands;
 	SnowmanVisuals::EWeapon Wand = SnowmanVisuals::EWeapon::Common; // everyone starts with the Common wand
 	TArray<FString> Gear;                 // armor pieces owned

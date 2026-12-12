@@ -30,6 +30,7 @@ private:
 	static const TCHAR* TabName(ETab T);
 	TSharedRef<SWidget> MakeArrow(bool bRight);
 	TSharedRef<SWidget> MakeDeckInfo();
+	TSharedRef<SWidget> MakeCupSlot();
 	TSharedRef<SWidget> MakeCharacter();
 	TSharedRef<SWidget> MakeWands();
 	TSharedRef<SWidget> MakeGear();
