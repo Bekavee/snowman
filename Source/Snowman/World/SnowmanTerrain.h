@@ -1,0 +1,43 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "TerrainGen.h"
+#include "SnowmanTerrain.generated.h"
+
+class UProceduralMeshComponent;
+class UStaticMeshComponent;
+
+DECLARE_LOG_CATEGORY_EXTERN(LogSnowmanWorld, Log, All);
+
+// First-pass open world ground: hills and mountain ranges everywhere, built at
+// runtime from TerrainGen (plain C++) into chunked procedural mesh sections with
+// painted vertex colors, plus a lake surface. Placeholder until we move to a
+// real Landscape with World Partition.
+UCLASS()
+class ASnowmanTerrain : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ASnowmanTerrain();
+
+	// Builds the mesh. Seed and cell size come from -TerrainSeed= / -TerrainCell= when given.
+	void Build();
+
+	// Ground height in Unreal units (cm) at a world XY, from the generator.
+	float GroundZ(float X, float Y) const;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UProceduralMeshComponent> Ground;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UStaticMeshComponent> Water;
+
+	TUniquePtr<terrain::Generator> Gen;
+	bool bBuilt = false;
+};
