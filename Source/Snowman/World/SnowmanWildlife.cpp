@@ -1,5 +1,6 @@
 #include "SnowmanWildlife.h"
 
+#include "SnowmanElfVillage.h"
 #include "SnowmanTerrain.h"
 #include "SnowmanVisuals.h"
 #include "SpellFx.h"
@@ -16,6 +17,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/CommandLine.h"
@@ -900,7 +902,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 				continue;
 			}
 			// Leave the spawn meadow and the trails to the player; spread bands out.
-			if (P.Size() < 55.0 || Gen.TrailDistance(P.X, P.Y) < terrain::Generator::TrailEdge + 4.0)
+			if (P.Size() < 55.0 || terrain::ZoneLayout::InElfVillage(P.X, P.Y, 30.0) || Gen.TrailDistance(P.X, P.Y) < terrain::Generator::TrailEdge + 4.0)
 			{
 				continue;
 			}
@@ -1015,6 +1017,40 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 		}
 	}
 
+	// The elf village: unicorn steeds in the paddock and trickster folk around
+	// the moonwell plaza. Peaceful, they stay close to their spots.
+	int32 Villagers = 0;
+	for (TActorIterator<ASnowmanElfVillage> It(GetWorld()); It; ++It)
+	{
+		const TArray<FVector>& Spots = It->GetCreatureSpots();
+		for (int32 I = 0; I < Spots.Num(); ++I)
+		{
+			const bool bPaddock = I >= 6; // the village lists 6 plaza spots, then the paddock
+			const EKind Kind = bPaddock ? EKind::Unicorn : EKind::Leprechaun;
+			const FKindBody& B = Bodies[(int32)Kind];
+			if (!B.Mesh || (!bPaddock && I % 2 == 1))
+			{
+				continue;
+			}
+			AWildCreature::FSetup S;
+			S.Mesh = B.Mesh;
+			S.Idle = B.Anims.Idle;
+			S.Walk = B.Anims.Walk;
+			S.Scale = B.Scale * Rng.FRandRange(0.94f, 1.06f);
+			S.MeshYaw = B.MeshYaw;
+			S.WalkSpeed = B.Anims.WalkSpeed;
+			S.RoamRadius = bPaddock ? 700.f : 500.f;
+			S.ViewDistance = 30000.f;
+			S.Home = FVector2D(Spots[I]);
+			if (AWildCreature* C = GetWorld()->SpawnActor<AWildCreature>(AWildCreature::StaticClass(), FTransform::Identity))
+			{
+				C->Init(&Gen, S, Rng.RandHelper(1 << 30));
+				Decorate(C, C->GetBody(), B.Look);
+				++Villagers;
+			}
+		}
+	}
+
 	// Treasure half-buried in the dunes.
 	int32 Treasure = 0;
 	for (int32 I = 0; I < 8; ++I)
@@ -1032,7 +1068,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 	{
 		Summary += FString::Printf(TEXT("%s%d %s"), K ? TEXT(", ") : TEXT(""), Counts[K], KindName((EKind)K));
 	}
-	UE_LOG(LogSnowmanWorld, Log, TEXT("Wildlife roaming: %s; %d frozen in ice, %d treasure piles"), *Summary, Frozen, Treasure);
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Wildlife roaming: %s; %d frozen in ice, %d treasure piles, %d elf village creatures"), *Summary, Frozen, Treasure, Villagers);
 }
 
 // ===========================================================================
