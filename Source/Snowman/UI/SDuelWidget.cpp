@@ -260,33 +260,43 @@ void SDuelWidget::Rebuild()
 
 	Content->SetContent(
 		SNew(SOverlay)
-		// Top: round and timer on the left, enemies in the middle.
+		// Top: round and global on the left, enemies in the middle.
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(24.f)
 		[
 			Panel(
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[Label(FString::Printf(TEXT("Round %d"), D.GetRound()), 18.f, true, FLinearColor::White, false)]
-				+ SVerticalBox::Slot().AutoHeight()
-				[
-					SNew(STextBlock)
-					.Font(Font(38.f, true))
-					.ColorAndOpacity_Lambda([Weak]()
-					{
-						TSharedPtr<FDuelSession> P = Weak.Pin();
-						return FSlateColor((P.IsValid() && P->GetTimeLeft() <= 5.f) ? FLinearColor(1.f, 0.3f, 0.2f) : FLinearColor::White);
-					})
-					.Text_Lambda([Weak]()
-					{
-						TSharedPtr<FDuelSession> P = Weak.Pin();
-						if (!P.IsValid() || !P->IsPlanning()) return FText::FromString(TEXT("..."));
-						return FText::AsNumber(FMath::CeilToInt(P->GetTimeLeft()));
-					})
-				]
 				+ SVerticalBox::Slot().AutoHeight()[Label(GlobalText, 11.f, false, FLinearColor(0.8f, 0.85f, 1.f), false)])
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0.f, 20.f, 0.f, 0.f)
 		[
 			Enemies
+		]
+		// The turn timer, big in the middle; gone once you play your spell.
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f, 0.f, 0.f, 260.f)
+		[
+			SNew(SBox)
+			.Visibility_Lambda([Weak]()
+			{
+				TSharedPtr<FDuelSession> P = Weak.Pin();
+				return P.IsValid() && P->IsPlanning() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+			})
+			[
+				SNew(STextBlock)
+				.Font(Font(64.f, true))
+				.ShadowOffset(FVector2D(2.f, 2.f))
+				.ShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.8f))
+				.ColorAndOpacity_Lambda([Weak]()
+				{
+					TSharedPtr<FDuelSession> P = Weak.Pin();
+					return FSlateColor((P.IsValid() && P->GetTimeLeft() <= 5.f) ? FLinearColor(1.f, 0.3f, 0.2f) : FLinearColor::White);
+				})
+				.Text_Lambda([Weak]()
+				{
+					TSharedPtr<FDuelSession> P = Weak.Pin();
+					return P.IsValid() ? FText::AsNumber(FMath::CeilToInt(P->GetTimeLeft())) : FText::GetEmpty();
+				})
+			]
 		]
 		// Right: the combat log.
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0.f, 0.f, 24.f, 120.f)
