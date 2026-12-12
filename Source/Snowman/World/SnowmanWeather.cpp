@@ -426,8 +426,11 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	const float Base = Terrain.IsValid() ? Terrain->GetActorLocation().Z : 0.f;
 	const float HighUp = FMath::Clamp((Cam.Z - Base - SnowAltitude) / SnowBlendHeight + 0.5f, 0.f, 1.f);
 	const float SnowFrac = FMath::Max(HighUp, L.SnowOnly);
-	const float RainAmt = L.Rain * (1.f - SnowFrac);
-	const float SnowAmt = L.Rain * SnowFrac;
+	// No rain or snow under the ground (cave, underworld).
+	const bool bUnderground = Terrain.IsValid() && Cam.Z < Terrain->GroundZ(Cam.X, Cam.Y) - 500.f;
+	const float Open = bUnderground ? 0.f : 1.f;
+	const float RainAmt = L.Rain * (1.f - SnowFrac) * Open;
+	const float SnowAmt = L.Rain * SnowFrac * Open;
 	if (RainMat) { RainMat->SetScalarParameterValue(TEXT("Opacity"), 0.35f * RainAmt); }
 	if (SnowMat) { SnowMat->SetScalarParameterValue(TEXT("Opacity"), 0.9f * SnowAmt); }
 	RainStreaks->SetVisibility(RainAmt > 0.01f);
@@ -495,7 +498,8 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	}
 	if (ASkyLight* Sky = SkyActor.Get())
 	{
-		Sky->GetLightComponent()->SetIntensity(L.Sky * FMath::Lerp(0.07f, 1.f, Day) + Flash * 2.f);
+		// The sky light isn't blocked by rock, so turn it almost off underground.
+		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(0.07f, 1.f, Day) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
 	}
 
 	// Stars and moons sit far out around the camera.
@@ -515,7 +519,16 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	{
 		UExponentialHeightFogComponent* Fog = FogA->GetComponent();
 		// Low mist thickens at night.
-		Fog->SetFogDensity(L.Fog * FMath::Lerp(1.f, 1.8f, Night));
-		Fog->SetFogInscatteringColor(FMath::Lerp(L.FogColor, FLinearColor(0.015f, 0.022f, 0.04f), Night));
+		if (bUnderground)
+		{
+			// Thin dark-teal cave haze (height fog gets very dense this far down).
+			Fog->SetFogDensity(0.004f);
+			Fog->SetFogInscatteringColor(FLinearColor(0.004f, 0.02f, 0.025f));
+		}
+		else
+		{
+			Fog->SetFogDensity(L.Fog * FMath::Lerp(1.f, 1.8f, Night));
+			Fog->SetFogInscatteringColor(FMath::Lerp(L.FogColor, FLinearColor(0.015f, 0.022f, 0.04f), Night));
+		}
 	}
 }

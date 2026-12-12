@@ -3,6 +3,10 @@
 #include "SnowmanTerrain.h"
 #include "SnowmanWeather.h"
 #include "SnowmanFloatingIsland.h"
+#include "SnowmanUnderworld.h"
+#include "CaveLayout.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -37,6 +41,14 @@ void ASnowmanWorldGameMode::StartPlay()
 		if (ASnowmanFloatingIsland* Island = GetWorld()->SpawnActor<ASnowmanFloatingIsland>(FVector(260000.f, -190000.f, 110000.f), FRotator::ZeroRotator))
 		{
 			Island->Build(*Terrain->GetGenerator(), Terrain->GetGroundMaterial());
+		}
+	}
+	// The cave and the underground world.
+	if (Terrain && Terrain->GetCave())
+	{
+		if (ASnowmanUnderworld* Under = GetWorld()->SpawnActor<ASnowmanUnderworld>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Under->Build(*Terrain->GetGenerator(), *Terrain->GetCave());
 		}
 	}
 	TuneSkyAndFog();
@@ -98,12 +110,34 @@ void ASnowmanWorldGameMode::PlacePlayers()
 	{
 		return;
 	}
+	// -Start=Cave (outside the cave mouth), Underworld (in the cavern) or Island.
+	FString Start;
+	FParse::Value(FCommandLine::Get(), TEXT("Start="), Start);
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		if (APawn* Pawn = It->Get() ? It->Get()->GetPawn() : nullptr)
 		{
-			const FVector At = Pawn->GetActorLocation();
-			Pawn->SetActorLocation(FVector(At.X, At.Y, Terrain->GroundZ(At.X, At.Y) + 120.f), false, nullptr, ETeleportType::TeleportPhysics);
+			FVector At = Pawn->GetActorLocation();
+			At.Z = Terrain->GroundZ(At.X, At.Y) + 120.f;
+			const terrain::CaveLayout* Cave = Terrain->GetCave();
+			if (Cave && Start.Equals(TEXT("Cave"), ESearchCase::IgnoreCase))
+			{
+				const terrain::V3 E = Cave->Entrance();
+				const float X = (E.X - Cave->DirX() * 40.0) * 100.0, Y = (E.Y - Cave->DirY() * 40.0) * 100.0;
+				At = FVector(X, Y, Terrain->GroundZ(X, Y) + 150.f);
+				It->Get()->SetControlRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Cave->DirY(), Cave->DirX())), 0.f));
+			}
+			else if (Cave && Start.Equals(TEXT("Underworld"), ESearchCase::IgnoreCase))
+			{
+				const terrain::V3 End = Cave->Path().back();
+				At = FVector(End.X, End.Y, End.Z + 2.0) * 100.0;
+				It->Get()->SetControlRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Cave->DirY(), Cave->DirX())), 0.f));
+			}
+			else if (Start.Equals(TEXT("Island"), ESearchCase::IgnoreCase))
+			{
+				At = FVector(260000.f, -190000.f, 110000.f + 4000.f);
+			}
+			Pawn->SetActorLocation(At, false, nullptr, ETeleportType::TeleportPhysics);
 		}
 	}
 	PlacedTime = GetWorld()->GetTimeSeconds();
@@ -122,7 +156,7 @@ void ASnowmanWorldGameMode::Tick(float DeltaSeconds)
 	UCharacterMovementComponent* Move = Hero->GetCharacterMovement();
 
 	// The pawn can appear after StartPlay; make sure it starts on the ground once.
-	if (PlacedTime < 0.f || (GetWorld()->GetTimeSeconds() - PlacedTime < 1.f && Hero->GetActorLocation().Z < Terrain->GroundZ(Hero->GetActorLocation().X, Hero->GetActorLocation().Y) - 50.f))
+	if (PlacedTime < 0.f)
 	{
 		PlacePlayers();
 	}

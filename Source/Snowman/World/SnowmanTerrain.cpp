@@ -188,6 +188,7 @@ void ASnowmanTerrain::Build()
 		P.CellMeters = Cell;
 	}
 	Gen = MakeUnique<terrain::Generator>(P);
+	Cave = MakeUnique<terrain::CaveLayout>(*Gen);
 	UE_LOG(LogSnowmanWorld, Log, TEXT("Building terrain (seed %u, cell %.0f m)..."), P.Seed, P.CellMeters);
 
 	std::vector<float> Heights;
@@ -260,6 +261,13 @@ void ASnowmanTerrain::Build()
 				for (int32 X = 0; X < W - 1; ++X)
 				{
 					const int32 V0 = Y * W + X, V1 = V0 + 1, V2 = V0 + W, V3 = V2 + 1;
+					// Cut the cave mouth: drop cells inside the tunnel (shrunk a little so
+					// the ground overlaps the tunnel walls and leaves no gaps).
+					const FVector Mid = (Verts[V0] + Verts[V3]) * (0.5 / MetersToUU);
+					if (Cave->InTunnel(Mid.X, Mid.Y, Mid.Z, 2.0))
+					{
+						continue;
+					}
 					// Unreal front faces: this order faces +Z.
 					Tris.Append({ V0, V2, V1, V1, V2, V3 });
 				}

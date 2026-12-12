@@ -1,5 +1,6 @@
-// g++ -std=c++17 -I Source/Snowman/World Tests/TerrainGenTests.cpp Source/Snowman/World/TerrainGen.cpp && ./a.out
+// g++ -std=c++17 -I Source/Snowman/World Tests/TerrainGenTests.cpp Source/Snowman/World/TerrainGen.cpp Source/Snowman/World/CaveLayout.cpp && ./a.out
 #include "TerrainGen.h"
+#include "CaveLayout.h"
 
 #include <cmath>
 #include <cstdio>
@@ -43,6 +44,33 @@ int main()
 	const terrain::Rgb C = G.Color(10, 20, 900, 0.1);
 	CHECK(C.R >= 0 && C.R <= 1 && C.G >= 0 && C.G <= 1 && C.B >= 0 && C.B <= 1);
 	CHECK(C.B > 0.75f); // snow up high
+
+	// Cave: mouth on a walkable-distance mountainside, tunnel always under the
+	// ground, cavern ceiling always below the surface, tunnel ends in the cavern.
+	{
+		terrain::Params Full;
+		terrain::Generator CG(Full);
+		terrain::CaveLayout Cave(CG);
+		const terrain::V3 E = Cave.Entrance();
+		const double D = std::sqrt(E.X * E.X + E.Y * E.Y);
+		CHECK(D > 600.0 && D < 1700.0);
+		const auto& Path = Cave.Path();
+		CHECK(Path.size() > 50);
+		for (size_t I = 15; I < Path.size(); ++I)
+		{
+			CHECK(CG.Height(Path[I].X, Path[I].Y) > Path[I].Z + terrain::CaveLayout::Height + 3.0);
+		}
+		CHECK(Cave.InCavern(Path.back().X, Path.back().Y));
+		for (double X = -1100; X <= 1100; X += 50)
+			for (double Y = -1100; Y <= 1100; Y += 50)
+			{
+				const double WX = Cave.CenterX + X, WY = Cave.CenterY + Y;
+				CHECK(Cave.CavernCeiling(WX, WY) < CG.Height(WX, WY) - 20.0);
+				CHECK(Cave.CavernCeiling(WX, WY) >= Cave.CavernFloor(WX, WY));
+			}
+		CHECK(Cave.InTunnel(Path[40].X, Path[40].Y, Path[40].Z + 5.0));
+		CHECK(!Cave.InTunnel(Path[40].X, Path[40].Y, Path[40].Z + 40.0));
+	}
 
 	std::printf(Failures ? "%d failures\n" : "all terrain tests passed\n", Failures);
 	return Failures ? 1 : 0;

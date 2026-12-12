@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "TerrainGen.h"
+#include "CaveLayout.h"
 #include "SnowmanTerrain.generated.h"
 
 class UProceduralMeshComponent;
@@ -35,6 +36,7 @@ public:
 	void SetWeatherLook(float Wetness, float SnowCover, float SnowLineZ);
 
 	const terrain::Generator* GetGenerator() const { return Gen.Get(); }
+	const terrain::CaveLayout* GetCave() const { return Cave.Get(); }
 	UMaterialInterface* GetGroundMaterial() const;
 
 protected:
@@ -51,5 +53,6 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> GroundMID;
 
 	TUniquePtr<terrain::Generator> Gen;
+	TUniquePtr<terrain::CaveLayout> Cave;
 	bool bBuilt = false;
 };
