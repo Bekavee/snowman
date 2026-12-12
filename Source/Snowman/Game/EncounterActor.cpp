@@ -10,6 +10,8 @@
 #include "GameFramework/Pawn.h"
 #include "SnowmanPlayerController.h"
 #include "SnowmanVisuals.h"
+#include "EngineUtils.h"
+#include "SnowmanWeather.h"
 
 namespace
 {
@@ -445,9 +447,23 @@ void AEncounterActor::BuildCircle()
 	}
 }
 
+float AEncounterActor::Darkness() const
+{
+	// 0 in full daylight, 1 at night or underground. No weather (plain duel map) = day.
+	if (IsUnderground()) return 1.f;
+	for (TActorIterator<ASnowmanWeather> It(GetWorld()); It; ++It)
+	{
+		return FMath::Clamp(It->GetNightAmount(), 0.f, 1.f);
+	}
+	return 0.f;
+}
+
 void AEncounterActor::SetDueling(bool bOn)
 {
-	CircleTarget = bOn ? 1.6f : 0.f;
+	// In daylight the circle is a subtle etched glow and the duel lights stay
+	// off; they only come up as it gets dark, so nothing flashbangs by day.
+	const float Dark = Darkness();
+	CircleTarget = bOn ? FMath::Lerp(0.35f, 1.3f, Dark) : 0.f;
 	// The world label overlaps the fighters' own nameplates during the duel.
 	if (Label)
 	{
@@ -460,11 +476,11 @@ void AEncounterActor::SetDueling(bool bOn)
 		for (int32 i = 0; i < CircleMats.Num(); ++i) SnowmanVisuals::SetGlow(CircleMats[i], 0.f);
 		CircleRoot->SetVisibility(true, true);
 	}
-	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 2000.f : 0.f);
-	if (FillLight) FillLight->SetIntensity(bOn ? 1200.f : 0.f);
+	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 2000.f * Dark : 0.f);
+	if (FillLight) FillLight->SetIntensity(bOn ? 1200.f * Dark : 0.f);
 	for (UPointLightComponent* Glow : { BruteGlow.Get(), CallerGlow.Get() })
 	{
-		if (Glow) { Glow->SetIntensity(bOn ? 4000.f : 2500.f); Glow->SetAttenuationRadius(bOn ? 450.f : 260.f); }
+		if (Glow) { Glow->SetIntensity(bOn ? FMath::Lerp(800.f, 4000.f, Dark) : 2500.f); Glow->SetAttenuationRadius(bOn ? 450.f : 260.f); }
 	}
 }
 
