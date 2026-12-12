@@ -138,6 +138,7 @@ private:
 	float NightAmount = 0.f;
 	float NightExposure = 2.0f;   // extra stops at full night (-NightExposure=)
 	float ExposureNow = 0.f;
+	float FogScale = 0.35f;       // overall fog thickness (-Fog=)
 	bool bFixedAmbient = false;  // sky light uses a fixed ambient cubemap
 	float DayAmbient = 0.3f;     // sky light scale by day with the fixed cubemap (-DayAmbient=)
 	float DayExposure = 0.f;   // exposure bias at noon (-DayExposure=)

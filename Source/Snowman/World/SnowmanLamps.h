@@ -27,6 +27,7 @@ public:
 
 private:
 	void AddLantern(const FVector& Ground, bool bGhost);
+	bool bLanternsOn = false;
 	void AddCampfire(const FVector& Ground, float Size = 1.f);
 
 	UPROPERTY()
