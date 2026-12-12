@@ -1,1 +1,4 @@
 KayKit : Adventurers Character Pack 1.0 by Kay Lousberg (www.kaylousberg.com). License: CC0 1.0 (public domain). Used for the Knight, Barbarian, Mage and Rogue bodies. Source: https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
+
+Paragon heroes and minions (Greystone, Countess, Kwang, Sparrow, Shinbi, Grux, Rampage, Minions) by Epic Games, free on Fab. Installed locally into Content/Paragon*/ (not in git).
+Ashwing Drake Lite by Literock Studios (https://literock-studios.itch.io/ashwing-drake-lite), free licence, commercial use allowed, no redistribution. Kept local in ThirdParty/ and Content/Characters/ (not in git).

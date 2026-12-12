@@ -75,9 +75,9 @@ void AEncounterActor::BeginPlay()
 		SetActorLocation(Hit.ImpactPoint);
 	}
 
-	// Ogre brute and elf stormcaller (cosmetic races, same as players get).
-	SnowmanVisuals::ApplyRace(BruteBody, SnowmanVisuals::ERace::Ogre, 0.f);
-	SnowmanVisuals::ApplyRace(CallerBody, SnowmanVisuals::ERace::Elf, 0.f);
+	// Rampage (a hulking stone beast) as the brute, a Paragon minion as the stormcaller.
+	SnowmanVisuals::ApplyBody(BruteBody, SnowmanVisuals::EBody::Rampage, 0.75f, 0.f);
+	SnowmanVisuals::ApplyBody(CallerBody, SnowmanVisuals::EBody::Minion, 1.1f, 0.f);
 	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
 	{
 		if (Body) Body->SetRelativeScale3D(Body->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale);

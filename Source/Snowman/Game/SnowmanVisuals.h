@@ -24,7 +24,9 @@ namespace SnowmanVisuals
 {
 // Manny/Quinn: Unreal mannequins. The rest: KayKit Adventurers (CC0, Kay Lousberg),
 // imported under /Game/Characters/KayKit with retargeted mannequin animations.
-enum class EBody : uint8 { Manny, Quinn, Knight, Barbarian, Mage, Rogue };
+enum class EBody : uint8 { Manny, Quinn, Knight, Barbarian, Mage, Rogue,
+	// Epic's free Paragon heroes (Fab), with the mannequin anims retargeted onto them.
+	Greystone, Countess, Kwang, Sparrow, Shinbi, Grux, Rampage, Minion };
 enum class EAnim : uint8 { Attack, ChargedAttack, HitReact, Death };
 enum class ERace : uint8 { Human, Elf, Dwarf, Ogre, Fairy };
 // Every weapon is a wand. Wands are cosmetic: tiers only change the look.
@@ -80,6 +82,9 @@ const TArray<FRaceInfo>& Races();
 // Sets the mannequin body and proportions for a race. FeetZ is where the
 // mesh's feet sit relative to its parent (for a character, minus the capsule half height).
 void ApplyRace(USkeletalMeshComponent* Mesh, ERace Race, float FeetZ);
+
+// Same as ApplyRace for a body that isn't a playable race (enemies).
+void ApplyBody(USkeletalMeshComponent* Mesh, EBody Body, float Scale, float FeetZ);
 
 // Gives a skeletal mesh component the mannequin body and its walk/idle anim blueprint.
 void SetupMannequin(USkeletalMeshComponent* Mesh, EBody Body);

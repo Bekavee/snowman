@@ -129,7 +129,7 @@ ASnowmanUnderworld::ASnowmanUnderworld()
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
-	auto MakeCrystals = [this, &Cone](const TCHAR* Name)
+	auto MakeCrystals = [this](const TCHAR* Name)
 	{
 		UInstancedStaticMeshComponent* C = CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
 		C->SetupAttachment(Mesh);
