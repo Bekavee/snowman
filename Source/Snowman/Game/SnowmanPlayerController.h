@@ -60,6 +60,11 @@ private:
 	SnowmanVisuals::EWeapon WeaponFor(int32 CombatantIndex) const;
 	// Test: -AutoCast=card,card... plays those cards in order.
 	void TickAutoCast();
+	// Test: -WalkTest walks into the test encounter, flees, and walks back in.
+	void TickWalkTest();
+	TWeakObjectPtr<class AEncounterActor> TestEncounter;
+	int32 WalkStage = 0;
+	float WalkSince = 0.f;
 	TArray<FString> AutoCastIds;
 	int32 AutoCastNext = 0;
 	int32 AutoCastRound = -1;

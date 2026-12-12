@@ -31,10 +31,19 @@ AEncounterActor::AEncounterActor()
 	PrimaryActorTick.bCanEverTick = true;
 
 	Ring = CreateDefaultSubobject<USphereComponent>(TEXT("Ring"));
-	Ring->InitSphereRadius(900.f); // matches the visible circle
-	Ring->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
-	Ring->SetGenerateOverlapEvents(true);
+	Ring->InitSphereRadius(900.f); // the circle's size; no longer the trigger
+	Ring->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Ring->SetGenerateOverlapEvents(false);
 	RootComponent = Ring;
+
+	// Walking into the enemies starts the fight: a small zone around them, not
+	// the whole (hidden) circle.
+	Aggro = CreateDefaultSubobject<USphereComponent>(TEXT("Aggro"));
+	Aggro->SetupAttachment(Ring);
+	Aggro->InitSphereRadius(AggroRadius);
+	Aggro->SetRelativeLocation((SocketPos(true, EnemySockets[0]) + SocketPos(true, EnemySockets[1])) * 0.5f + FVector(0.f, 0.f, 90.f));
+	Aggro->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
+	Aggro->SetGenerateOverlapEvents(true);
 
 	auto MakeFigure = [this](const TCHAR* Name, int32 Socket) -> USkeletalMeshComponent*
 	{
@@ -219,8 +228,12 @@ void AEncounterActor::BeginPlay()
 	SnowmanVisuals::AttachWeapon(CallerBody, GetWeapon(1), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
 	BuildCircle();
 
-	Ring->OnComponentBeginOverlap.AddDynamic(this, &AEncounterActor::OnRingOverlap);
-	Ring->OnComponentEndOverlap.AddDynamic(this, &AEncounterActor::OnRingEndOverlap);
+	Aggro->OnComponentBeginOverlap.AddDynamic(this, &AEncounterActor::OnRingOverlap);
+	Aggro->OnComponentEndOverlap.AddDynamic(this, &AEncounterActor::OnRingEndOverlap);
+	// The circle stays hidden until a duel starts here.
+	CircleGlow = 0.f;
+	CircleTarget = 0.f;
+	if (CircleRoot) CircleRoot->SetVisibility(false, true);
 }
 
 TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
@@ -434,11 +447,18 @@ void AEncounterActor::BuildCircle()
 
 void AEncounterActor::SetDueling(bool bOn)
 {
-	CircleTarget = bOn ? 1.6f : 0.5f;
+	CircleTarget = bOn ? 1.6f : 0.f;
 	// The world label overlaps the fighters' own nameplates during the duel.
 	if (Label)
 	{
 		Label->SetVisibility(!bOn);
+	}
+	if (CircleRoot && bOn)
+	{
+		// Appears out of nothing when the fight starts and glows up.
+		CircleGlow = 0.f;
+		for (int32 i = 0; i < CircleMats.Num(); ++i) SnowmanVisuals::SetGlow(CircleMats[i], 0.f);
+		CircleRoot->SetVisibility(true, true);
 	}
 	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 2000.f : 0.f);
 	if (FillLight) FillLight->SetIntensity(bOn ? 1200.f : 0.f);
@@ -451,13 +471,29 @@ void AEncounterActor::SetDueling(bool bOn)
 void AEncounterActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// After fleeing, the player must step clear of the enemies before they can
+	// start this fight again (they may never have been inside the zone).
+	if (bWaitForExit)
+	{
+		const APawn* P = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
+		if (!P || FVector::Dist2D(P->GetActorLocation(), Aggro->GetComponentLocation()) > AggroRadius + 250.f)
+		{
+			bWaitForExit = false;
+			Cooldown(2.f);
+		}
+	}
 	if (RuneRing && bFlatCircle)
 	{
 		RuneRing->AddRelativeRotation(FRotator(0.f, (CircleTarget > 1.f ? 14.f : 5.f) * DeltaSeconds, 0.f));
 	}
 	if (!FMath::IsNearlyEqual(CircleGlow, CircleTarget, 0.01f))
 	{
-		CircleGlow = FMath::FInterpTo(CircleGlow, CircleTarget, DeltaSeconds, 2.5f);
+		CircleGlow = FMath::FInterpTo(CircleGlow, CircleTarget, DeltaSeconds, CircleTarget > 0.f ? 3.5f : 5.f);
+		if (CircleTarget <= 0.f && CircleGlow < 0.03f && CircleRoot)
+		{
+			CircleGlow = 0.f;
+			CircleRoot->SetVisibility(false, true);
+		}
 		for (int32 i = 0; i < CircleMats.Num(); ++i)
 		{
 			SnowmanVisuals::SetGlow(CircleMats[i], CircleBaseStrength[i] * CircleGlow);

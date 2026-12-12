@@ -115,6 +115,7 @@ void ASnowmanPlayerController::PlayerTick(float DeltaTime)
 	{
 		Interactor->Tick(DeltaTime, !Session.IsValid() && !RacePicker.IsValid() && !Backpack.IsValid());
 	}
+	TickWalkTest();
 	if (Session.IsValid())
 	{
 		Session->Tick(DeltaTime);
@@ -817,6 +818,10 @@ void ASnowmanPlayerController::SpawnFirstEncounter()
 	if (AEncounterActor* Encounter = GetWorld()->SpawnActor<AEncounterActor>(Where, Facing))
 	{
 		Encounter->Cooldown(2.f);
+		TestEncounter = Encounter;
+		// Test: -WalkTest walks into these enemies at 6 s, flees 6 s into the
+		// duel, steps back out, then walks in again.
+		WalkStage = FParse::Param(FCommandLine::Get(), TEXT("WalkTest")) ? 1 : 0;
 		if (FParse::Param(FCommandLine::Get(), TEXT("AutoDuel")))
 		{
 			TWeakObjectPtr<AEncounterActor> Weak(Encounter);
@@ -882,4 +887,41 @@ void ASnowmanPlayerController::TickAutoCast()
 	}
 	UE_LOG(LogTemp, Warning, TEXT("AutoCast: round %d passes (focus %d) at %.1f s"), D.GetRound(), C.Focus, GetWorld()->GetTimeSeconds());
 	Session->Pass();
+}
+
+void ASnowmanPlayerController::TickWalkTest()
+{
+	if (WalkStage == 0 || !TestEncounter.IsValid() || !GetPawn())
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	APawn* Me = GetPawn();
+	const FVector To = (TestEncounter->GetActorLocation() - Me->GetActorLocation()).GetSafeNormal2D();
+	auto Next = [this, Now](int32 Stage, const TCHAR* What)
+	{
+		WalkStage = Stage;
+		WalkSince = Now;
+		UE_LOG(LogTemp, Warning, TEXT("WalkTest: %s at %.1f s"), What, Now);
+	};
+	switch (WalkStage)
+	{
+	case 1: if (Now > 6.f) Next(2, TEXT("walking in")); break;
+	case 2:
+		if (IsInDuel()) { Next(3, TEXT("duel started")); break; }
+		Me->AddMovementInput(To, 1.f);
+		break;
+	case 3: if (Now - WalkSince > 6.f) { Next(4, TEXT("fleeing")); FleeDuel(); } break;
+	case 4:
+		if (IsInDuel()) break;
+		Me->AddMovementInput(-To, 1.f);
+		if (Now - WalkSince > 3.5f) Next(5, TEXT("walking back in"));
+		break;
+	case 5:
+		if (IsInDuel()) { Next(6, TEXT("duel started again")); break; }
+		Me->AddMovementInput(To, 1.f);
+		if (Now - WalkSince > 12.f) Next(6, TEXT("no second duel after 12 s"));
+		break;
+	default: break;
+	}
 }

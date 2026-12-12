@@ -78,6 +78,10 @@ private:
 	TObjectPtr<USphereComponent> Ring;
 
 	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USphereComponent> Aggro;
+	static constexpr float AggroRadius = 320.f;
+
+	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USkeletalMeshComponent> BruteBody;
 
 	UPROPERTY(VisibleAnywhere)
