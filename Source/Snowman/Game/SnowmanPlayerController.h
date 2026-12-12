@@ -30,6 +30,8 @@ public:
 
 	// Called by the duel screen's Leave button once the duel is over.
 	void LeaveDuel();
+	// Leave mid-duel; the enemies don't pull you back until you walk out of the ring.
+	void FleeDuel();
 
 	// Shakes the duel camera; big spell impacts call this.
 	void AddShake(float Amount);
@@ -72,7 +74,8 @@ private:
 	TSharedPtr<SWidget> RacePicker;
 	TWeakObjectPtr<AEncounterActor> ActiveEncounter;
 	TWeakObjectPtr<ACameraActor> DuelCamera;
-	bool bDuelScaled = false; // player mesh enlarged for the duel ring
+	bool bDuelScaled = false;
+	bool bFleeing = false; // player mesh enlarged for the duel ring
 	uint32 DuelCount = 0;
 	TArray<TWeakObjectPtr<AStatusAura>> Auras;
 	TSharedPtr<FPlayerProfile> Profile;

@@ -38,6 +38,8 @@ public:
 
 	// After a lost duel the encounter ignores the player for a moment.
 	void Cooldown(float Seconds);
+	// After fleeing: no pull back in until the player has walked out of the ring.
+	void IgnoreUntilPlayerLeaves();
 
 	// The weapon the Nth enemy casts with.
 	SnowmanVisuals::EWeapon GetWeapon(int32 EnemyIndex) const;
@@ -51,6 +53,9 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	UFUNCTION()
+	void OnRingEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
+
 	UFUNCTION()
 	void OnRingOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 		int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
@@ -87,6 +92,7 @@ private:
 
 	TArray<float> CircleBaseStrength;
 	float IgnoreUntil = 0.f;
+	bool bWaitForExit = false;
 	float CircleGlow = 0.5f;
 	float CircleTarget = 0.5f;
 };

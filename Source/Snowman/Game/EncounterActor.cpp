@@ -89,6 +89,7 @@ void AEncounterActor::BeginPlay()
 	BuildCircle();
 
 	Ring->OnComponentBeginOverlap.AddDynamic(this, &AEncounterActor::OnRingOverlap);
+	Ring->OnComponentEndOverlap.AddDynamic(this, &AEncounterActor::OnRingEndOverlap);
 }
 
 TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
@@ -214,10 +215,26 @@ void AEncounterActor::Cooldown(float Seconds)
 	IgnoreUntil = GetWorld()->GetTimeSeconds() + Seconds;
 }
 
+void AEncounterActor::IgnoreUntilPlayerLeaves()
+{
+	bWaitForExit = true;
+}
+
+void AEncounterActor::OnRingEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
+{
+	const APawn* Pawn = Cast<APawn>(OtherActor);
+	if (bWaitForExit && Pawn && Pawn->IsPlayerControlled())
+	{
+		// Out of the ring: a short grace, then walking back in starts a duel again.
+		bWaitForExit = false;
+		Cooldown(2.f);
+	}
+}
+
 void AEncounterActor::OnRingOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 	int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-	if (GetWorld()->GetTimeSeconds() < IgnoreUntil)
+	if (bWaitForExit || GetWorld()->GetTimeSeconds() < IgnoreUntil)
 	{
 		return;
 	}

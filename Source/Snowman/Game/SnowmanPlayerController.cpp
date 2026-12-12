@@ -116,6 +116,13 @@ void ASnowmanPlayerController::AddShake(float Amount)
 	ShakeAmount = FMath::Min(40.f, ShakeAmount + Amount);
 }
 
+void ASnowmanPlayerController::FleeDuel()
+{
+	bFleeing = true;
+	LeaveDuel();
+	bFleeing = false;
+}
+
 void ASnowmanPlayerController::LeaveDuel()
 {
 	if (!Session.IsValid())
@@ -175,8 +182,15 @@ void ASnowmanPlayerController::LeaveDuel()
 	}
 	else
 	{
-		// Lost: step back out of the ring and get a few seconds' grace.
-		Encounter->Cooldown(4.f);
+		// Lost or fled: step back out of the ring and get some grace.
+		if (bFleeing)
+		{
+			Encounter->IgnoreUntilPlayerLeaves();
+		}
+		else
+		{
+			Encounter->Cooldown(4.f);
+		}
 		Encounter->ResetFigures();
 		if (APawn* MyPawn = GetPawn())
 		{
@@ -211,6 +225,13 @@ void ASnowmanPlayerController::ShowScreen()
 			if (WeakThis.IsValid())
 			{
 				WeakThis->LeaveDuel();
+			}
+		}))
+		.OnFlee(FSimpleDelegate::CreateLambda([WeakThis]()
+		{
+			if (WeakThis.IsValid())
+			{
+				WeakThis->FleeDuel();
 			}
 		}));
 	GEngine->GameViewport->AddViewportWidgetContent(Screen.ToSharedRef(), 10);

@@ -17,6 +17,7 @@ public:
 	SLATE_BEGIN_ARGS(SDuelWidget) {}
 		SLATE_ARGUMENT(TSharedPtr<FDuelSession>, Session)
 		SLATE_EVENT(FSimpleDelegate, OnLeave)
+		SLATE_EVENT(FSimpleDelegate, OnFlee)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -36,6 +37,7 @@ private:
 
 	TWeakPtr<FDuelSession> Session;
 	FSimpleDelegate OnLeave;
+	FSimpleDelegate OnFlee;
 	TSharedPtr<SBox> Content;
 	uint32 BuiltVersion = 0;
 };

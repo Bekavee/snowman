@@ -178,6 +178,7 @@ void SDuelWidget::Construct(const FArguments& InArgs)
 {
 	Session = InArgs._Session;
 	OnLeave = InArgs._OnLeave;
+	OnFlee = InArgs._OnFlee;
 	ChildSlot
 	[
 		SAssignNew(Content, SBox)
@@ -216,6 +217,7 @@ FReply SDuelWidget::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKe
 	if (Key == EKeys::SpaceBar) { S->Pass(); return FReply::Handled(); }
 	if (Key == EKeys::Escape) { S->CancelTargeting(); return FReply::Handled(); }
 	if (Key == EKeys::Enter && S->IsFinished()) { OnLeave.ExecuteIfBound(); return FReply::Handled(); }
+	if (Key == EKeys::F && !S->IsFinished()) { OnFlee.ExecuteIfBound(); return FReply::Handled(); }
 	return FReply::Unhandled();
 }
 
@@ -296,6 +298,21 @@ void SDuelWidget::Rebuild()
 					TSharedPtr<FDuelSession> P = Weak.Pin();
 					return P.IsValid() ? FText::AsNumber(FMath::CeilToInt(P->GetTimeLeft())) : FText::GetEmpty();
 				})
+			]
+		]
+		// Top right: flee the duel.
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.f, 24.f, 24.f, 0.f)
+		[
+			SNew(SButton)
+			.ButtonColorAndOpacity(FLinearColor(0.55f, 0.15f, 0.12f))
+			.Visibility_Lambda([Weak]()
+			{
+				TSharedPtr<FDuelSession> P = Weak.Pin();
+				return P.IsValid() && !P->IsFinished() ? EVisibility::Visible : EVisibility::Collapsed;
+			})
+			.OnClicked_Lambda([this]() { OnFlee.ExecuteIfBound(); return FReply::Handled(); })
+			[
+				Label(TEXT("Flee  [F]"), 16.f, true, FLinearColor::White, false)
 			]
 		]
 		// Right: the combat log.
