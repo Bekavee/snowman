@@ -18,7 +18,7 @@ namespace
 constexpr float SocketRadius = 620.f;
 constexpr float SocketAngles[5] = { -52.f, -26.f, 0.f, 26.f, 52.f };
 constexpr int32 PlayerSocket = 4;                  // sockets fill right to left (as seen from the camera); you take the first
-constexpr int32 EnemySockets[2] = { 4, 3 };        // enemies fill right to left too
+constexpr int32 EnemySockets[2] = { 0, 1 };        // enemies stand diagonally across from you (far left)
 FVector SocketPos(bool bEnemy, int32 Index)
 {
 	const float A = FMath::DegreesToRadians((bEnemy ? 0.f : 180.f) + SocketAngles[Index] * (bEnemy ? 1.f : -1.f));
