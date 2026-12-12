@@ -2,6 +2,7 @@
 
 #include "SnowmanTerrain.h"
 #include "SnowmanWeather.h"
+#include "SnowmanFloatingIsland.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -29,6 +30,14 @@ void ASnowmanWorldGameMode::StartPlay()
 	if (Terrain)
 	{
 		Terrain->Build();
+	}
+	// A floating island about 1.1 km up, in view of the start meadow.
+	if (Terrain && Terrain->GetGenerator())
+	{
+		if (ASnowmanFloatingIsland* Island = GetWorld()->SpawnActor<ASnowmanFloatingIsland>(FVector(260000.f, -190000.f, 110000.f), FRotator::ZeroRotator))
+		{
+			Island->Build(*Terrain->GetGenerator(), Terrain->GetGroundMaterial());
+		}
 	}
 	TuneSkyAndFog();
 	if (ASnowmanWeather* Weather = GetWorld()->SpawnActor<ASnowmanWeather>(FVector::ZeroVector, FRotator::ZeroRotator))

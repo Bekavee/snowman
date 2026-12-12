@@ -40,6 +40,29 @@ constexpr float RainHalf = 1800.f, RainHeight = 1600.f;
 constexpr float SnowHalf = 1500.f, SnowHeight = 1200.f;
 constexpr float SnowAltitude = 42000.f; // cm above the start meadow where rain turns to snow
 constexpr float SnowBlendHeight = 8000.f;
+constexpr float StarDistance = 1500000.f; // 15 km dome around the camera
+constexpr float MoonDistance = 1200000.f;
+
+// Sun elevation in degrees for an hour of the day: up from 6:00 to 19:30.
+float SunElevation(float Hour)
+{
+	const float T = (Hour - 6.f) / 13.5f;
+	return (T >= 0.f && T <= 1.f) ? FMath::Sin(T * PI) * 55.f : -FMath::Sin(FMath::Clamp((Hour < 6.f ? Hour + 24.f - 19.5f : Hour - 19.5f) / 10.5f, 0.f, 1.f) * PI) * 40.f;
+}
+
+// Moon path: rises around 19:00 and sets around 6:30, in the opposite part of the sky.
+float MoonElevation(float Hour, float Offset)
+{
+	float T = (Hour - 19.f - Offset + 24.f);
+	T = FMath::Fmod(T, 24.f) / 11.5f;
+	return (T >= 0.f && T <= 1.f) ? FMath::Sin(T * PI) * 50.f : -10.f;
+}
+
+FVector SkyDir(float ElevationDeg, float AzimuthDeg)
+{
+	const float E = FMath::DegreesToRadians(ElevationDeg), A = FMath::DegreesToRadians(AzimuthDeg);
+	return FVector(FMath::Cos(E) * FMath::Cos(A), FMath::Cos(E) * FMath::Sin(A), FMath::Sin(E));
+}
 
 // Unlit translucent material that makes each instance fall through a box of
 // height BoxHeight in a loop (offset by a per-instance random phase) and sway
@@ -172,6 +195,21 @@ ASnowmanWeather::ASnowmanWeather()
 	};
 	RainStreaks = MakePrecip(TEXT("Rain"), Cube.Object);
 	SnowFlakes = MakePrecip(TEXT("Snow"), Sphere.Object);
+	Stars = MakePrecip(TEXT("Stars"), Sphere.Object);
+	Stars->SetBoundsScale(1.f);
+
+	auto MakeMoon = [this](const TCHAR* Name, UStaticMesh* Mesh)
+	{
+		UStaticMeshComponent* Comp = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Comp->SetupAttachment(Root);
+		Comp->SetStaticMesh(Mesh);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetCastShadow(false);
+		Comp->SetMobility(EComponentMobility::Movable);
+		return Comp;
+	};
+	BigMoon = MakeMoon(TEXT("BigMoon"), Sphere.Object);
+	SmallMoon = MakeMoon(TEXT("SmallMoon"), Sphere.Object);
 }
 
 void ASnowmanWeather::FillBox(UInstancedStaticMeshComponent* Comp, int32 Count, float HalfSize, float Height)
@@ -218,6 +256,55 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 	}
 	FillBox(RainStreaks, 7000, RainHalf, RainHeight);
 	FillBox(SnowFlakes, 6000, SnowHalf, SnowHeight);
+
+	// Night sky: stars on a dome, and two moons (a big pale one and a small violet one).
+	if (UMaterialInterface* Base = PrecipMaterial())
+	{
+		auto StillGlow = [this, Base](const FLinearColor& Color)
+		{
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
+			M->SetVectorParameterValue(TEXT("Color"), Color);
+			M->SetScalarParameterValue(TEXT("FallSpeed"), 0.f);
+			M->SetScalarParameterValue(TEXT("BoxHeight"), 1.f);
+			M->SetScalarParameterValue(TEXT("Sway"), 0.f);
+			M->SetScalarParameterValue(TEXT("Opacity"), 0.f);
+			return M;
+		};
+		StarMat = StillGlow(FLinearColor(3.f, 3.f, 3.3f));
+		Stars->SetMaterial(0, StarMat);
+		BigMoonMat = StillGlow(FLinearColor(2.2f, 2.3f, 2.5f));
+		BigMoon->SetMaterial(0, BigMoonMat);
+		SmallMoonMat = StillGlow(FLinearColor(1.6f, 0.9f, 2.6f));
+		SmallMoon->SetMaterial(0, SmallMoonMat);
+	}
+	{
+		TArray<FTransform> Xf;
+		for (int32 I = 0; I < 2500; ++I)
+		{
+			FVector Dir = FMath::VRand();
+			Dir.Z = FMath::Abs(Dir.Z) * 0.95f + 0.05f;
+			Dir.Normalize();
+			Xf.Add(FTransform(FRotator::ZeroRotator, Dir * StarDistance, FVector(FMath::FRandRange(6.f, 16.f))));
+		}
+		Stars->AddInstances(Xf, false);
+	}
+	BigMoon->SetRelativeScale3D(FVector(MoonDistance * 0.11f / 100.f));
+	SmallMoon->SetRelativeScale3D(FVector(MoonDistance * 0.045f / 100.f));
+
+	float StartHour = 20.f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("Time="), StartHour))
+	{
+		Hour = FMath::Fmod(FMath::Max(StartHour, 0.f), 24.f);
+	}
+	else
+	{
+		Hour = StartHour;
+	}
+	float Minutes = 0.f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("DayMinutes="), Minutes) && Minutes > 0.5f)
+	{
+		DayMinutes = Minutes;
+	}
 
 	ESnowmanWeather Start = ESnowmanWeather::Clear;
 	FString Forced;
@@ -300,6 +387,12 @@ void ASnowmanWeather::Tick(float DeltaSeconds)
 	{
 		NextWeather();
 	}
+	if (PC && !PC->bShowMouseCursor && PC->WasInputKeyJustPressed(EKeys::T))
+	{
+		Hour = FMath::Fmod(Hour + 3.f, 24.f);
+		UE_LOG(LogSnowmanWorld, Log, TEXT("Time of day: %.1f"), Hour);
+	}
+	Hour = FMath::Fmod(Hour + DeltaSeconds * 24.f / (DayMinutes * 60.f), 24.f);
 
 	UntilChange -= DeltaSeconds;
 	if (UntilChange <= 0.f)
@@ -368,20 +461,61 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		}
 	}
 
+	// Day and night. One directional light is the sun by day and the big moon's light by night.
+	const float SunElev = SunElevation(Hour);
+	const float SunAz = -135.f + (Hour - 12.f) * 12.f;
+	const float BigElev = MoonElevation(Hour, 0.f), SmallElev = MoonElevation(Hour, 1.5f);
+	const float BigAz = 60.f + (Hour - 24.f) * 10.f, SmallAz = 100.f + (Hour - 24.f) * 13.f;
+	const float Day = FMath::SmoothStep(-4.f, 8.f, SunElev);
+	const float Night = FMath::SmoothStep(-2.f, -10.f, SunElev);
+	const float Clouds = FMath::Clamp(1.f - L.Sun / 4.5f, 0.f, 1.f); // 0 clear .. ~1 storm
+	const float SunUp = FMath::SmoothStep(10.f, 40.f, SunElev);
+
 	if (ADirectionalLight* Sun = SunActor.Get())
 	{
 		ULightComponent* Light = Sun->GetLightComponent();
-		Light->SetIntensity(L.Sun + Flash * 25.f);
-		Light->SetLightColor(Flash > 0.f ? FLinearColor(0.75f, 0.82f, 1.f) : SunColor);
+		FVector LightFrom;
+		float Intensity;
+		FLinearColor Color;
+		if (SunElev > -3.f)
+		{
+			LightFrom = SkyDir(FMath::Max(SunElev, 1.f), SunAz);
+			Intensity = L.Sun * Day;
+			Color = FMath::Lerp(SunColor, FLinearColor(1.f, 0.94f, 0.86f), SunUp);
+		}
+		else
+		{
+			LightFrom = SkyDir(FMath::Max(BigElev, 2.f), BigAz);
+			Intensity = 0.45f * Night * FMath::SmoothStep(0.f, 10.f, BigElev) * (1.f - 0.7f * Clouds);
+			Color = FLinearColor(0.55f, 0.65f, 1.f);
+		}
+		Sun->SetActorRotation((-LightFrom).Rotation());
+		Light->SetIntensity(Intensity + Flash * 25.f);
+		Light->SetLightColor(Flash > 0.f ? FLinearColor(0.75f, 0.82f, 1.f) : Color);
 	}
 	if (ASkyLight* Sky = SkyActor.Get())
 	{
-		Sky->GetLightComponent()->SetIntensity(L.Sky + Flash * 2.f);
+		Sky->GetLightComponent()->SetIntensity(L.Sky * FMath::Lerp(0.07f, 1.f, Day) + Flash * 2.f);
 	}
+
+	// Stars and moons sit far out around the camera.
+	const float SkyClear = (1.f - Clouds) * Night;
+	if (StarMat) { StarMat->SetScalarParameterValue(TEXT("Opacity"), SkyClear); }
+	Stars->SetVisibility(SkyClear > 0.01f);
+	Stars->SetWorldLocation(Cam);
+	const float MoonShow = Night * (1.f - 0.85f * Clouds);
+	BigMoon->SetWorldLocation(Cam + SkyDir(BigElev, BigAz) * MoonDistance);
+	SmallMoon->SetWorldLocation(Cam + SkyDir(SmallElev, SmallAz) * MoonDistance);
+	if (BigMoonMat) { BigMoonMat->SetScalarParameterValue(TEXT("Opacity"), MoonShow); }
+	if (SmallMoonMat) { SmallMoonMat->SetScalarParameterValue(TEXT("Opacity"), MoonShow); }
+	BigMoon->SetVisibility(MoonShow > 0.01f && BigElev > -5.f);
+	SmallMoon->SetVisibility(MoonShow > 0.01f && SmallElev > -5.f);
+
 	if (AExponentialHeightFog* FogA = FogActor.Get())
 	{
 		UExponentialHeightFogComponent* Fog = FogA->GetComponent();
-		Fog->SetFogDensity(L.Fog);
-		Fog->SetFogInscatteringColor(L.FogColor);
+		// Low mist thickens at night.
+		Fog->SetFogDensity(L.Fog * FMath::Lerp(1.f, 1.8f, Night));
+		Fog->SetFogInscatteringColor(FMath::Lerp(L.FogColor, FLinearColor(0.015f, 0.022f, 0.04f), Night));
 	}
 }

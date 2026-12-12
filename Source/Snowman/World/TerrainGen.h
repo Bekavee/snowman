@@ -41,9 +41,15 @@ public:
 	// Fills a full height grid (row major, Y outer) of VertsPerSide()^2 samples.
 	void BuildHeights(std::vector<float>& Out) const;
 
+	// Fractal noise, about -1..1 (also used by the floating island).
+	double Fbm(double X, double Y, int Octaves, double Lacunarity = 2.0, double Gain = 0.5) const;
+
+	// 0..1: how gloomy (darker) the ground is here. Low forested regions are
+	// darker; it lifts toward the mountains.
+	double Gloom(double X, double Y, double H) const;
+
 private:
 	double Noise(double X, double Y) const;              // gradient noise, about -1..1
-	double Fbm(double X, double Y, int Octaves, double Lacunarity = 2.0, double Gain = 0.5) const;
 	double Ridged(double X, double Y, int Octaves) const; // 0..1, sharp crests
 	double MountainMask(double X, double Y) const;        // 0..1, where ranges rise
 

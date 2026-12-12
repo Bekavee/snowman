@@ -182,9 +182,20 @@ Rgb Generator::Color(double X, double Y, double H, double Slope) const
 	const double SnowAmt = Smooth(SnowLine, SnowLine + 90.0, H) * (1.0 - Smooth(0.5, 0.75, Slope));
 	C = Mix(C, Snow, SnowAmt);
 
+	// Some regions are much darker (deep woods), and it gets a little brighter up high.
+	const float Dim = static_cast<float>((1.0 - 0.45 * Gloom(X, Y, H)) * (1.0 + 0.12 * Smooth(300.0, 700.0, H)));
+	C = { C.R * Dim, C.G * Dim, C.B * Dim };
+
 	// Muddy lake shores.
 	C = Mix(C, Mud, (1.0 - Smooth(P.WaterLevel + 1.5, P.WaterLevel + 6.0, H)) * (1.0 - Cliff));
+	C = { std::min(C.R, 1.0f), std::min(C.G, 1.0f), std::min(C.B, 1.0f) };
 	return C;
+}
+
+double Generator::Gloom(double X, double Y, double H) const
+{
+	const double Region = Smooth(0.0, 0.35, Fbm(X / 2200.0 - 21.0, Y / 2200.0 + 33.0, 3));
+	return Region * (1.0 - Smooth(60.0, 380.0, H));
 }
 
 int Generator::VertsPerSide() const

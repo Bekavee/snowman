@@ -8,6 +8,7 @@
 class UProceduralMeshComponent;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogSnowmanWorld, Log, All);
 
@@ -32,6 +33,9 @@ public:
 	// Weather on the ground: 0..1 wetness (rain), 0..1 snow cover on flat ground
 	// above SnowLineZ (world Z in cm).
 	void SetWeatherLook(float Wetness, float SnowCover, float SnowLineZ);
+
+	const terrain::Generator* GetGenerator() const { return Gen.Get(); }
+	UMaterialInterface* GetGroundMaterial() const;
 
 protected:
 	virtual void BeginPlay() override;

@@ -319,3 +319,8 @@ void ASnowmanTerrain::SetWeatherLook(float Wetness, float SnowCover, float SnowL
 		GroundMID->SetScalarParameterValue(TEXT("SnowLine"), SnowLineZ);
 	}
 }
+
+UMaterialInterface* ASnowmanTerrain::GetGroundMaterial() const
+{
+	return GroundMID;
+}

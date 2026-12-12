@@ -10,6 +10,7 @@ class ASkyLight;
 class ASnowmanTerrain;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UStaticMeshComponent;
 
 UENUM()
 enum class ESnowmanWeather : uint8
@@ -27,6 +28,9 @@ enum class ESnowmanWeather : uint8
 // drives sun, sky light, fog, wet ground, settling snow and storm lightning.
 // The weather changes by itself every few minutes; N skips to the next one, and
 // -Weather=Clear|Overcast|Rain|Storm|Snowfall forces one at launch.
+// Also runs the day and night cycle (a full day takes DayMinutes, default 40):
+// at night two moons rise, stars come out and mist thickens. T jumps 3 hours;
+// -Time=<hour 0-24> sets the starting hour (default 20, dusk), -DayMinutes=<n>.
 UCLASS()
 class ASnowmanWeather : public AActor
 {
@@ -67,6 +71,18 @@ private:
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> SnowFlakes;
 	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Stars;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> BigMoon;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> SmallMoon;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> StarMat;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BigMoonMat;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SmallMoonMat;
+	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> RainMat;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> SnowMat;
@@ -85,4 +101,7 @@ private:
 	float UntilLightning = 8.f;
 	float FlashTime = -1.f;
 	FLinearColor SunColor = FLinearColor(1.f, 0.66f, 0.42f);
+
+	float Hour = 20.f;
+	float DayMinutes = 40.f;
 };
