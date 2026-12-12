@@ -86,6 +86,19 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> FireflyMat;
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> Stars;
+	// Bright stars, and a violet-pink star cloud band across the night sky.
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> BrightStars;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> NebulaViolet;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> NebulaPink;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BrightStarMat;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> NebulaVioletMat;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> NebulaPinkMat;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> BigMoon;
 	UPROPERTY()
