@@ -361,7 +361,7 @@ TSharedRef<SWidget> SBackpack::MakeCards()
 	for (const FString& Id : Ids)
 	{
 		const CardDef* Card = CardLibrary::Get().Find(TCHAR_TO_UTF8(*Id));
-		if (!Card)
+		if (!Card || static_cast<uint8>(Card->Elem) != SpellFilter)
 		{
 			continue;
 		}
@@ -390,5 +390,34 @@ TSharedRef<SWidget> SBackpack::MakeCards()
 			]
 		];
 	}
-	return Section(TEXT("Spells: + / - to fill your deck"), SNew(SBox).HeightOverride(700.f)[SNew(SScrollBox) + SScrollBox::Slot()[Wrap]]);
+	// Class bar: one button per class, showing how many of its spells you own.
+	TSharedRef<SHorizontalBox> Bar = SNew(SHorizontalBox);
+	for (Element E : { Element::Fire, Element::Storm, Element::Nature, Element::Stone, Element::Neutral })
+	{
+		int32 Kinds = 0;
+		for (const FString& Id : Ids)
+		{
+			const CardDef* C = CardLibrary::Get().Find(TCHAR_TO_UTF8(*Id));
+			Kinds += (C && C->Elem == E) ? 1 : 0;
+		}
+		const bool bOn = static_cast<uint8>(E) == SpellFilter;
+		const FLinearColor Col = E == Element::Neutral ? FLinearColor(0.5f, 0.5f, 0.55f) : SnowmanVisuals::ElementColor(E);
+		const FString Name = E == Element::Neutral ? FString(TEXT("Any class")) : FString(UTF8_TO_TCHAR(ElementName(E)));
+		Bar->AddSlot().AutoWidth().Padding(0.f, 0.f, 8.f, 0.f)
+		[
+			SNew(SBox).MinDesiredWidth(150.f).HeightOverride(44.f)
+			[
+				SNew(SButton)
+				.ButtonColorAndOpacity(bOn ? Col : Col * 0.35f)
+				.HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.OnClicked_Lambda([this, E]() { SpellFilter = static_cast<uint8>(E); Rebuild(); return FReply::Handled(); })
+				[
+					Text(FString::Printf(TEXT("%s (%d)"), *Name, Kinds), 15.f, true, bOn ? FLinearColor::White : FLinearColor(0.8f, 0.8f, 0.85f))
+				]
+			]
+		];
+	}
+	return Section(TEXT("Spells by class, cheapest first. + / - to fill your deck"), SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f)[Bar]
+		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(640.f)[SNew(SScrollBox) + SScrollBox::Slot()[Wrap]]]);
 }

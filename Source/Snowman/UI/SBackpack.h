@@ -42,4 +42,5 @@ private:
 	TSharedPtr<SBox> Content;
 	FString Message;
 	ETab Tab = ETab::Backpack;
+	uint8 SpellFilter = 1; // SnowmanDuel::Element shown on the Deck tab (starts on Fire)
 };
