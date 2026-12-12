@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <queue>
 
 namespace terrain
 {
@@ -37,6 +38,7 @@ Generator::Generator(const Params& InParams)
 		std::swap(Base[I], Base[J]);
 	}
 	for (int I = 0; I < 512; ++I) Perm[I] = Base[I & 255];
+	BuildTrails();
 }
 
 double Generator::Noise(double X, double Y) const
@@ -307,6 +309,18 @@ Rgb Generator::Color(double X, double Y, double H, double Slope) const
 		C = Mix(C, Sand, Smooth(0.0, 0.7, Z.Desert));
 	}
 
+	// Dirt trails, with worn grass along the edges.
+	{
+		const double TD = TrailDistance(X, Y);
+		if (TD < TrailEdge)
+		{
+			const Rgb Trail = Mix(Rgb{ 0.36f, 0.28f, 0.19f }, Rgb{ 0.42f, 0.36f, 0.27f }, Smooth(0.3, 0.7, Fine));
+			const double Core = 1.0 - Smooth(TrailHalfWidth * 0.6, TrailHalfWidth + 1.5, TD + (Fine - 0.5) * 2.0);
+			const double Worn = (1.0 - Smooth(TrailHalfWidth, TrailEdge, TD)) * 0.45;
+			C = Mix(C, Trail, std::max(Core, Worn) * (1.0 - Cliff) * (1.0 - Z.City));
+		}
+	}
+
 	// Some regions are much darker (deep woods), and it gets a little brighter up high.
 	const float Dim = static_cast<float>((1.0 - 0.45 * Gloom(X, Y, H)) * (1.0 + 0.12 * Smooth(300.0, 700.0, H)));
 	C = { C.R * Dim, C.G * Dim, C.B * Dim };
@@ -353,6 +367,142 @@ bool TempleLayout::CutsGround(double WX, double WY, double Margin)
 	const double XHi = HoleX1 + (0.0 - BaseTop) / RampSlope;                    // floor at ground
 	const double XLo = HoleX1 + (-(RampHeight + 1.0) - BaseTop) / RampSlope;    // ceiling at ground
 	return LX > XLo - Margin && LX < XHi + Margin && std::fabs(LY) < HoleHalfW + Margin;
+}
+
+void Generator::BuildTrails()
+{
+	// Route on a coarse grid with A*: walking cost grows with slope, water is
+	// nearly impassable, and cells an earlier trail already uses are cheap, so
+	// later trails join the trunk and branch off where they must.
+	const double Half = P.SizeMeters * 0.5 - 400.0;
+	constexpr double G = 32.0;
+	const int N = static_cast<int>(2.0 * Half / G) + 1;
+	auto ToW = [&](int I) { return -Half + I * G; };
+	std::vector<float> H(static_cast<size_t>(N) * N);
+	for (int Y = 0; Y < N; ++Y)
+		for (int X = 0; X < N; ++X)
+			H[static_cast<size_t>(Y) * N + X] = static_cast<float>(Height(ToW(X), ToW(Y)));
+	std::vector<unsigned char> Used(static_cast<size_t>(N) * N, 0);
+	auto CellOf = [&](double W) { return std::max(0, std::min(N - 1, static_cast<int>(std::lround((W + Half) / G)))); };
+
+	double FX, FY;
+	TempleLayout::ToWorld(TempleLayout::BaseHalf + 30.0, 0.0, FX, FY);
+	const double CityDist = std::sqrt(ZoneLayout::CityX * ZoneLayout::CityX + ZoneLayout::CityY * ZoneLayout::CityY);
+	const double PeakDist = std::sqrt(ZoneLayout::PeakX * ZoneLayout::PeakX + ZoneLayout::PeakY * ZoneLayout::PeakY);
+	struct Target { double X, Y; };
+	const Target Targets[] = {
+		{ ZoneLayout::CityX * (1.0 - (ZoneLayout::CityR + 60.0) / CityDist), ZoneLayout::CityY * (1.0 - (ZoneLayout::CityR + 60.0) / CityDist) },
+		{ ZoneLayout::FaeX, ZoneLayout::FaeY - ZoneLayout::FaeR * 0.4 },
+		{ ZoneLayout::HauntedX + 500.0, ZoneLayout::HauntedY },
+		{ FX, FY },
+		{ ZoneLayout::BrightX - 300.0, ZoneLayout::BrightY + 200.0 },
+		{ ZoneLayout::PeakX * (1.0 - ZoneLayout::PeakR * 0.75 / PeakDist), ZoneLayout::PeakY * (1.0 - ZoneLayout::PeakR * 0.75 / PeakDist) },
+	};
+	const int Start = CellOf(0.0) + CellOf(0.0) * N;
+	for (const Target& T : Targets)
+	{
+		const int Goal = CellOf(T.X) + CellOf(T.Y) * N;
+		std::vector<double> Cost(static_cast<size_t>(N) * N, 1e30);
+		std::vector<int> From(static_cast<size_t>(N) * N, -1);
+		using QE = std::pair<double, int>;
+		std::priority_queue<QE, std::vector<QE>, std::greater<QE>> Open;
+		Cost[Start] = 0.0;
+		Open.push({ 0.0, Start });
+		const double GX = ToW(Goal % N), GY = ToW(Goal / N);
+		while (!Open.empty())
+		{
+			const int C = Open.top().second;
+			Open.pop();
+			if (C == Goal) break;
+			const int CX = C % N, CY = C / N;
+			for (int DY = -1; DY <= 1; ++DY)
+				for (int DX = -1; DX <= 1; ++DX)
+				{
+					if (!DX && !DY) continue;
+					const int NX = CX + DX, NY = CY + DY;
+					if (NX < 0 || NY < 0 || NX >= N || NY >= N) continue;
+					const int NI = NY * N + NX;
+					const double Step = G * ((DX && DY) ? 1.4142 : 1.0);
+					const double Rise = std::fabs(H[NI] - H[C]) / Step;
+					double W = Step * (1.0 + 40.0 * Rise * Rise + (Rise > 0.6 ? 400.0 : 0.0));
+					if (H[NI] < P.WaterLevel + 1.0) W *= 30.0;
+					if (H[NI] > 450.0) W *= 3.0;
+					if (Used[NI]) W *= 0.35;
+					const double NC = Cost[C] + W;
+					if (NC < Cost[NI])
+					{
+						Cost[NI] = NC;
+						From[NI] = C;
+						const double HX = ToW(NX) - GX, HY = ToW(NY) - GY;
+						Open.push({ NC + std::sqrt(HX * HX + HY * HY) * 0.35, NI });
+					}
+				}
+		}
+		if (From[Goal] < 0 && Goal != Start) continue;
+		std::vector<double> Pts;
+		for (int C = Goal; C >= 0; C = From[C])
+		{
+			Used[C] = 1;
+			Pts.push_back(ToW(C % N));
+			Pts.push_back(ToW(C / N));
+			if (C == Start) break;
+		}
+		// Chaikin smoothing, then a gentle meander so it doesn't look gridded.
+		for (int Pass = 0; Pass < 3; ++Pass)
+		{
+			std::vector<double> S;
+			S.push_back(Pts[0]); S.push_back(Pts[1]);
+			for (size_t I = 0; I + 3 < Pts.size(); I += 2)
+			{
+				S.push_back(Pts[I] * 0.75 + Pts[I + 2] * 0.25); S.push_back(Pts[I + 1] * 0.75 + Pts[I + 3] * 0.25);
+				S.push_back(Pts[I] * 0.25 + Pts[I + 2] * 0.75); S.push_back(Pts[I + 1] * 0.25 + Pts[I + 3] * 0.75);
+			}
+			S.push_back(Pts[Pts.size() - 2]); S.push_back(Pts.back());
+			Pts.swap(S);
+		}
+		for (size_t I = 2; I + 2 < Pts.size(); I += 2)
+		{
+			Pts[I] += Fbm(Pts[I] / 90.0 + 31.0, Pts[I + 1] / 90.0, 2) * 6.0;
+			Pts[I + 1] += Fbm(Pts[I] / 90.0, Pts[I + 1] / 90.0 - 17.0, 2) * 6.0;
+		}
+		Trails.push_back(Pts);
+	}
+
+	BucketsPerSide = static_cast<int>(P.SizeMeters / BucketSize) + 1;
+	TrailBuckets.assign(static_cast<size_t>(BucketsPerSide) * BucketsPerSide, {});
+	const double Reach = TrailEdge + 2.0;
+	for (const std::vector<double>& T : Trails)
+	{
+		for (size_t I = 0; I + 3 < T.size(); I += 2)
+		{
+			const int Id = static_cast<int>(TrailSegs.size());
+			TrailSegs.push_back({ T[I], T[I + 1], T[I + 2], T[I + 3] });
+			const double X0 = std::min(T[I], T[I + 2]) - Reach, X1 = std::max(T[I], T[I + 2]) + Reach;
+			const double Y0 = std::min(T[I + 1], T[I + 3]) - Reach, Y1 = std::max(T[I + 1], T[I + 3]) + Reach;
+			for (int BY = static_cast<int>((Y0 + P.SizeMeters * 0.5) / BucketSize); BY <= static_cast<int>((Y1 + P.SizeMeters * 0.5) / BucketSize); ++BY)
+				for (int BX = static_cast<int>((X0 + P.SizeMeters * 0.5) / BucketSize); BX <= static_cast<int>((X1 + P.SizeMeters * 0.5) / BucketSize); ++BX)
+					if (BX >= 0 && BY >= 0 && BX < BucketsPerSide && BY < BucketsPerSide)
+						TrailBuckets[static_cast<size_t>(BY) * BucketsPerSide + BX].push_back(Id);
+		}
+	}
+}
+
+double Generator::TrailDistance(double X, double Y) const
+{
+	if (BucketsPerSide == 0) return 1e9;
+	const int BX = static_cast<int>((X + P.SizeMeters * 0.5) / BucketSize), BY = static_cast<int>((Y + P.SizeMeters * 0.5) / BucketSize);
+	if (BX < 0 || BY < 0 || BX >= BucketsPerSide || BY >= BucketsPerSide) return 1e9;
+	double Best = 1e9;
+	for (const int Id : TrailBuckets[static_cast<size_t>(BY) * BucketsPerSide + BX])
+	{
+		const Seg& S = TrailSegs[Id];
+		const double VX = S.BX - S.AX, VY = S.BY - S.AY;
+		const double L2 = VX * VX + VY * VY;
+		const double T = L2 > 0.0 ? Clamp01(((X - S.AX) * VX + (Y - S.AY) * VY) / L2) : 0.0;
+		const double DX = X - (S.AX + VX * T), DY = Y - (S.AY + VY * T);
+		Best = std::min(Best, DX * DX + DY * DY);
+	}
+	return std::sqrt(Best);
 }
 
 int Generator::VertsPerSide() const

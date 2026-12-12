@@ -210,6 +210,11 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			{
 				continue;
 			}
+			// Keep the dirt trails open.
+			if (Gen->TrailDistance(JX, JY) < terrain::Generator::TrailHalfWidth + 3.0)
+			{
+				continue;
+			}
 			const double DX = (Gen->Height(JX + 3.0, JY) - Gen->Height(JX - 3.0, JY)) / 6.0;
 			const double DY = (Gen->Height(JX, JY + 3.0) - Gen->Height(JX, JY - 3.0)) / 6.0;
 			const double Slope = 1.0 - 1.0 / FMath::Sqrt(DX * DX + DY * DY + 1.0);
