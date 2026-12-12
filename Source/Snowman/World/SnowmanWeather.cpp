@@ -1,11 +1,13 @@
 #include "SnowmanWeather.h"
 
 #include "SnowmanTerrain.h"
+#include "TerrainGen.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/DirectionalLight.h"
@@ -374,6 +376,24 @@ ASnowmanWeather::ASnowmanWeather()
 	RedMoonLight->SetLightColor(FLinearColor(1.f, 0.32f, 0.26f));
 	RedMoonLight->SetAtmosphereSunLight(false);
 	RedMoonLight->SetVolumetricScatteringIntensity(0.4f);
+
+	Bolt = MakePrecip(TEXT("Bolt"), Cube.Object);
+	Bolt->SetBoundsScale(1.f);
+	Bolt->SetVisibility(false);
+	// The bolt and its light stay where they strike while the actor follows the camera.
+	Bolt->SetUsingAbsoluteLocation(true);
+	Bolt->SetUsingAbsoluteRotation(true);
+	StrikeLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("StrikeLight"));
+	StrikeLight->SetupAttachment(Root);
+	StrikeLight->SetUsingAbsoluteLocation(true);
+	StrikeLight->SetMobility(EComponentMobility::Movable);
+	StrikeLight->SetIntensityUnits(ELightUnits::Candelas);
+	StrikeLight->SetIntensity(0.f);
+	StrikeLight->SetAttenuationRadius(90000.f);
+	StrikeLight->SetSourceRadius(2000.f);
+	StrikeLight->SetLightColor(FLinearColor(0.78f, 0.84f, 1.f));
+	StrikeLight->SetCastShadows(false);
+	StrikeLight->SetVolumetricScatteringIntensity(2.f);
 }
 
 void ASnowmanWeather::FillBox(UInstancedStaticMeshComponent* Comp, int32 Count, float HalfSize, float Height)
@@ -589,6 +609,8 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 			SmallMoonMat->SetScalarParameterValue(TEXT("Shape"), 11.2f);
 			SmallMoon->SetMaterial(0, SmallMoonMat);
 		}
+		BoltMat = GlowMat(FLinearColor(30.f, 32.f, 45.f), 0.25f, 0.f);
+		Bolt->SetMaterial(0, BoltMat);
 		if (DomeBase)
 		{
 			SkyDomeMat = UMaterialInstanceDynamic::Create(DomeBase, this);
@@ -677,6 +699,12 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 		DayMinutes = Minutes;
 	}
 
+	FString CityDay;
+	if (FParse::Value(FCommandLine::Get(), TEXT("CityDay="), CityDay))
+	{
+		ForcedCityDay = CityDay.Equals(TEXT("Storm"), ESearchCase::IgnoreCase) ? 1 : 0;
+	}
+
 	ESnowmanWeather Start = ESnowmanWeather::Clear;
 	FString Forced;
 	if (FParse::Value(FCommandLine::Get(), TEXT("Weather="), Forced))
@@ -762,10 +790,17 @@ void ASnowmanWeather::Tick(float DeltaSeconds)
 	}
 	if (bKeys && PC->WasInputKeyJustPressed(EKeys::T))
 	{
+		DayCount += Hour + 3.f >= 24.f ? 1 : 0;
 		Hour = FMath::Fmod(Hour + 3.f, 24.f);
 		UE_LOG(LogSnowmanWorld, Log, TEXT("Time of day: %.1f"), Hour);
 	}
-	Hour = FMath::Fmod(Hour + DeltaSeconds * 24.f / (DayMinutes * 60.f), 24.f);
+	const float NextHour = Hour + DeltaSeconds * 24.f / (DayMinutes * 60.f);
+	if (NextHour >= 24.f)
+	{
+		++DayCount;
+		UE_LOG(LogSnowmanWorld, Log, TEXT("New day %d: the city has a %s day"), DayCount, IsCityStormDay() ? TEXT("thunderstorm") : TEXT("rainy"));
+	}
+	Hour = FMath::Fmod(NextHour, 24.f);
 
 	UntilChange -= DeltaSeconds;
 	if (UntilChange <= 0.f)
@@ -825,7 +860,10 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	// it always snows a little.
 	// Around Wyvern Peak any rain falls as snow, and some snow always falls.
 	const float SnowHere = FMath::Max(SnowFrac, Peak);
-	const float RainAmt = FMath::Max(L.Rain, 0.8f * City) * (1.f - SnowHere) * Open * Dry;
+	// Rainy days: steady rain over the city. Storm days: a downpour.
+	const bool bCityStorm = IsCityStormDay();
+	const float CityRain = (bCityStorm ? 1.f : 0.65f) * City;
+	const float RainAmt = FMath::Max(L.Rain, CityRain) * (1.f - SnowHere) * Open * Dry;
 	// Underground the snow flakes become drifting ash and embers.
 	const float SnowAmt = bHell ? 0.7f : FMath::Max3(L.Rain * SnowHere, 0.55f * HighUp, 0.65f * Peak) * Open * Dry;
 	if (SnowMat && bHell != bEmbers)
@@ -878,6 +916,15 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	// exposure into the noon sky and turned the moonlight off at night.)
 	const float Night = 1.f - FMath::SmoothStep(-10.f, -2.f, SunElev);
 	NightAmount = FMath::Max(Night, 1.f - FMath::SmoothStep(-2.f, 6.f, SunElev)); // lamps light at dusk
+	if (!bUnderground)
+	{
+		UpdateCityStorm(DeltaSeconds, Cam, NightAmount, Flash);
+	}
+	else if (StrikeLight)
+	{
+		StrikeLight->SetIntensity(0.f);
+		Bolt->SetVisibility(false);
+	}
 	const float Clouds = FMath::Clamp(1.f - L.Sun / 4.5f, 0.f, 1.f); // 0 clear .. ~1 storm
 	const float SunUp = FMath::SmoothStep(10.f, 40.f, SunElev);
 
@@ -890,7 +937,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		if (SunElev > -3.f)
 		{
 			LightFrom = SkyDir(FMath::Max(SunElev, 1.f), SunAz);
-			Intensity = L.Sun * Day * (1.f - 0.5f * Haunted) * (1.f - 0.55f * City) * (1.f + 0.45f * Bright) * (1.f + 0.3f * Desert);
+			Intensity = L.Sun * Day * (1.f - 0.5f * Haunted) * (1.f - (bCityStorm ? 0.75f : 0.55f) * City) * (1.f + 0.45f * Bright) * (1.f + 0.3f * Desert);
 			Color = FMath::Lerp(SunColor, FLinearColor(1.f, 0.94f, 0.86f), SunUp);
 		}
 		else
@@ -1062,4 +1109,124 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 			Fog->SetFogInscatteringColor(FogC);
 		}
 	}
+}
+
+bool ASnowmanWeather::IsCityStormDay() const
+{
+	return ForcedCityDay >= 0 ? ForcedCityDay == 1 : (DayCount % 2) == 1;
+}
+
+void ASnowmanWeather::BuildBolt(const FVector& Top, const FVector& Hit)
+{
+	// A jagged main channel from the cloud base down to the strike point, with
+	// two or three forks that die out partway down.
+	Bolt->ClearInstances();
+	TArray<FTransform> Xf;
+	auto Segment = [&Xf](const FVector& A, const FVector& B, float Thick)
+	{
+		const FVector D = B - A;
+		const float Len = D.Size();
+		if (Len < 1.f) return;
+		Xf.Add(FTransform(D.Rotation(), (A + B) * 0.5f, FVector(Len / 100.f, Thick, Thick)));
+	};
+	const int32 Steps = 16;
+	TArray<FVector> Path;
+	for (int32 I = 0; I <= Steps; ++I)
+	{
+		const float T = static_cast<float>(I) / Steps;
+		FVector P = FMath::Lerp(Top, Hit, T);
+		if (I > 0 && I < Steps)
+		{
+			const float Wander = 2500.f * FMath::Sin(T * PI);
+			P += FVector(FMath::FRandRange(-Wander, Wander), FMath::FRandRange(-Wander, Wander), FMath::FRandRange(-1500.f, 1500.f));
+		}
+		Path.Add(P);
+	}
+	for (int32 I = 0; I < Steps; ++I)
+	{
+		Segment(Path[I], Path[I + 1], 1.4f);
+	}
+	const int32 Forks = FMath::RandRange(2, 3);
+	for (int32 F = 0; F < Forks; ++F)
+	{
+		FVector From = Path[FMath::RandRange(2, Steps / 2)];
+		FVector Dir = (Hit - Top).GetSafeNormal() + FVector(FMath::FRandRange(-0.9f, 0.9f), FMath::FRandRange(-0.9f, 0.9f), 0.f);
+		Dir.Normalize();
+		float Thick = 0.8f;
+		for (int32 I = 0; I < 6; ++I)
+		{
+			const FVector To = From + Dir * FMath::FRandRange(2500.f, 5000.f) + FVector(FMath::FRandRange(-1200.f, 1200.f), FMath::FRandRange(-1200.f, 1200.f), 0.f);
+			Segment(From, To, Thick);
+			From = To;
+			Thick *= 0.75f;
+		}
+	}
+	Bolt->SetWorldLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+	Bolt->AddInstances(Xf, false, true);
+}
+
+void ASnowmanWeather::UpdateCityStorm(float DeltaSeconds, const FVector& Cam, float Night, float& InOutFlash)
+{
+	if (!Terrain.IsValid() || !Bolt || !StrikeLight)
+	{
+		return;
+	}
+	using L = terrain::ZoneLayout;
+	const FVector Origin = Terrain->GetActorLocation();
+	const FVector2D Center(Origin.X + L::CityX * 100.0, Origin.Y + L::CityY * 100.0);
+	const float CityR = static_cast<float>(L::CityR) * 100.f;
+	const float CamDist = FVector2D::Distance(FVector2D(Cam.X, Cam.Y), Center);
+	// Strikes on storm-day nights (and the late dusk before). Seen and lit from up to 4 km out.
+	const bool bActive = IsCityStormDay() && Night > 0.5f && CamDist < CityR + 400000.f;
+
+	if (bActive && StrikeTime < 0.f)
+	{
+		UntilStrike -= DeltaSeconds;
+		if (UntilStrike <= 0.f)
+		{
+			UntilStrike = FMath::FRandRange(4.f, 11.f);
+			// Pick a spot in the city. Tracing straight down from above means the
+			// bolt hits whatever is tallest there: towers, spires, roofs.
+			const float Ang = FMath::FRandRange(0.f, 2.f * PI);
+			const float Rad = CityR * FMath::Sqrt(FMath::FRand()) * 0.95f;
+			const float X = Center.X + FMath::Cos(Ang) * Rad, Y = Center.Y + FMath::Sin(Ang) * Rad;
+			const float Ground = Terrain->GroundZ(X, Y);
+			FVector Hit(X, Y, Ground);
+			FHitResult HitResult;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(SnowmanLightning), false, this);
+			if (GetWorld()->LineTraceSingleByChannel(HitResult, FVector(X, Y, Ground + 40000.f), FVector(X, Y, Ground - 1000.f), ECC_Visibility, Params))
+			{
+				Hit = HitResult.ImpactPoint;
+			}
+			const FVector Top(X + FMath::FRandRange(-6000.f, 6000.f), Y + FMath::FRandRange(-6000.f, 6000.f), Ground + 120000.f);
+			BuildBolt(Top, Hit);
+			StrikeLight->SetWorldLocation(Hit + FVector(0.f, 0.f, 3000.f));
+			StrikeTime = 0.f;
+		}
+	}
+	if (StrikeTime < 0.f)
+	{
+		Bolt->SetVisibility(false);
+		StrikeLight->SetIntensity(0.f);
+		return;
+	}
+	// Return-stroke flicker: bright, dim, bright again, then a fading afterglow.
+	StrikeTime += DeltaSeconds;
+	const float T = StrikeTime;
+	float Glow = 0.f;
+	if (T < 0.06f) Glow = 1.f;
+	else if (T < 0.11f) Glow = 0.25f;
+	else if (T < 0.2f) Glow = 0.9f;
+	else if (T < 0.45f) Glow = 0.9f * (1.f - (T - 0.2f) / 0.25f);
+	if (T >= 0.45f)
+	{
+		StrikeTime = -1.f;
+		Glow = 0.f;
+	}
+	Bolt->SetVisibility(Glow > 0.f);
+	if (BoltMat) { BoltMat->SetScalarParameterValue(TEXT("Opacity"), Glow); }
+	StrikeLight->SetIntensity(Glow * 4000000.f);
+	// The sky flashes too, strongest when you're in the city.
+	const float Near = 1.f - FMath::Clamp((CamDist - CityR) / 300000.f, 0.f, 1.f);
+	InOutFlash = FMath::Max(InOutFlash, Glow * Near * 0.6f);
 }
