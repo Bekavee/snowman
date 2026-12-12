@@ -12,6 +12,7 @@
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SNullWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -68,12 +69,54 @@ void SBackpack::Construct(const FArguments& InArgs)
 
 FReply SBackpack::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (InKeyEvent.GetKey() == EKeys::B || InKeyEvent.GetKey() == EKeys::Escape)
+	const FKey Key = InKeyEvent.GetKey();
+	if (Key == EKeys::B || Key == EKeys::Escape)
 	{
 		OnClose.ExecuteIfBound();
 		return FReply::Handled();
 	}
+	if (Key == EKeys::Right || Key == EKeys::E || Key == EKeys::Left || Key == EKeys::Q)
+	{
+		Cycle(Key == EKeys::Right || Key == EKeys::E ? 1 : -1);
+		return FReply::Handled();
+	}
 	return FReply::Unhandled();
+}
+
+const TCHAR* SBackpack::TabName(ETab T)
+{
+	switch (T)
+	{
+	case ETab::Deck: return TEXT("Spell Deck");
+	case ETab::Character: return TEXT("Character");
+	default: return TEXT("Backpack");
+	}
+}
+
+void SBackpack::Cycle(int32 Dir)
+{
+	const int32 N = static_cast<int32>(ETab::Count);
+	Tab = static_cast<ETab>(((static_cast<int32>(Tab) + Dir) % N + N) % N);
+	Message.Reset();
+	Rebuild();
+}
+
+TSharedRef<SWidget> SBackpack::MakeArrow(bool bRight)
+{
+	const int32 N = static_cast<int32>(ETab::Count);
+	const ETab Next = static_cast<ETab>(((static_cast<int32>(Tab) + (bRight ? 1 : -1)) % N + N) % N);
+	const FString Label = bRight ? FString::Printf(TEXT("%s  >"), TabName(Next)) : FString::Printf(TEXT("<  %s"), TabName(Next));
+	return SNew(SBox).WidthOverride(220.f).HeightOverride(46.f)
+	[
+		SNew(SButton)
+		.ButtonColorAndOpacity(FLinearColor(0.2f, 0.28f, 0.45f))
+		.HAlign(HAlign_Center).VAlign(VAlign_Center)
+		.ToolTipText(FText::FromString(bRight ? TEXT("Next tab (E or Right arrow)") : TEXT("Previous tab (Q or Left arrow)")))
+		.OnClicked_Lambda([this, bRight]() { Cycle(bRight ? 1 : -1); return FReply::Handled(); })
+		[
+			Text(Label, 16.f, true)
+		]
+	];
 }
 
 void SBackpack::Rebuild()
@@ -82,40 +125,116 @@ void SBackpack::Rebuild()
 	{
 		return;
 	}
-	const int32 DeckCount = Profile->Deck.Num();
-	const bool bDeckOk = DeckCount >= FPlayerProfile::MinDeck && DeckCount <= FPlayerProfile::MaxDeck;
+	TSharedRef<SWidget> Body = SNullWidget::NullWidget;
+	switch (Tab)
+	{
+	case ETab::Deck:
+		Body = SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 16.f, 0.f)[SNew(SBox).WidthOverride(300.f)[MakeDeckInfo()]]
+			+ SHorizontalBox::Slot().FillWidth(1.f)[MakeCards()];
+		break;
+	case ETab::Character:
+		Body = SNew(SBox).HAlign(HAlign_Center).Padding(0.f, 10.f)[SNew(SBox).WidthOverride(760.f)[MakeCharacter()]];
+		break;
+	default:
+		Body = SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 16.f, 0.f)[MakeWands()]
+			+ SHorizontalBox::Slot().FillWidth(1.4f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[MakeGear()]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f)[Text(Message.IsEmpty() ? FString(TEXT(" ")) : Message, 13.f, true, FLinearColor(1.f, 0.7f, 0.3f))]
+			];
+		break;
+	}
+
+	// Little dots under the title: which tab of how many.
+	TSharedRef<SHorizontalBox> Dots = SNew(SHorizontalBox);
+	for (int32 i = 0; i < static_cast<int32>(ETab::Count); ++i)
+	{
+		const bool bOn = i == static_cast<int32>(Tab);
+		Dots->AddSlot().AutoWidth().Padding(4.f, 0.f)
+		[
+			SNew(SBox).WidthOverride(bOn ? 22.f : 10.f).HeightOverride(6.f)
+			[
+				SNew(SImage).Image(White()).ColorAndOpacity(bOn ? FLinearColor(1.f, 0.8f, 0.4f) : FLinearColor(0.4f, 0.45f, 0.55f))
+			]
+		];
+	}
+
 	Content->SetContent(
 		SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.02f, 0.025f, 0.04f, 0.97f)).Padding(18.f)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 14.f)
 			[
 				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.f)[Text(TEXT("Backpack"), 30.f, true)]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Text(TEXT("B or Esc to close"), 13.f, false, FLinearColor(0.7f, 0.75f, 0.85f))]
-			]
-			+ SVerticalBox::Slot().FillHeight(1.f)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 16.f, 0.f)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)[MakeArrow(false)]
+				+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Center)
 				[
-					SNew(SBox).WidthOverride(380.f)
-					[
-						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f)[MakeWands()]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f)[MakeGear()]
-						+ SVerticalBox::Slot().AutoHeight()
-						[
-							Section(TEXT("Deck"), SNew(SVerticalBox)
-								+ SVerticalBox::Slot().AutoHeight()[Text(FString::Printf(TEXT("%d / %d cards"), DeckCount, FPlayerProfile::MaxDeck), 22.f, true, bDeckOk ? FLinearColor::White : FLinearColor(1.f, 0.4f, 0.3f))]
-								+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Text(FString::Printf(TEXT("At least %d cards, at most %d copies of any card."), FPlayerProfile::MinDeck, FPlayerProfile::MaxCopies), 12.f, false, FLinearColor(0.75f, 0.8f, 0.9f))]
-								+ SVerticalBox::Slot().AutoHeight()[Text(Message.IsEmpty() ? FString(TEXT(" ")) : Message, 13.f, true, FLinearColor(1.f, 0.7f, 0.3f))])
-						]
-					]
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Text(TabName(Tab), 30.f, true)]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 4.f)[Dots]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Text(TEXT("B or Esc to close"), 11.f, false, FLinearColor(0.6f, 0.65f, 0.75f))]
 				]
-				+ SHorizontalBox::Slot().FillWidth(1.f)[MakeCards()]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)[MakeArrow(true)]
 			]
+			+ SVerticalBox::Slot().FillHeight(1.f)[Body]
 		]);
+}
+
+TSharedRef<SWidget> SBackpack::MakeDeckInfo()
+{
+	const int32 DeckCount = Profile->Deck.Num();
+	const bool bDeckOk = DeckCount >= FPlayerProfile::MinDeck && DeckCount <= FPlayerProfile::MaxDeck;
+	return Section(TEXT("Deck"), SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[Text(FString::Printf(TEXT("%d / %d cards"), DeckCount, FPlayerProfile::MaxDeck), 22.f, true, bDeckOk ? FLinearColor::White : FLinearColor(1.f, 0.4f, 0.3f))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Text(FString::Printf(TEXT("At least %d cards, at most %d copies of any card."), FPlayerProfile::MinDeck, FPlayerProfile::MaxCopies), 12.f, false, FLinearColor(0.75f, 0.8f, 0.9f))]
+		+ SVerticalBox::Slot().AutoHeight()[Text(Message.IsEmpty() ? FString(TEXT(" ")) : Message, 13.f, true, FLinearColor(1.f, 0.7f, 0.3f))]);
+}
+
+TSharedRef<SWidget> SBackpack::MakeCharacter()
+{
+	const FCharacterStats S = Profile->Stats();
+	auto Row = [](const FString& Label, const FString& Value, const FString& Note, FLinearColor Color) -> TSharedRef<SWidget>
+	{
+		return SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.08f, 0.09f, 0.14f, 1.f)).Padding(FMargin(16.f, 12.f))
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[Text(Label, 20.f, true)]
+				+ SVerticalBox::Slot().AutoHeight()[Text(Note, 12.f, false, FLinearColor(0.7f, 0.75f, 0.85f))]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(Value)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 30)).ColorAndOpacity(Color)]
+		];
+	};
+	const FString Relic = Profile->RelicArmorEffect();
+	const FString RelicLine = Relic.IsEmpty() ? FString(TEXT("None equipped"))
+		: FString(UTF8_TO_TCHAR(RelicArmorName(TCHAR_TO_UTF8(*Relic)))) + TEXT(": ") + UTF8_TO_TCHAR(RelicArmorText(TCHAR_TO_UTF8(*Relic)));
+	const FString RelicCard = Profile->RelicCardForWand();
+	FString CardLine = TEXT("Legendary card: none (needs a Relic wand)");
+	if (!RelicCard.IsEmpty())
+	{
+		const CardDef* Def = CardLibrary::Get().Find(TCHAR_TO_UTF8(*RelicCard));
+		const FString Name = Def ? FString(UTF8_TO_TCHAR(Def->Name.c_str())) : RelicCard;
+		CardLine = FString::Printf(TEXT("Legendary card: %s, usable every %d rounds"), *Name, RelicCooldownRounds);
+	}
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)[Text(TEXT("Fire Warden"), 16.f, true, FLinearColor(1.f, 0.55f, 0.2f))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Row(TEXT("Health"), FString::FromInt(S.Health),
+			FString::Printf(TEXT("%d base + %d from armor"), S.BaseHealth, S.Health - S.BaseHealth), FLinearColor(0.4f, 1.f, 0.5f))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Row(TEXT("Damage"), FString::Printf(TEXT("+%d%%"), S.DamagePct),
+			TEXT("More damage from every spell that hits"), FLinearColor(1.f, 0.6f, 0.3f))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Row(TEXT("Resist"), FString::Printf(TEXT("%d%%"), S.ResistPct),
+			TEXT("Less damage taken from enemy spells"), FLinearColor(0.5f, 0.75f, 1.f))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f)
+		[
+			Section(TEXT("Relics"), SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[Text(TEXT("Armor: ") + RelicLine, 13.f, false)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 0.f)[Text(CardLine, 13.f, false)])
+		];
 }
 
 TSharedRef<SWidget> SBackpack::MakeWands()
@@ -168,6 +287,11 @@ TSharedRef<SWidget> SBackpack::MakeGear()
 			const bool bOn = Profile->Equipped.FindRef(Slot) == Id;
 			const FLinearColor TierColor = Item->Tier == EGearTier::Relic ? FLinearColor(1.f, 0.78f, 0.18f) : Item->Tier == EGearTier::Legendary ? FLinearColor(0.75f, 0.45f, 1.f) : FLinearColor(0.85f, 0.85f, 0.85f);
 			FString Line = FString::Printf(TEXT("%s  (%s)%s"), *Item->Name, GearTierName(Item->Tier), bOn ? TEXT("  - equipped") : TEXT(""));
+			TArray<FString> Bits;
+			if (Item->Health) Bits.Add(FString::Printf(TEXT("+%d health"), Item->Health));
+			if (Item->DamagePct) Bits.Add(FString::Printf(TEXT("+%d%% damage"), Item->DamagePct));
+			if (Item->ResistPct) Bits.Add(FString::Printf(TEXT("+%d%% resist"), Item->ResistPct));
+			if (Bits.Num()) Line += FString(TEXT("\n")) + FString::Join(Bits, TEXT(", "));
 			if (!Item->RelicEffect.IsEmpty())
 			{
 				Line += FString(TEXT("\n")) + UTF8_TO_TCHAR(RelicArmorText(TCHAR_TO_UTF8(*Item->RelicEffect)));
@@ -190,7 +314,7 @@ TSharedRef<SWidget> SBackpack::MakeGear()
 			];
 		}
 	}
-	return Section(TEXT("Armor (click to equip or take off)"), SNew(SBox).MaxDesiredHeight(380.f)[SNew(SScrollBox) + SScrollBox::Slot()[Box]]);
+	return Section(TEXT("Armor (click to equip or take off)"), SNew(SBox).MaxDesiredHeight(640.f)[SNew(SScrollBox) + SScrollBox::Slot()[Box]]);
 }
 
 TSharedRef<SWidget> SBackpack::MakeCards()

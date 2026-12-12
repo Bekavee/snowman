@@ -16,6 +16,18 @@ struct FGearItem
 	EGearSlot Slot;
 	EGearTier Tier;
 	FString RelicEffect; // Relic pieces only: the duel effect id (see RelicArmorName)
+	int32 Health = 0;    // added to max health
+	int32 DamagePct = 0; // percent more damage from card hits
+	int32 ResistPct = 0; // percent less damage taken from card hits
+};
+
+// Totals for the Character tab and the duel.
+struct FCharacterStats
+{
+	int32 BaseHealth = 0;
+	int32 Health = 0;
+	int32 DamagePct = 0;
+	int32 ResistPct = 0;
 };
 
 // Every armor piece in the game so far.
@@ -50,6 +62,9 @@ struct FPlayerProfile
 
 	// Only a Relic wand grants its Legendary card.
 	FString RelicCardForWand() const;
+
+	static constexpr int32 BaseHealth = 900;
+	FCharacterStats Stats() const;
 
 	SnowmanDuel::Combatant MakeCombatant() const;
 };

@@ -1,4 +1,5 @@
-// The backpack (B): wands, the Relic chest and the card collection with a deck builder.
+// The backpack (B), in tabs cycled with the arrows at the top: Backpack (wands and
+// armor), Spell Deck (deck builder) and Character (health, damage, resist).
 #pragma once
 
 #include "CoreMinimal.h"
@@ -23,7 +24,13 @@ public:
 	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
 
 private:
+	enum class ETab : uint8 { Backpack, Deck, Character, Count };
 	void Rebuild();
+	void Cycle(int32 Dir);
+	static const TCHAR* TabName(ETab T);
+	TSharedRef<SWidget> MakeArrow(bool bRight);
+	TSharedRef<SWidget> MakeDeckInfo();
+	TSharedRef<SWidget> MakeCharacter();
 	TSharedRef<SWidget> MakeWands();
 	TSharedRef<SWidget> MakeGear();
 	TSharedRef<SWidget> MakeCards();
@@ -33,4 +40,5 @@ private:
 	FOnBackpackEvent OnWandChanged;
 	TSharedPtr<SBox> Content;
 	FString Message;
+	ETab Tab = ETab::Backpack;
 };

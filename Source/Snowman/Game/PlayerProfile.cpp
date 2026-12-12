@@ -2,15 +2,16 @@
 
 const TArray<FGearItem>& GearCatalog()
 {
+	// Common set totals +200 health, +2% damage, +7% resist (base 900 health).
 	static const TArray<FGearItem> All = {
-		{ TEXT("leather_cap"), TEXT("Leather Cap"), EGearSlot::Hat, EGearTier::Common, TEXT("") },
-		{ TEXT("leather_bracers"), TEXT("Leather Bracers"), EGearSlot::Arms, EGearTier::Common, TEXT("") },
-		{ TEXT("padded_vest"), TEXT("Padded Vest"), EGearSlot::Chest, EGearTier::Common, TEXT("") },
-		{ TEXT("leather_leggings"), TEXT("Leather Leggings and Boots"), EGearSlot::Legs, EGearTier::Common, TEXT("") },
-		{ TEXT("ember_crown"), TEXT("Ember Crown"), EGearSlot::Hat, EGearTier::Legendary, TEXT("") },
-		{ TEXT("steel_vambraces"), TEXT("Steel Vambraces"), EGearSlot::Arms, EGearTier::Legendary, TEXT("") },
-		{ TEXT("flamebound_greaves"), TEXT("Flamebound Greaves"), EGearSlot::Legs, EGearTier::Legendary, TEXT("") },
-		{ TEXT("cinderheart"), TEXT("Cinderheart Chestpiece"), EGearSlot::Chest, EGearTier::Relic, TEXT("cinderheart") },
+		{ TEXT("leather_cap"), TEXT("Leather Cap"), EGearSlot::Hat, EGearTier::Common, TEXT(""), 40, 0, 2 },
+		{ TEXT("leather_bracers"), TEXT("Leather Bracers"), EGearSlot::Arms, EGearTier::Common, TEXT(""), 30, 2, 0 },
+		{ TEXT("padded_vest"), TEXT("Padded Vest"), EGearSlot::Chest, EGearTier::Common, TEXT(""), 80, 0, 3 },
+		{ TEXT("leather_leggings"), TEXT("Leather Leggings and Boots"), EGearSlot::Legs, EGearTier::Common, TEXT(""), 50, 0, 2 },
+		{ TEXT("ember_crown"), TEXT("Ember Crown"), EGearSlot::Hat, EGearTier::Legendary, TEXT(""), 80, 5, 2 },
+		{ TEXT("steel_vambraces"), TEXT("Steel Vambraces"), EGearSlot::Arms, EGearTier::Legendary, TEXT(""), 60, 6, 2 },
+		{ TEXT("flamebound_greaves"), TEXT("Flamebound Greaves"), EGearSlot::Legs, EGearTier::Legendary, TEXT(""), 100, 2, 5 },
+		{ TEXT("cinderheart"), TEXT("Cinderheart Chestpiece"), EGearSlot::Chest, EGearTier::Relic, TEXT("cinderheart"), 120, 4, 3 },
 	};
 	return All;
 }
@@ -130,6 +131,22 @@ FString FPlayerProfile::RelicCardForWand() const
 	return Wand == SnowmanVisuals::EWeapon::Relic ? FString(TEXT("sunfall")) : FString();
 }
 
+FCharacterStats FPlayerProfile::Stats() const
+{
+	FCharacterStats S;
+	S.BaseHealth = S.Health = BaseHealth;
+	for (const auto& Pair : Equipped)
+	{
+		if (const FGearItem* Item = FindGear(Pair.Value))
+		{
+			S.Health += Item->Health;
+			S.DamagePct += Item->DamagePct;
+			S.ResistPct += Item->ResistPct;
+		}
+	}
+	return S;
+}
+
 SnowmanDuel::Combatant FPlayerProfile::MakeCombatant() const
 {
 	SnowmanDuel::Combatant C = SnowmanDuel::MakeFireWarden();
@@ -140,5 +157,9 @@ SnowmanDuel::Combatant FPlayerProfile::MakeCombatant() const
 	}
 	C.RelicCard = TCHAR_TO_UTF8(*RelicCardForWand());
 	C.RelicArmor = TCHAR_TO_UTF8(*RelicArmorEffect());
+	const FCharacterStats S = Stats();
+	C.Hp = C.MaxHp = S.Health;
+	C.GearDamagePct = S.DamagePct;
+	C.GearResistPct = S.ResistPct;
 	return C;
 }

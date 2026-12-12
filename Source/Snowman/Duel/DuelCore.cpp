@@ -342,7 +342,7 @@ std::vector<int> Duel::ResolveTargets(int Who, TargetRule Rule, int Chosen) cons
 // Attacker bonus percent for a hit of this element, and which buffs it uses.
 static int AttackBonus(const Combatant& A, Element Elem, const std::optional<GlobalEffect>& Global, std::vector<std::string>* UsedBuffs)
 {
-	int Bonus = 0;
+	int Bonus = A.GearDamagePct;
 	for (const Modifier& M : A.Buffs)
 	{
 		if (M.Filter == Element::Neutral || M.Filter == Elem)
@@ -358,7 +358,7 @@ static int AttackBonus(const Combatant& A, Element Elem, const std::optional<Glo
 
 static int TakenBonus(const Combatant& T, Element Elem, std::vector<std::string>* UsedWeak)
 {
-	int Bonus = 0;
+	int Bonus = -T.GearResistPct;
 	for (const Modifier& M : T.Weaknesses)
 	{
 		if (M.Filter == Element::Neutral || M.Filter == Elem)
