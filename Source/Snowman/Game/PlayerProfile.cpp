@@ -12,6 +12,13 @@ const TArray<FGearItem>& GearCatalog()
 		{ TEXT("steel_vambraces"), TEXT("Steel Vambraces"), EGearSlot::Arms, EGearTier::Legendary, TEXT(""), 60, 2, 2 },
 		{ TEXT("flamebound_greaves"), TEXT("Flamebound Greaves"), EGearSlot::Legs, EGearTier::Legendary, TEXT(""), 100, 2, 5 },
 		{ TEXT("cinderheart"), TEXT("Cinderheart Chestpiece"), EGearSlot::Chest, EGearTier::Relic, TEXT("cinderheart"), 120, 2, 3 },
+		// Loot-only pieces: found in chests and on beaten enemies (see Interact/LootTable.cpp).
+		{ TEXT("travelers_hood"), TEXT("Traveler's Hood"), EGearSlot::Hat, EGearTier::Common, TEXT(""), 45, 2, 2, true },
+		{ TEXT("wool_wraps"), TEXT("Wool Wraps"), EGearSlot::Arms, EGearTier::Common, TEXT(""), 35, 2, 1, true },
+		{ TEXT("patched_tunic"), TEXT("Patched Tunic"), EGearSlot::Chest, EGearTier::Common, TEXT(""), 90, 2, 2, true },
+		{ TEXT("trail_breeches"), TEXT("Trail Breeches and Boots"), EGearSlot::Legs, EGearTier::Common, TEXT(""), 55, 2, 2, true },
+		{ TEXT("stormglass_circlet"), TEXT("Stormglass Circlet"), EGearSlot::Hat, EGearTier::Legendary, TEXT(""), 70, 2, 4, true },
+		{ TEXT("ironbark_bracers"), TEXT("Ironbark Bracers"), EGearSlot::Arms, EGearTier::Legendary, TEXT(""), 75, 2, 3, true },
 	};
 	return All;
 }
@@ -104,7 +111,10 @@ FPlayerProfile::FPlayerProfile()
 	Wands = { SnowmanVisuals::EWeapon::Common, SnowmanVisuals::EWeapon::Legendary, SnowmanVisuals::EWeapon::Relic };
 	for (const FGearItem& G : GearCatalog())
 	{
-		Gear.Add(G.Id);
+		if (!G.bLootOnly)
+		{
+			Gear.Add(G.Id);
+		}
 	}
 	// Start in the common set; the Relic chest waits in the backpack.
 	Equipped = { { EGearSlot::Hat, TEXT("leather_cap") }, { EGearSlot::Arms, TEXT("leather_bracers") },

@@ -23,6 +23,7 @@
 #include "TimerManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "InteractionSystem.h"
 
 ASnowmanPlayerController::ASnowmanPlayerController()
 {
@@ -72,9 +73,15 @@ void ASnowmanPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
 	// B opens the backpack while exploring (the backpack closes itself with B or Esc).
-	if (!Session.IsValid() && !RacePicker.IsValid() && !Backpack.IsValid() && WasInputKeyJustPressed(EKeys::B))
+	const bool bTalking = Interactor.IsValid() && Interactor->IsWindowOpen();
+	if (!Session.IsValid() && !RacePicker.IsValid() && !Backpack.IsValid() && !bTalking && WasInputKeyJustPressed(EKeys::B))
 	{
 		ToggleBackpack();
+	}
+	// E uses whatever is in front of you: loot, chests, people.
+	if (Interactor.IsValid())
+	{
+		Interactor->Tick(DeltaTime, !Session.IsValid() && !RacePicker.IsValid() && !Backpack.IsValid());
 	}
 	if (Session.IsValid())
 	{
@@ -151,6 +158,12 @@ void ASnowmanPlayerController::LeaveDuel()
 	{
 		// Beaten enemies leave; a new group shows up somewhere nearby.
 		const FVector Where = Encounter->GetActorLocation();
+		// They leave their spoils behind on the ground.
+		if (Interactor.IsValid())
+		{
+			const FTransform Spot = Encounter->GetPlayerDuelSpot();
+			Interactor->DropDuelSpoils(FMath::Lerp(Where, Spot.GetLocation(), 0.35f));
+		}
 		Encounter->Destroy();
 		FTimerHandle Handle;
 		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateUObject(this, &ASnowmanPlayerController::SpawnNextEncounter, Where), 3.f, false);
@@ -212,6 +225,11 @@ void ASnowmanPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	HideScreen();
 	Session.Reset();
+	if (Interactor.IsValid())
+	{
+		Interactor->Shutdown();
+		Interactor.Reset();
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -224,6 +242,7 @@ void ASnowmanPlayerController::BeginPlay()
 	{
 		return;
 	}
+	Interactor = MakeShared<FInteractor>(this);
 	// Test shortcut: -AutoBegin [-Race=Elf] [-Weapon=Relic] [-AutoDuel] skips the
 	// creation screen (and with -AutoDuel starts the first duel right away).
 	if (FParse::Param(FCommandLine::Get(), TEXT("AutoBegin")))
@@ -620,6 +639,11 @@ void ASnowmanPlayerController::SpawnFirstEncounter()
 	if (!MyPawn)
 	{
 		return;
+	}
+	// A small camp with chests, loot and trainers to try the interact key on.
+	if (Interactor.IsValid())
+	{
+		Interactor->SpawnTestCamp();
 	}
 	// 15 m ahead of the player, facing away so the enemies stand on the far side.
 	const FRotator Facing(0.f, MyPawn->GetActorRotation().Yaw, 0.f);

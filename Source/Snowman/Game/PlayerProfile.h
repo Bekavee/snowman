@@ -19,6 +19,7 @@ struct FGearItem
 	int32 Health = 0;    // added to max health
 	int32 Damage = 0;    // flat damage added to each card hit
 	int32 ResistPct = 0; // percent less damage taken from card hits
+	bool bLootOnly = false; // not owned at start; found in chests and drops (Interact/)
 };
 
 // Totals for the Character tab and the duel.
@@ -64,6 +65,7 @@ struct FPlayerProfile
 	SnowmanVisuals::EWeapon Wand = SnowmanVisuals::EWeapon::Common; // everyone starts with the Common wand
 	TArray<FString> Gear;                 // armor pieces owned
 	TMap<EGearSlot, FString> Equipped;    // slot -> item id
+	int32 Gold = 0;                       // from loot; spent at spell trainers (Interact/)
 
 	// Equips a piece (only one Relic armor piece at a time) or unequips it.
 	bool ToggleGear(const FString& Id, FString& OutWhy);

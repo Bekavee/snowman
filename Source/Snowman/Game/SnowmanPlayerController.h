@@ -14,6 +14,7 @@ class USkeletalMeshComponent;
 namespace SnowmanDuel { struct DuelEvent; }
 class SDuelWidget;
 class SWidget;
+class FInteractor;
 
 // Switches between exploring and dueling, and owns the duel screen.
 UCLASS()
@@ -32,6 +33,12 @@ public:
 
 	// Shakes the duel camera; big spell impacts call this.
 	void AddShake(float Amount);
+
+	// What the player owns (gold, gear, spells). Loot and trainers add to it.
+	FPlayerProfile& GetProfile() const { return *Profile; }
+	TSharedPtr<FPlayerProfile> GetProfilePtr() const { return Profile; }
+	// The interact key (E): loot, chests, NPCs. See Interact/.
+	FInteractor* GetInteractor() const { return Interactor.Get(); }
 
 protected:
 	virtual void BeginPlay() override;
@@ -69,6 +76,7 @@ private:
 	TArray<TWeakObjectPtr<AStatusAura>> Auras;
 	TSharedPtr<FPlayerProfile> Profile;
 	TSharedPtr<SWidget> Backpack;
+	TSharedPtr<FInteractor> Interactor;
 	float ShakeAmount = 0.f;
 	FVector CameraBase = FVector::ZeroVector;
 };
