@@ -127,6 +127,14 @@ IAssetRegistry& Registry()
 
 TArray<FAssetData> AssetsUnder(const TCHAR* Root, UClass* Class)
 {
+	// A -game run doesn't scan content on its own, so the registry can be
+	// empty there: scan each pack's folder once, synchronously.
+	static TSet<FString> Scanned;
+	if (!Scanned.Contains(Root))
+	{
+		Scanned.Add(Root);
+		Registry().ScanPathsSynchronous({ FString(Root) }, false);
+	}
 	FARFilter Filter;
 	Filter.PackagePaths.Add(FName(Root));
 	Filter.bRecursivePaths = true;
