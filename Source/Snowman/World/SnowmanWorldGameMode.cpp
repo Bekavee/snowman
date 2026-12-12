@@ -58,10 +58,11 @@ void ASnowmanWorldGameMode::TuneSkyAndFog()
 	for (TActorIterator<AExponentialHeightFog> It(GetWorld()); It; ++It)
 	{
 		UExponentialHeightFogComponent* Fog = It->GetComponent();
-		Fog->SetFogDensity(0.01f);
-		Fog->SetFogHeightFalloff(0.02f); // thins out over about 500 m of height
-		Fog->SetFogInscatteringColor(FLinearColor(0.42f, 0.55f, 0.78f));
-		Fog->SetStartDistance(3000.f);
+		// First PC test (0.01 density) washed everything out; keep it light so colors stay rich.
+		Fog->SetFogDensity(0.0025f);
+		Fog->SetFogHeightFalloff(0.05f);
+		Fog->SetFogInscatteringColor(FLinearColor(0.35f, 0.5f, 0.8f));
+		Fog->SetStartDistance(15000.f);
 		break;
 	}
 }
