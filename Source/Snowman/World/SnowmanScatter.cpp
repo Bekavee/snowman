@@ -33,6 +33,7 @@ ASnowmanScatter::ASnowmanScatter()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent->SetMobility(EComponentMobility::Static);
 }
 
 void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
