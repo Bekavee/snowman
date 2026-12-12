@@ -1149,15 +1149,15 @@ void ASnowmanWeather::BuildBolt(const FVector& Top, const FVector& Hit)
 	const int32 Forks = FMath::RandRange(2, 3);
 	for (int32 F = 0; F < Forks; ++F)
 	{
-		FVector From = Path[FMath::RandRange(2, Steps / 2)];
+		FVector ForkFrom = Path[FMath::RandRange(2, Steps / 2)];
 		FVector Dir = (Hit - Top).GetSafeNormal() + FVector(FMath::FRandRange(-0.9f, 0.9f), FMath::FRandRange(-0.9f, 0.9f), 0.f);
 		Dir.Normalize();
 		float Thick = 0.8f;
 		for (int32 I = 0; I < 6; ++I)
 		{
-			const FVector To = From + Dir * FMath::FRandRange(2500.f, 5000.f) + FVector(FMath::FRandRange(-1200.f, 1200.f), FMath::FRandRange(-1200.f, 1200.f), 0.f);
-			Segment(From, To, Thick);
-			From = To;
+			const FVector ForkTo = ForkFrom + Dir * FMath::FRandRange(2500.f, 5000.f) + FVector(FMath::FRandRange(-1200.f, 1200.f), FMath::FRandRange(-1200.f, 1200.f), 0.f);
+			Segment(ForkFrom, ForkTo, Thick);
+			ForkFrom = ForkTo;
 			Thick *= 0.75f;
 		}
 	}
