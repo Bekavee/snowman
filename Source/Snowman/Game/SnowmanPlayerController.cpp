@@ -145,6 +145,7 @@ void ASnowmanPlayerController::LeaveDuel()
 		if (ACharacter* Char = Cast<ACharacter>(MyPawn))
 		{
 			SnowmanVisuals::ResetToLocomotion(Char->GetMesh());
+			Char->GetCharacterMovement()->StopMovementImmediately();
 			Char->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 			if (bDuelScaled)
 			{
@@ -194,19 +195,35 @@ void ASnowmanPlayerController::LeaveDuel()
 		Encounter->ResetFigures();
 		if (APawn* MyPawn = GetPawn())
 		{
+			// Step out of the ring onto the real ground (never inside a hill, which
+			// would fling the character across the map).
 			const FVector Away = (MyPawn->GetActorLocation() - Encounter->GetActorLocation()).GetSafeNormal2D();
-			MyPawn->SetActorLocation(Encounter->GetActorLocation() + Away * 600.f + FVector(0.f, 0.f, 50.f));
+			const FVector Ground = AEncounterActor::GroundAt(GetWorld(), Encounter->GetActorLocation() + Away * 1100.f, MyPawn);
+			MyPawn->SetActorLocation(Ground + FVector(0.f, 0.f, MyPawn->GetSimpleCollisionHalfHeight() + 5.f), false, nullptr, ETeleportType::ResetPhysics);
 		}
 	}
 }
 
 void ASnowmanPlayerController::SpawnNextEncounter(FVector Near)
 {
-	const float Angle = FMath::FRandRange(0.f, 2.f * PI);
-	const FVector Offset(FMath::Cos(Angle) * 900.f, FMath::Sin(Angle) * 900.f, 0.f);
-	const FVector Where = Near + Offset + FVector(0.f, 0.f, 100.f);
-	// Face away from the player so the enemies end up on the far side of the ring.
+	// Try a few spots around and keep the flattest, so the ring isn't on a cliff.
 	const FVector From = GetPawn() ? GetPawn()->GetActorLocation() : Near;
+	FVector Where = Near;
+	float Best = TNumericLimits<float>::Max();
+	const float Start = FMath::FRandRange(0.f, 2.f * PI);
+	for (int32 i = 0; i < 8; ++i)
+	{
+		const float Angle = Start + i * PI / 4.f;
+		const FVector Candidate = AEncounterActor::GroundAt(GetWorld(), Near + FVector(FMath::Cos(Angle) * 1400.f, FMath::Sin(Angle) * 1400.f, 0.f));
+		const float Bumps = AEncounterActor::Unevenness(GetWorld(), Candidate, Candidate - From);
+		if (Bumps < Best)
+		{
+			Best = Bumps;
+			Where = Candidate;
+		}
+	}
+	Where.Z += 20.f;
+	// Face away from the player so the enemies end up on the far side of the ring.
 	const FRotator Facing(0.f, (Where - From).Rotation().Yaw, 0.f);
 	GetWorld()->SpawnActor<AEncounterActor>(Where, Facing);
 }
