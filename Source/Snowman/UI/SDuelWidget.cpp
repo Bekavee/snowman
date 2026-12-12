@@ -217,7 +217,7 @@ FReply SDuelWidget::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKe
 	if (Key == EKeys::SpaceBar) { S->Pass(); return FReply::Handled(); }
 	if (Key == EKeys::Escape) { S->CancelTargeting(); return FReply::Handled(); }
 	if (Key == EKeys::Enter && S->IsFinished()) { OnLeave.ExecuteIfBound(); return FReply::Handled(); }
-	if (Key == EKeys::F && !S->IsFinished()) { OnFlee.ExecuteIfBound(); return FReply::Handled(); }
+	if (Key == EKeys::X && !S->IsFinished()) { OnFlee.ExecuteIfBound(); return FReply::Handled(); }
 	return FReply::Unhandled();
 }
 
@@ -312,7 +312,7 @@ void SDuelWidget::Rebuild()
 			})
 			.OnClicked_Lambda([this]() { OnFlee.ExecuteIfBound(); return FReply::Handled(); })
 			[
-				Label(TEXT("Flee  [F]"), 16.f, true, FLinearColor::White, false)
+				Label(TEXT("Flee  [X]"), 16.f, true, FLinearColor::White, false)
 			]
 		]
 		// Right: the combat log.
