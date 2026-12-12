@@ -285,7 +285,7 @@ void ASnowmanPlayerController::StageDuel(AEncounterActor* Encounter)
 	const FVector Forward = Spot.GetRotation().GetForwardVector();
 	const FVector Right = Spot.GetRotation().GetRightVector();
 	const FVector Center = Encounter->GetActorLocation() + FVector(0.f, 0.f, 90.f) - Forward * 110.f;
-	const FVector CamPos = Spot.GetLocation() - Forward * 380.f - Right * 280.f + FVector(0.f, 0.f, 330.f);
+	const FVector CamPos = Spot.GetLocation() - Forward * 300.f - Right * 170.f + FVector(0.f, 0.f, 300.f);
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (ACameraActor* Cam = GetWorld()->SpawnActor<ACameraActor>(CamPos, (Center - CamPos).Rotation(), Params))

@@ -92,7 +92,7 @@ FRotator WeaponGrip()
 {
 	static FRotator Grip = []()
 	{
-		FRotator R(0.f, 0.f, -90.f);
+		FRotator R(0.f, 90.f, 0.f);
 		FString Value;
 		if (FParse::Value(FCommandLine::Get(), TEXT("WeaponGrip="), Value))
 		{
