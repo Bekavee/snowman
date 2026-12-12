@@ -90,6 +90,9 @@ private:
 	TObjectPtr<UPointLightComponent> CallerGlow;
 
 	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UPointLightComponent> ArenaLight;
+
+	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UTextRenderComponent> Label;
 
 	void BuildCircle();

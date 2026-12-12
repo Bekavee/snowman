@@ -62,6 +62,17 @@ AEncounterActor::AEncounterActor()
 	BruteGlow = MakeGlow(TEXT("BruteGlow"), BruteBody);
 	CallerGlow = MakeGlow(TEXT("CallerGlow"), CallerBody);
 
+	// Soft overhead light so night duels stay readable. Off until a duel starts.
+	ArenaLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("ArenaLight"));
+	ArenaLight->SetupAttachment(Ring);
+	ArenaLight->SetRelativeLocation(FVector(0.f, 0.f, 900.f));
+	ArenaLight->SetIntensityUnits(ELightUnits::Candelas);
+	ArenaLight->SetIntensity(0.f);
+	ArenaLight->SetAttenuationRadius(2200.f);
+	ArenaLight->SetSourceRadius(300.f);
+	ArenaLight->SetLightColor(FLinearColor(1.f, 0.93f, 0.82f));
+	ArenaLight->SetCastShadows(false);
+
 	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
 	Label->SetupAttachment(Ring);
 	Label->SetRelativeLocation(FVector(SocketRadius, 0.f, 330.f));
@@ -76,9 +87,30 @@ void AEncounterActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// Stand on the floor, wherever we were spawned (hills included), and put each
-	// enemy's feet on the ground under it so nobody floats or sinks on a slope.
+	// Stand on the floor, wherever we were spawned (hills included). If the spot is
+	// too uneven (ZoneLife and others spawn us directly), slide to the flattest
+	// nearby spot so half the circle doesn't sink under a rising slope.
 	SetActorLocation(GroundAt(GetWorld(), GetActorLocation(), this));
+	{
+		const FVector Fwd = GetActorForwardVector();
+		float Best = Unevenness(GetWorld(), GetActorLocation(), Fwd);
+		if (Best > 120.f)
+		{
+			FVector BestLoc = GetActorLocation();
+			for (float Dist : { 800.f, 1600.f, 2500.f })
+			{
+				for (int32 i = 0; i < 8; ++i)
+				{
+					const float A = FMath::DegreesToRadians(45.f * i);
+					const FVector Try = GroundAt(GetWorld(), GetActorLocation() + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * Dist, this);
+					const float U = Unevenness(GetWorld(), Try, Fwd);
+					if (U < Best) { Best = U; BestLoc = Try; }
+				}
+				if (Best <= 60.f) break;
+			}
+			SetActorLocation(BestLoc);
+		}
+	}
 	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
 	{
 		if (!Body) continue;
@@ -248,6 +280,7 @@ void AEncounterActor::BuildCircle()
 void AEncounterActor::SetDueling(bool bOn)
 {
 	CircleTarget = bOn ? 1.6f : 0.5f;
+	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 800.f : 0.f);
 }
 
 void AEncounterActor::Tick(float DeltaSeconds)
