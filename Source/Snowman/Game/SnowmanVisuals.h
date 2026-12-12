@@ -22,7 +22,9 @@ DECLARE_LOG_CATEGORY_EXTERN(LogSnowman, Log, All);
 
 namespace SnowmanVisuals
 {
-enum class EBody : uint8 { Manny, Quinn };
+// Manny/Quinn: Unreal mannequins. The rest: KayKit Adventurers (CC0, Kay Lousberg),
+// imported under /Game/Characters/KayKit with retargeted mannequin animations.
+enum class EBody : uint8 { Manny, Quinn, Knight, Barbarian, Mage, Rogue };
 enum class EAnim : uint8 { Attack, ChargedAttack, HitReact, Death };
 enum class ERace : uint8 { Human, Elf, Dwarf, Ogre, Fairy };
 // Every weapon is a wand. Wands are cosmetic: tiers only change the look.

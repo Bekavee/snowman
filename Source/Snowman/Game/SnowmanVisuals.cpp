@@ -51,12 +51,49 @@ T* LoadCached(const FString& Path)
 	return Loaded;
 }
 
-UClass* AnimBlueprintClass()
+const TCHAR* KayKitRoot = TEXT("/Game/Characters/KayKit");
+const FName KayKitPartTag(TEXT("SnowmanKayKitPart"));
+
+// The KayKit character a component shows ("Knight", ...), or empty for the mannequin.
+// KayKit bodies are <Name>_Body plus head/arm/leg parts that follow its pose.
+FString KayKitName(const USkeletalMeshComponent* Mesh)
 {
+	const USkeletalMesh* Skel = Mesh ? Cast<USkeletalMesh>(Mesh->GetSkinnedAsset()) : nullptr;
+	if (!Skel || !Skel->GetPathName().StartsWith(KayKitRoot))
+	{
+		return FString();
+	}
+	FString Name = Skel->GetName();
+	Name.RemoveFromEnd(TEXT("_Body"));
+	return Name;
+}
+
+bool IsKayKit(const USkeletalMeshComponent* Mesh)
+{
+	return !KayKitName(Mesh).IsEmpty();
+}
+
+UClass* AnimBlueprintClass(const FString& KK = FString())
+{
+	if (!KK.IsEmpty())
+	{
+		return LoadCached<UClass>(FString::Printf(TEXT("%s/Anims/%s/ABP_Unarmed_KK.ABP_Unarmed_KK_C"), KayKitRoot, *KK));
+	}
 	return LoadCached<UClass>(FString::Printf(TEXT("%s/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"), MannequinRoot));
 }
 
-UAnimSequenceBase* PickAnim(SnowmanVisuals::EAnim Anim)
+// Mannequin anim path (relative to MannequinRoot) to the asset for this body.
+UAnimSequenceBase* LoadAnimFor(const FString& Name, const FString& KK)
+{
+	const FString Asset = FPaths::GetBaseFilename(Name);
+	if (!KK.IsEmpty())
+	{
+		return LoadCached<UAnimSequenceBase>(FString::Printf(TEXT("%s/Anims/%s/%s_KK.%s_KK"), KayKitRoot, *KK, *Asset, *Asset));
+	}
+	return LoadCached<UAnimSequenceBase>(FString::Printf(TEXT("%s/%s.%s"), MannequinRoot, *Name, *Asset));
+}
+
+UAnimSequenceBase* PickAnim(SnowmanVisuals::EAnim Anim, const FString& KK)
 {
 	using SnowmanVisuals::EAnim;
 	TArray<FString, TInlineAllocator<4>> Names;
@@ -75,15 +112,30 @@ UAnimSequenceBase* PickAnim(SnowmanVisuals::EAnim Anim)
 		Names = { TEXT("Anims/Death/MM_Death_Front_01"), TEXT("Anims/Death/MM_Death_Back_01") };
 		break;
 	}
-	const FString& Name = Names[FMath::RandRange(0, Names.Num() - 1)];
-	const FString Asset = FPaths::GetBaseFilename(Name);
-	return LoadCached<UAnimSequenceBase>(FString::Printf(TEXT("%s/%s.%s"), MannequinRoot, *Name, *Asset));
+	return LoadAnimFor(Names[FMath::RandRange(0, Names.Num() - 1)], KK);
 }
 
-UAnimSequenceBase* AnimByName(const TCHAR* Name)
+UAnimSequenceBase* AnimByName(const TCHAR* Name, const FString& KK)
 {
-	const FString Path = FString::Printf(TEXT("Anims/Unarmed/Attack/%s"), Name);
-	return LoadCached<UAnimSequenceBase>(FString::Printf(TEXT("%s/%s.%s"), MannequinRoot, *Path, Name));
+	return LoadAnimFor(FString::Printf(TEXT("Anims/Unarmed/Attack/%s"), Name), KK);
+}
+
+void ClearKayKitParts(USkeletalMeshComponent* Mesh)
+{
+	AActor* Owner = Mesh ? Mesh->GetOwner() : nullptr;
+	if (!Owner)
+	{
+		return;
+	}
+	TArray<USceneComponent*> Comps;
+	Owner->GetComponents<USceneComponent>(Comps);
+	for (USceneComponent* C : Comps)
+	{
+		if (C->ComponentHasTag(KayKitPartTag) && C->GetAttachParent() == Mesh)
+		{
+			C->DestroyComponent();
+		}
+	}
 }
 
 // How a weapon sits in the hand. Weapon parts are modeled with +Z as the long
@@ -118,6 +170,66 @@ void SetupMannequin(USkeletalMeshComponent* Mesh, EBody Body)
 	{
 		return;
 	}
+	const TCHAR* KKName = nullptr;
+	switch (Body)
+	{
+	case EBody::Knight: KKName = TEXT("Knight"); break;
+	case EBody::Barbarian: KKName = TEXT("Barbarian"); break;
+	case EBody::Mage: KKName = TEXT("Mage"); break;
+	case EBody::Rogue: KKName = TEXT("Rogue"); break;
+	default: break;
+	}
+	ClearKayKitParts(Mesh);
+	if (KKName)
+	{
+		// KayKit Adventurers (CC0, Kay Lousberg), imported from glTF: one skeletal
+		// mesh per body part, plus hats and capes as static meshes on their own bones.
+		const FString Dir = FString::Printf(TEXT("%s/%s/%s"), KayKitRoot, KKName, KKName);
+		auto SkelPath = [&](const TCHAR* Part) { return FString::Printf(TEXT("%s/SkeletalMeshes/%s_%s.%s_%s"), *Dir, KKName, Part, KKName, Part); };
+		USkeletalMesh* Skel = LoadCached<USkeletalMesh>(SkelPath(TEXT("Body")));
+		UClass* AnimClass = AnimBlueprintClass(KKName);
+		AActor* Owner = Mesh->GetOwner();
+		if (Skel && AnimClass && Owner)
+		{
+			Mesh->SetSkeletalMesh(Skel);
+			Mesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+			Mesh->SetAnimInstanceClass(AnimClass);
+			for (const TCHAR* Part : { TEXT("Head"), TEXT("ArmLeft"), TEXT("ArmRight"), TEXT("LegLeft"), TEXT("LegRight") })
+			{
+				if (USkeletalMesh* PartMesh = LoadCached<USkeletalMesh>(SkelPath(Part)))
+				{
+					USkeletalMeshComponent* C = NewObject<USkeletalMeshComponent>(Owner);
+					C->ComponentTags.Add(KayKitPartTag);
+					C->SetSkeletalMesh(PartMesh);
+					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					C->SetupAttachment(Mesh);
+					C->RegisterComponent();
+					C->SetLeaderPoseComponent(Mesh);
+				}
+			}
+			for (const TCHAR* Piece : { TEXT("Helmet"), TEXT("Hat"), TEXT("Cape") })
+			{
+				const FString Name = FString::Printf(TEXT("%s_%s"), KKName, Piece);
+				if (Mesh->GetBoneIndex(*Name) == INDEX_NONE)
+				{
+					continue;
+				}
+				const FString Path = FString::Printf(TEXT("%s/StaticMeshes/%s.%s"), *Dir, *Name, *Name);
+				if (UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet))
+				{
+					UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner);
+					C->ComponentTags.Add(KayKitPartTag);
+					C->SetStaticMesh(SM);
+					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					C->SetupAttachment(Mesh, *Name);
+					C->RegisterComponent();
+				}
+			}
+			return;
+		}
+		// Fall back to the mannequin if the KayKit assets aren't there.
+		Body = (Body == EBody::Mage || Body == EBody::Rogue) ? EBody::Quinn : EBody::Manny;
+	}
 	const TCHAR* MeshName = Body == EBody::Quinn ? TEXT("SKM_Quinn_Simple") : TEXT("SKM_Manny_Simple");
 	if (USkeletalMesh* Skel = LoadCached<USkeletalMesh>(FString::Printf(TEXT("%s/Meshes/%s.%s"), MannequinRoot, MeshName, MeshName)))
 	{
@@ -132,7 +244,7 @@ void SetupMannequin(USkeletalMeshComponent* Mesh, EBody Body)
 
 void PlayOneShot(USkeletalMeshComponent* Mesh, EAnim Anim, bool bHoldLastFrame)
 {
-	UAnimSequenceBase* Sequence = PickAnim(Anim);
+	UAnimSequenceBase* Sequence = PickAnim(Anim, KayKitName(Mesh));
 	if (!Mesh || !Sequence)
 	{
 		return;
@@ -156,7 +268,7 @@ void ResetToLocomotion(USkeletalMeshComponent* Mesh)
 {
 	if (Mesh && Mesh->GetAnimationMode() != EAnimationMode::AnimationBlueprint)
 	{
-		if (UClass* AnimClass = AnimBlueprintClass())
+		if (UClass* AnimClass = AnimBlueprintClass(KayKitName(Mesh)))
 		{
 			Mesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 			Mesh->SetAnimInstanceClass(AnimClass);
@@ -169,11 +281,11 @@ const TArray<FRaceInfo>& Races()
 	// Cosmetic only. Placeholder bodies are the mannequin with different
 	// proportions until real race models are in.
 	static const TArray<FRaceInfo> All = {
-		{ ERace::Human, TEXT("Human"), TEXT("Adaptable folk of the lowland towns."), EBody::Manny, FVector(1.f, 1.f, 1.f), 0.f },
-		{ ERace::Elf, TEXT("Elf"), TEXT("Tall, slender wanderers of the old forests."), EBody::Quinn, FVector(0.92f, 0.92f, 1.1f), 0.f },
-		{ ERace::Dwarf, TEXT("Dwarf"), TEXT("Short, broad and stubborn as the mountain."), EBody::Manny, FVector(1.25f, 1.25f, 0.72f), 0.f },
-		{ ERace::Ogre, TEXT("Ogre"), TEXT("Huge and heavy, with a temper to match."), EBody::Manny, FVector(1.5f, 1.5f, 1.35f), 0.f },
-		{ ERace::Fairy, TEXT("Fairy"), TEXT("Tiny, quick and always hovering just off the ground."), EBody::Quinn, FVector(0.55f, 0.55f, 0.55f), 45.f },
+		{ ERace::Human, TEXT("Human"), TEXT("Adaptable folk of the lowland towns."), EBody::Knight, FVector(1.f, 1.f, 1.f), 0.f },
+		{ ERace::Elf, TEXT("Elf"), TEXT("Tall, slender wanderers of the old forests."), EBody::Rogue, FVector(0.95f, 0.95f, 1.08f), 0.f },
+		{ ERace::Dwarf, TEXT("Dwarf"), TEXT("Short, broad and stubborn as the mountain."), EBody::Barbarian, FVector(1.1f, 1.1f, 0.85f), 0.f },
+		{ ERace::Ogre, TEXT("Ogre"), TEXT("Huge and heavy, with a temper to match."), EBody::Barbarian, FVector(1.3f, 1.3f, 1.3f), 0.f },
+		{ ERace::Fairy, TEXT("Fairy"), TEXT("Tiny, quick and always hovering just off the ground."), EBody::Mage, FVector(0.7f, 0.7f, 0.7f), 45.f },
 	};
 	return All;
 }
@@ -395,7 +507,8 @@ void AttachArmor(USkeletalMeshComponent* Body, int32 Slot, int32 Tier, const FLi
 			C->DestroyComponent();
 		}
 	}
-	if (Tier < 0)
+	// KayKit bodies already wear their own armor; the shape pieces only fit the mannequin.
+	if (Tier < 0 || IsKayKit(Body))
 	{
 		return;
 	}
@@ -467,7 +580,7 @@ void PlayCast(USkeletalMeshComponent* Mesh, EWeapon Weapon, bool bBig)
 	// Same for every wand: a quick flick, or a bigger two-handed cast for big spells.
 	const TCHAR* Name = bBig ? TEXT("MM_ChargedAttack") : TEXT("MM_Attack_01");
 	const float Rate = (bBig ? 0.95f : 1.4f) * SpellFx::SpellSpeed;
-	if (UAnimSequenceBase* Sequence = AnimByName(Name))
+	if (UAnimSequenceBase* Sequence = AnimByName(Name, KayKitName(Mesh)))
 	{
 		Anims->PlaySlotAnimationAsDynamicMontage(Sequence, TEXT("DefaultSlot"), 0.1f, 0.2f, Rate);
 	}
