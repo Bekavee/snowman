@@ -41,11 +41,11 @@ struct FCup
 {
 	FString Name;
 	TArray<FString> Cards; // card ids, repeats allowed
+	int32 MaxCards = 20;   // each deck item holds its own amount
 };
 
 struct FPlayerProfile
 {
-	static constexpr int32 MaxDeck = 20;
 	static constexpr int32 MinDeck = 3;
 	// Deck rules: copies allowed of one spell.
 	static constexpr int32 MaxCopiesOwnClass = 4;
@@ -59,6 +59,7 @@ struct FPlayerProfile
 	// The equipped Cup's spells (what the duel uses and the Cup tab edits).
 	TArray<FString>& Deck() { return Cups[EquippedCup].Cards; }
 	const TArray<FString>& Deck() const { return Cups[EquippedCup].Cards; }
+	int32 MaxDeck() const { return Cups[EquippedCup].MaxCards; }
 	TArray<SnowmanVisuals::EWeapon> Wands;
 	SnowmanVisuals::EWeapon Wand = SnowmanVisuals::EWeapon::Common; // everyone starts with the Common wand
 	TArray<FString> Gear;                 // armor pieces owned

@@ -206,7 +206,7 @@ TSharedRef<SWidget> SBackpack::MakeCupSlot()
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[Text(Cup.Name + (bOn ? TEXT("  (equipped)") : TEXT("")), 14.f, true)]
-				+ SVerticalBox::Slot().AutoHeight()[Text(FString::Printf(TEXT("%d spells"), Cup.Cards.Num()), 11.f, false, FLinearColor(0.85f, 0.9f, 1.f))]
+				+ SVerticalBox::Slot().AutoHeight()[Text(FString::Printf(TEXT("%d / %d spells"), Cup.Cards.Num(), Cup.MaxCards), 11.f, false, FLinearColor(0.85f, 0.9f, 1.f))]
 			]
 		];
 	}
@@ -216,10 +216,10 @@ TSharedRef<SWidget> SBackpack::MakeCupSlot()
 TSharedRef<SWidget> SBackpack::MakeDeckInfo()
 {
 	const int32 DeckCount = Profile->Deck().Num();
-	const bool bDeckOk = DeckCount >= FPlayerProfile::MinDeck && DeckCount <= FPlayerProfile::MaxDeck;
+	const bool bDeckOk = DeckCount >= FPlayerProfile::MinDeck && DeckCount <= Profile->MaxDeck();
 	return Section(FString::Printf(TEXT("Editing: %s"), *Profile->Cups[Profile->EquippedCup].Name), SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[Text(FString::Printf(TEXT("%d / %d cards"), DeckCount, FPlayerProfile::MaxDeck), 22.f, true, bDeckOk ? FLinearColor::White : FLinearColor(1.f, 0.4f, 0.3f))]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Text(FString::Printf(TEXT("Your deck holds your spells for duels. %d to %d cards. Up to %d copies of a spell from your class, %d of a spell from another class."), FPlayerProfile::MinDeck, FPlayerProfile::MaxDeck, FPlayerProfile::MaxCopiesOwnClass, FPlayerProfile::MaxCopiesOtherClass), 12.f, false, FLinearColor(0.75f, 0.8f, 0.9f))]
+		+ SVerticalBox::Slot().AutoHeight()[Text(FString::Printf(TEXT("%d / %d cards"), DeckCount, Profile->MaxDeck()), 22.f, true, bDeckOk ? FLinearColor::White : FLinearColor(1.f, 0.4f, 0.3f))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Text(FString::Printf(TEXT("This deck holds %d to %d spells (each deck has its own max). Up to %d copies of a spell from your class, %d of a spell from another class."), FPlayerProfile::MinDeck, Profile->MaxDeck(), FPlayerProfile::MaxCopiesOwnClass, FPlayerProfile::MaxCopiesOtherClass), 12.f, false, FLinearColor(0.75f, 0.8f, 0.9f))]
 		+ SVerticalBox::Slot().AutoHeight()[Text(Message.IsEmpty() ? FString(TEXT(" ")) : Message, 13.f, true, FLinearColor(1.f, 0.7f, 0.3f))]);
 }
 
