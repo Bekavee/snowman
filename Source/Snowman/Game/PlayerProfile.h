@@ -46,7 +46,7 @@ struct FCup
 struct FPlayerProfile
 {
 	static constexpr int32 MaxDeck = 20;
-	static constexpr int32 MinDeck = 10;
+	static constexpr int32 MinDeck = 3;
 	// Deck rules: copies allowed of one spell.
 	static constexpr int32 MaxCopiesOwnClass = 4;
 	static constexpr int32 MaxCopiesOtherClass = 2;
