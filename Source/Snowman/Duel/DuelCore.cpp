@@ -93,6 +93,7 @@ Effect AuraFx(TargetRule T, int Rounds, int Percent, int PerRound, int Discount 
 	E.Rounds = Rounds; E.Percent = Percent; E.Amount = PerRound; E.FocusDiscount = Discount;
 	return E;
 }
+Effect FocusFx(int Amount) { Effect E = Fx(EffectKind::GainFocus, TargetRule::Self); E.Amount = Amount; return E; }
 Effect GlobalFx(int Percent, Element Filter) { Effect E = Fx(EffectKind::Global, TargetRule::Self); E.Percent = Percent; E.Filter = Filter; return E; }
 }
 
@@ -119,7 +120,10 @@ CardLibrary::CardLibrary()
 		{DmgFx(T::AllEnemies, 200), BurnFx(T::AllEnemies, 50, 3, 0)}});
 	Add({"ash_ward", "Ash Ward", "Shield: absorb 250 damage.", Element::Fire, CardType::Shield, 2, false, {ShieldFx(T::Self, 250)}});
 
+ 	Add({"cinder_flick", "Cinder Flick", "Deal 40 Fire damage.", Element::Fire, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 40)}});
+
 	// Neutral
+	Add({"meditate", "Meditate", "Gain 1 extra Focus this round.", Element::Neutral, CardType::Buff, 0, false, {FocusFx(1)}});
 	Add({"mend", "Mend", "Heal 220.", Element::Neutral, CardType::Heal, 2, false, {HealFx(T::Self, 220)}});
 
 	// Relic weapon card (Legendary, once per duel, not in the deck)
@@ -127,16 +131,18 @@ CardLibrary::CardLibrary()
 		{DmgFx(T::AllEnemies, 300), BurnFx(T::AllEnemies, 60, 3, 0)}});
 
 	// Stone (enemy): tank
-	Add({"boulder_toss", "Boulder Toss", "Deal 110 Stone damage.", Element::Stone, CardType::Strike, 2, false, {DmgFx(T::OneEnemy, 110)}});
+	Add({"boulder_toss", "Boulder Toss", "Deal 150 Stone damage.", Element::Stone, CardType::Strike, 2, false, {DmgFx(T::OneEnemy, 150)}});
 	Add({"bulwark", "Bulwark", "Shield: absorb 300 damage.", Element::Stone, CardType::Shield, 3, false, {ShieldFx(T::Self, 300)}});
 	Add({"quake", "Quake", "Stun all enemies for 1 round.", Element::Stone, CardType::Control, 4, false, {Fx(EffectKind::Stun, T::AllEnemies)}});
-	Add({"crush", "Crush", "Deal 220 Stone damage.", Element::Stone, CardType::Strike, 5, false, {DmgFx(T::OneEnemy, 220)}});
+	Add({"crush", "Crush", "Deal 330 Stone damage.", Element::Stone, CardType::Strike, 5, false, {DmgFx(T::OneEnemy, 330)}});
+	Add({"pebble", "Pebble", "Deal 50 Stone damage.", Element::Stone, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 50)}});
 	Add({"grit", "Grit", "Buff: your next Stone hit deals +30%.", Element::Stone, CardType::Buff, 1, false, {BuffFx(30, Element::Stone)}});
 
 	// Storm (enemy): area burst
-	Add({"spark", "Spark", "Deal 80 Storm damage.", Element::Storm, CardType::Strike, 1, false, {DmgFx(T::OneEnemy, 80)}});
+	Add({"spark", "Spark", "Deal 110 Storm damage.", Element::Storm, CardType::Strike, 1, false, {DmgFx(T::OneEnemy, 110)}});
+	Add({"static_pop", "Static Pop", "Deal 45 Storm damage.", Element::Storm, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 45)}});
 	Add({"static_charge", "Static Charge", "Buff: your next Storm hit deals +30%.", Element::Storm, CardType::Buff, 1, false, {BuffFx(30, Element::Storm)}});
-	Add({"chain_lightning", "Chain Lightning", "Deal 180 Storm damage to all enemies.", Element::Storm, CardType::Strike, 5, false, {DmgFx(T::AllEnemies, 180)}});
+	Add({"chain_lightning", "Chain Lightning", "Deal 260 Storm damage to all enemies.", Element::Storm, CardType::Strike, 5, false, {DmgFx(T::AllEnemies, 260)}});
 	Add({"thunderstorm", "Thunderstorm", "Global: all Storm damage +25% until replaced.", Element::Storm, CardType::Global, 6, false, {GlobalFx(25, Element::Storm)}});
 	Add({"static_field", "Static Field", "Weakness: target takes +25% from its next Storm hit.", Element::Storm, CardType::Weakness, 1, false, {WeakFx(T::OneEnemy, 25, Element::Storm)}});
 
@@ -185,9 +191,9 @@ Combatant MakeFireWarden()
 	C.Name = "Warden";
 	C.Side = Team::Players;
 	C.Class = Element::Fire;
-	C.Hp = C.MaxHp = 1400;
-	C.Deck = Repeat({{"ember_bolt", 2}, {"kindle", 2}, {"scorch", 2}, {"stoke", 2}, {"flame_lance", 1}, {"inferno", 1},
-		{"smolder", 1}, {"wildfire", 1}, {"ash_ward", 1}, {"mend", 1}, {"heat_wave", 1}}); // 15 cards
+	C.Hp = C.MaxHp = 800;
+	C.Deck = Repeat({{"cinder_flick", 2}, {"meditate", 1}, {"ember_bolt", 2}, {"kindle", 2}, {"scorch", 1}, {"stoke", 1}, {"flame_lance", 1},
+		{"inferno", 1}, {"smolder", 1}, {"wildfire", 1}, {"ash_ward", 1}, {"mend", 1}}); // 15 cards
 	C.RelicCard = "sunfall";
 	return C;
 }
@@ -199,7 +205,7 @@ Combatant MakeRimebornBrute()
 	C.Side = Team::Enemies;
 	C.Class = Element::Stone;
 	C.Hp = C.MaxHp = 650;
-	C.Deck = Repeat({{"boulder_toss", 4}, {"bulwark", 2}, {"quake", 1}, {"crush", 2}, {"grit", 2}});
+	C.Deck = Repeat({{"pebble", 2}, {"boulder_toss", 3}, {"bulwark", 2}, {"quake", 1}, {"crush", 2}, {"grit", 2}});
 	return C;
 }
 
@@ -210,15 +216,13 @@ Combatant MakeHollowStormcaller()
 	C.Side = Team::Enemies;
 	C.Class = Element::Storm;
 	C.Hp = C.MaxHp = 450;
-	C.Deck = Repeat({{"spark", 4}, {"static_charge", 3}, {"static_field", 2}, {"chain_lightning", 2}, {"thunderstorm", 1}});
+	C.Deck = Repeat({{"static_pop", 2}, {"spark", 3}, {"static_charge", 2}, {"static_field", 2}, {"chain_lightning", 2}, {"thunderstorm", 1}});
 	return C;
 }
 
 // ---------------------------------------------------------------------------
 // Duel
 // ---------------------------------------------------------------------------
-int RoundFocusCap(int Round) { return std::min(StartingFocus + Round - 1, MaxRank); }
-
 Duel::Duel(uint32_t Seed) : Rng(Seed) {}
 
 int Duel::AddCombatant(Combatant C)
@@ -261,7 +265,7 @@ int Duel::CostFor(int Who, const CardDef& Card) const
 {
 	const Combatant& C = Combatants[Who];
 	int Discount = C.PositiveAura ? C.PositiveAura->FocusDiscount : 0;
-	return std::max(1, Card.Rank - Discount);
+	return std::max(0, Card.Rank - Discount);
 }
 
 bool Duel::IsValidChoice(int Who, const Choice& Ch, std::string* Why) const
@@ -510,6 +514,10 @@ void Duel::ApplyEffect(int Who, int Target, const CardDef& Card, const Effect& E
 		T.Buffs.clear(); T.Shields.clear(); T.PositiveAura.reset();
 		Status(T.Name + " is dispelled.");
 		break;
+	case EffectKind::GainFocus:
+		T.Focus = std::min(FocusBank, T.Focus + E.Amount);
+		Status(T.Name + " gains " + std::to_string(E.Amount) + " Focus.");
+		break;
 	case EffectKind::Cleanse:
 		T.Weaknesses.clear(); T.Burns.clear(); T.NegativeAura.reset();
 		Status(T.Name + " is cleansed.");
@@ -605,8 +613,8 @@ void Duel::Upkeep(std::vector<DuelEvent>& Out)
 			}
 		}
 
-		// Next round's refill: unspent Focus carries over, up to the bank.
-		C.Focus = std::min(FocusBank, C.Focus + RoundFocusCap(Round + 1));
+		// +1 Focus a round, played or passed; unspent Focus carries over, up to the bank.
+		C.Focus = std::min(FocusBank, C.Focus + FocusPerRound);
 		Draw(i, 1);
 	}
 }
@@ -662,6 +670,8 @@ Choice Duel::SuggestChoice(int Who) const
 			break;
 		default: break;
 		}
+		if (Card.Type == CardType::Strike && Score < 6) Score = 6; // free pokes are better than nothing
+		if (Card.Effects[0].Kind == EffectKind::GainFocus) Score = 8;
 		if (Card.Legendary) Score += 20;
 		if (Score > BestScore) { BestScore = Score; Best = Ch; }
 	};
@@ -670,6 +680,22 @@ Choice Duel::SuggestChoice(int Who) const
 		if (const CardDef* Card = CardLibrary::Get().Find(C.Hand[h])) Consider(*Card, Choice{ChoiceKind::PlayHand, h, -1});
 	if (!C.RelicCard.empty() && !C.RelicUsed)
 		if (const CardDef* Card = CardLibrary::Get().Find(C.RelicCard)) Consider(*Card, Choice{ChoiceKind::PlayRelic, -1, -1});
+
+	// Saving up: if a much bigger card is one or two rounds away, spend nothing
+	// now (free cards don't cost Focus, so those are still fine to play).
+	if (!Hurt && Best.Kind != ChoiceKind::Pass)
+	{
+		const CardDef* Picked = CardLibrary::Get().Find(Best.Kind == ChoiceKind::PlayRelic ? C.RelicCard : C.Hand[Best.HandIndex]);
+		const int PickedCost = Picked ? CostFor(Who, *Picked) : 0;
+		for (const std::string& Id : C.Hand)
+		{
+			const CardDef* Big = CardLibrary::Get().Find(Id);
+			if (!Big || Big->Type == CardType::Heal || Big->Type == CardType::Shield) continue;
+			const int BigCost = CostFor(Who, *Big);
+			if (PickedCost > 0 && BigCost > C.Focus && BigCost <= C.Focus + 2 && Big->Rank * 10 >= BestScore + 20)
+				return Choice{};
+		}
+	}
 	return Best;
 }
 

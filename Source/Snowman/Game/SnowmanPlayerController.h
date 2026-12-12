@@ -40,6 +40,7 @@ private:
 	void OnDuelEvent(const SnowmanDuel::DuelEvent& E);
 	USkeletalMeshComponent* FigureFor(int32 CombatantIndex) const;
 	FVector ChestOf(int32 CombatantIndex) const;
+	void SpawnFirstEncounter();
 	void ShowRacePicker();
 	void HideRacePicker();
 

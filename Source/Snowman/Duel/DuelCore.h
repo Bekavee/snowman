@@ -12,15 +12,14 @@
 namespace SnowmanDuel
 {
 constexpr int HandSize = 8;          // confirmed
-constexpr int MinRank = 1;           // confirmed
+constexpr int MinRank = 0;           // rank 0 cards are free openers
 constexpr int MaxRank = 7;           // confirmed
 constexpr int TurnSeconds = 20;      // confirmed: plan timer, enforced by the Unreal layer
-// Focus (mana): each round your Focus refills to the round's cap, which starts
-// at 2 and rises by 1 a round up to 7, so the duel builds from openers to
-// finishers. Unspent Focus carries over, up to FocusBank, so passing saves up.
-constexpr int StartingFocus = 2;     // guess
-constexpr int FocusBank = 10;        // guess
-int RoundFocusCap(int Round);
+// Focus (mana): you gain 1 Focus every round, whether you play a card or pass,
+// so big cards take saving up (Branden's rule). Rank 0 cards cost nothing.
+constexpr int StartingFocus = 1;     // guess
+constexpr int FocusPerRound = 1;     // confirmed
+constexpr int FocusBank = 10;        // guess: most Focus you can hold
 
 enum class Element : uint8_t { Neutral, Fire, Storm, Nature, Stone };
 enum class Team : uint8_t { Players, Enemies };
@@ -43,6 +42,7 @@ enum class EffectKind : uint8_t
 	SpreadBurns, // copy every burn on the target to all of its allies
 	Dispel,      // remove buffs, shields and positive aura from the target
 	Cleanse,     // remove weaknesses, burns and negative aura from the target
+	GainFocus,   // the target gains Amount Focus
 };
 
 enum class TargetRule : uint8_t { OneEnemy, AllEnemies, Self, OneAlly, AllAllies };

@@ -193,6 +193,7 @@ void ASnowmanPlayerController::ShowRacePicker()
 					Char->SetRace(Race);
 				}
 				PC->HideRacePicker();
+				PC->SpawnFirstEncounter();
 			}
 		});
 	GEngine->GameViewport->AddViewportWidgetContent(RacePicker.ToSharedRef(), 20);
@@ -262,7 +263,8 @@ FVector ASnowmanPlayerController::ChestOf(int32 CombatantIndex) const
 	{
 		return Mesh->GetComponentLocation() + FVector(0.f, 0.f, 110.f * Mesh->GetComponentScale().Z);
 	}
-	return FVector::ZeroVector;
+	UE_LOG(LogSnowman, Warning, TEXT("No body for combatant %d"), CombatantIndex);
+	return GetPawn() ? GetPawn()->GetActorLocation() : FVector::ZeroVector;
 }
 
 void ASnowmanPlayerController::OnDuelEvent(const SnowmanDuel::DuelEvent& E)
@@ -304,5 +306,21 @@ void ASnowmanPlayerController::OnDuelEvent(const SnowmanDuel::DuelEvent& E)
 		break;
 	default:
 		break;
+	}
+}
+
+void ASnowmanPlayerController::SpawnFirstEncounter()
+{
+	APawn* MyPawn = GetPawn();
+	if (!MyPawn)
+	{
+		return;
+	}
+	// 15 m ahead of the player, facing away so the enemies stand on the far side.
+	const FRotator Facing(0.f, MyPawn->GetActorRotation().Yaw, 0.f);
+	const FVector Where = MyPawn->GetActorLocation() + Facing.Vector() * 1500.f;
+	if (AEncounterActor* Encounter = GetWorld()->SpawnActor<AEncounterActor>(Where, Facing))
+	{
+		Encounter->Cooldown(2.f);
 	}
 }

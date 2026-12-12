@@ -206,7 +206,7 @@ AFxFlash::AFxFlash()
 	Number->SetupAttachment(Light);
 	Number->SetHorizontalAlignment(EHTA_Center);
 	Number->SetWorldSize(48.f);
-	Number->SetRelativeLocation(FVector(0.f, 0.f, 90.f));
+	Number->SetRelativeLocation(FVector(0.f, 0.f, 30.f));
 }
 
 void AFxFlash::Init(const FLinearColor& Color, float Intensity, const FString& Text, float Life)
@@ -226,7 +226,7 @@ void AFxFlash::Tick(float DeltaSeconds)
 	Age += DeltaSeconds;
 	const float T = FMath::Clamp(Age / Lifetime, 0.f, 1.f);
 	Light->SetIntensity(StartIntensity * (1.f - T) * (1.f - T));
-	Number->AddRelativeLocation(FVector(0.f, 0.f, 80.f * DeltaSeconds));
+	Number->AddRelativeLocation(FVector(0.f, 0.f, 35.f * DeltaSeconds));
 
 	// Keep the number facing the camera.
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())

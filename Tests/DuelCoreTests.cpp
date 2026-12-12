@@ -64,6 +64,15 @@ int main()
 		D.ResolveRound();
 		CHECK(D.Get(0).Hand.size() == 8);
 	}
+	// Rank 0 cards are free, and Meditate banks an extra Focus.
+	{
+		Duel D = Setup({"cinder_flick", "meditate"}, 0);
+		Play(D, "cinder_flick");
+		CHECK(D.Get(1).Hp == 5000 - 40);
+		CHECK(D.Get(0).Focus == 1);
+		Play(D, "meditate");
+		CHECK(D.Get(0).Focus == 3);
+	}
 	// Not enough Focus means the play is rejected and becomes a pass.
 	{
 		Duel D = Setup({"flame_lance"}, 2);
@@ -71,13 +80,13 @@ int main()
 		CHECK(!D.IsValidChoice(0, {ChoiceKind::PlayHand, 0, 1}, &Why));
 		Play(D, "flame_lance");
 		CHECK(D.Get(1).Hp == 5000);
-		CHECK(D.Get(0).Focus == 2 + RoundFocusCap(2)); // passed: kept 2, refilled 3
+		CHECK(D.Get(0).Focus == 3); // passed: kept 2, gained 1
 	}
 	// Focus is spent by rank.
 	{
 		Duel D = Setup({"flame_lance"}, 5);
 		Play(D, "flame_lance");
-		CHECK(D.Get(0).Focus == 5 - 3 + RoundFocusCap(2));
+		CHECK(D.Get(0).Focus == 5 - 3 + 1);
 		CHECK(D.Get(1).Hp == 5000 - 230);
 	}
 	// The same buff does not stack with itself.
