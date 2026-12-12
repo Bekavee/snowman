@@ -51,23 +51,6 @@ T* LoadCached(const FString& Path)
 	return Loaded;
 }
 
-const TCHAR* KayKitRoot = TEXT("/Game/Characters/KayKit");
-const FName KayKitPartTag(TEXT("SnowmanKayKitPart"));
-
-// The KayKit character a component shows ("Knight", ...), or empty for the mannequin.
-// KayKit bodies are <Name>_Body plus head/arm/leg parts that follow its pose.
-FString KayKitName(const USkeletalMeshComponent* Mesh)
-{
-	const USkeletalMesh* Skel = Mesh ? Cast<USkeletalMesh>(Mesh->GetSkinnedAsset()) : nullptr;
-	if (!Skel || !Skel->GetPathName().StartsWith(KayKitRoot))
-	{
-		return FString();
-	}
-	FString Name = Skel->GetName();
-	Name.RemoveFromEnd(TEXT("_Body"));
-	return Name;
-}
-
 // Epic's free Paragon heroes (Fab). Their packs live in /Game/Paragon*/ and the
 // mannequin anims retargeted onto each one in /Game/Characters/Paragon/<Name>/.
 const TCHAR* ParagonRoot = TEXT("/Game/Characters/Paragon");
@@ -103,11 +86,6 @@ FRig ParagonRig(const TCHAR* Name)
 
 FRig RigFor(const USkeletalMeshComponent* Mesh)
 {
-	const FString KK = KayKitName(Mesh);
-	if (!KK.IsEmpty())
-	{
-		return { FString::Printf(TEXT("%s/Anims/%s"), KayKitRoot, *KK), TEXT("_KK") };
-	}
 	const USkeletalMesh* Skel = Mesh ? Cast<USkeletalMesh>(Mesh->GetSkinnedAsset()) : nullptr;
 	if (Skel)
 	{
@@ -169,24 +147,6 @@ UAnimSequenceBase* AnimByName(const TCHAR* Name, const FRig& Rig)
 {
 	return LoadAnimFor(FString::Printf(TEXT("Anims/Unarmed/Attack/%s"), Name), Rig);
 }
-void ClearKayKitParts(USkeletalMeshComponent* Mesh)
-{
-	AActor* Owner = Mesh ? Mesh->GetOwner() : nullptr;
-	if (!Owner)
-	{
-		return;
-	}
-	TArray<USceneComponent*> Comps;
-	Owner->GetComponents<USceneComponent>(Comps);
-	for (USceneComponent* C : Comps)
-	{
-		if (C->ComponentHasTag(KayKitPartTag) && C->GetAttachParent() == Mesh)
-		{
-			C->DestroyComponent();
-		}
-	}
-}
-
 // How a weapon sits in the hand. Weapon parts are modeled with +Z as the long
 // axis from the grip. Tunable from the command line for quick checks:
 // -WeaponGrip=P/Y/R (degrees; FParse stops at commas).
@@ -219,17 +179,18 @@ void SetupMannequin(USkeletalMeshComponent* Mesh, EBody Body)
 	{
 		return;
 	}
-	// The KayKit cartoon bodies are retired; old ids map onto Paragon heroes.
+	// Old body ids (from the retired cartoon set) map onto Paragon heroes.
 	switch (Body)
 	{
 	case EBody::Knight: Body = EBody::Greystone; break;
 	case EBody::Barbarian: Body = EBody::Grux; break;
 	case EBody::Mage: Body = EBody::Shinbi; break;
 	case EBody::Rogue: Body = EBody::Sparrow; break;
+	// The mannequins are only the last resort, when no Paragon hero is installed.
+	case EBody::Manny: Body = EBody::Greystone; break;
+	case EBody::Quinn: Body = EBody::Sparrow; break;
 	default: break;
 	}
-	const TCHAR* KKName = nullptr;
-	ClearKayKitParts(Mesh);
 	// The wanted hero first, then the closest heroes that are installed.
 	const bool bBig = Body == EBody::Grux || Body == EBody::Rampage || Body == EBody::Kwang;
 	const bool bSlight = Body == EBody::Sparrow || Body == EBody::Shinbi || Body == EBody::Countess;
@@ -237,7 +198,7 @@ void SetupMannequin(USkeletalMeshComponent* Mesh, EBody Body)
 	if (bBig) Order.Append({ EBody::Grux, EBody::Rampage, EBody::Kwang, EBody::Greystone });
 	else if (bSlight) Order.Append({ EBody::Sparrow, EBody::Shinbi, EBody::Countess, EBody::Greystone });
 	else if (Body == EBody::Minion) Order.Append({ EBody::Countess, EBody::Grux });
-	else if (Body != EBody::Manny && Body != EBody::Quinn) Order.Append({ EBody::Greystone, EBody::Kwang, EBody::Grux });
+	else Order.Append({ EBody::Greystone, EBody::Kwang, EBody::Grux });
 	for (EBody Want : Order)
 	{
 		for (const FParagonBody& P : ParagonBodies)
@@ -257,59 +218,10 @@ void SetupMannequin(USkeletalMeshComponent* Mesh, EBody Body)
 			}
 		}
 	}
-	// No Paragon hero installed at all: the plain mannequin (never KayKit).
+	// No Paragon hero installed at all: the plain mannequin, the last resort.
 	if (bSlight)
 	{
 		Body = EBody::Quinn;
-	}	if (KKName)
-	{
-		// KayKit Adventurers (CC0, Kay Lousberg), imported from glTF: one skeletal
-		// mesh per body part, plus hats and capes as static meshes on their own bones.
-		const FString Dir = FString::Printf(TEXT("%s/%s/%s"), KayKitRoot, KKName, KKName);
-		auto SkelPath = [&](const TCHAR* Part) { return FString::Printf(TEXT("%s/SkeletalMeshes/%s_%s.%s_%s"), *Dir, KKName, Part, KKName, Part); };
-		USkeletalMesh* Skel = LoadCached<USkeletalMesh>(SkelPath(TEXT("Body")));
-		UClass* AnimClass = AnimBlueprintClass(FRig{ FString::Printf(TEXT("%s/Anims/%s"), KayKitRoot, KKName), TEXT("_KK") });
-		AActor* Owner = Mesh->GetOwner();
-		if (Skel && AnimClass && Owner)
-		{
-			Mesh->SetSkeletalMesh(Skel);
-			Mesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
-			Mesh->SetAnimInstanceClass(AnimClass);
-			for (const TCHAR* Part : { TEXT("Head"), TEXT("ArmLeft"), TEXT("ArmRight"), TEXT("LegLeft"), TEXT("LegRight") })
-			{
-				if (USkeletalMesh* PartMesh = LoadCached<USkeletalMesh>(SkelPath(Part)))
-				{
-					USkeletalMeshComponent* C = NewObject<USkeletalMeshComponent>(Owner);
-					C->ComponentTags.Add(KayKitPartTag);
-					C->SetSkeletalMesh(PartMesh);
-					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-					C->SetupAttachment(Mesh);
-					C->RegisterComponent();
-					C->SetLeaderPoseComponent(Mesh);
-				}
-			}
-			for (const TCHAR* Piece : { TEXT("Helmet"), TEXT("Hat"), TEXT("Cape") })
-			{
-				const FString Name = FString::Printf(TEXT("%s_%s"), KKName, Piece);
-				if (Mesh->GetBoneIndex(*Name) == INDEX_NONE)
-				{
-					continue;
-				}
-				const FString Path = FString::Printf(TEXT("%s/StaticMeshes/%s.%s"), *Dir, *Name, *Name);
-				if (UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet))
-				{
-					UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner);
-					C->ComponentTags.Add(KayKitPartTag);
-					C->SetStaticMesh(SM);
-					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-					C->SetupAttachment(Mesh, *Name);
-					C->RegisterComponent();
-				}
-			}
-			return;
-		}
-		// Fall back to the mannequin if the KayKit assets aren't there.
-		Body = (Body == EBody::Mage || Body == EBody::Rogue) ? EBody::Quinn : EBody::Manny;
 	}
 	const TCHAR* MeshName = Body == EBody::Quinn ? TEXT("SKM_Quinn_Simple") : TEXT("SKM_Manny_Simple");
 	if (USkeletalMesh* Skel = LoadCached<USkeletalMesh>(FString::Printf(TEXT("%s/Meshes/%s.%s"), MannequinRoot, MeshName, MeshName)))
@@ -601,7 +513,7 @@ void AttachArmor(USkeletalMeshComponent* Body, int32 Slot, int32 Tier, const FLi
 			C->DestroyComponent();
 		}
 	}
-	// KayKit and Paragon bodies wear their own outfits; the shape pieces only fit the mannequin.
+	// Paragon bodies wear their own outfits; the shape pieces only fit the mannequin.
 	if (Tier < 0 || RigFor(Body).IsSet())
 	{
 		return;

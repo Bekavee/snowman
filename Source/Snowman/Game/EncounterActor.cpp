@@ -75,23 +75,31 @@ void AEncounterActor::BeginPlay()
 		SetActorLocation(Hit.ImpactPoint);
 	}
 
-	// Rampage (a hulking stone beast) as the brute, a Paragon minion as the stormcaller.
-	// Underground (the cavern) the stormcaller is the Countess, a pale vampire witch.
-	SnowmanVisuals::ApplyBody(BruteBody, SnowmanVisuals::EBody::Rampage, 0.75f, 0.f);
-	if (IsUnderground())
-	{
-		SnowmanVisuals::ApplyBody(CallerBody, SnowmanVisuals::EBody::Countess, 1.f, 0.f);
-	}
-	else
-	{
-		SnowmanVisuals::ApplyBody(CallerBody, SnowmanVisuals::EBody::Minion, 1.1f, 0.f);
-	}
+	// Bodies come from the Paragon heroes, picked from the spot so an encounter
+	// always looks the same. Surface: brutes from the big heroes, casters from the
+	// slight ones and the minion. Underground (IsUnderground, the cavern): demon
+	// looks, Rampage or Grux as the beast and the Countess as the vampire witch,
+	// with ember-red glow.
+	using SnowmanVisuals::EBody;
+	const FVector Spot = GetActorLocation();
+	const uint32 Seed = GetTypeHash(FIntVector(FMath::FloorToInt(Spot.X / 100.f), FMath::FloorToInt(Spot.Y / 100.f), FMath::FloorToInt(Spot.Z / 100.f)));
+	const bool bDemon = IsUnderground();
+	static const EBody SurfaceBrutes[] = { EBody::Rampage, EBody::Grux, EBody::Kwang, EBody::Greystone };
+	static const EBody SurfaceCasters[] = { EBody::Minion, EBody::Sparrow, EBody::Shinbi };
+	static const EBody DemonBrutes[] = { EBody::Rampage, EBody::Grux };
+	const EBody Brute = bDemon ? DemonBrutes[Seed % UE_ARRAY_COUNT(DemonBrutes)] : SurfaceBrutes[Seed % UE_ARRAY_COUNT(SurfaceBrutes)];
+	const EBody Caller = bDemon ? EBody::Countess : SurfaceCasters[(Seed / 7) % UE_ARRAY_COUNT(SurfaceCasters)];
+	// Rampage and Grux are huge; the others stand at about player size.
+	auto BruteScale = [](EBody B) { return (B == EBody::Rampage || B == EBody::Grux) ? 0.75f : 0.95f; };
+	SnowmanVisuals::ApplyBody(BruteBody, Brute, BruteScale(Brute), 0.f);
+	SnowmanVisuals::ApplyBody(CallerBody, Caller, Caller == EBody::Minion ? 1.1f : 1.f, 0.f);
 	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
 	{
 		if (Body) Body->SetRelativeScale3D(Body->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale);
 	}
-	BruteGlow->SetLightColor(SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
-	CallerGlow->SetLightColor(SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
+	const FLinearColor Ember(1.f, 0.22f, 0.04f);
+	BruteGlow->SetLightColor(bDemon ? Ember : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
+	CallerGlow->SetLightColor(bDemon ? Ember : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
 	SnowmanVisuals::AttachWeapon(BruteBody, GetWeapon(0), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
 	SnowmanVisuals::AttachWeapon(CallerBody, GetWeapon(1), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
 	BuildCircle();

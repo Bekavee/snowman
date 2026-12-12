@@ -17,6 +17,8 @@
 #include "Particles/ParticleSystem.h"
 #include "Particles/ParticleSystemComponent.h"
 #include "TimerManager.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "AssetRegistry/IAssetRegistry.h"
 #include "SnowmanPlayerController.h"
 
 using namespace SnowmanDuel;
@@ -2065,9 +2067,76 @@ void ASpellCinematic::TickFireTrail()
 // ---- Fire Demon (Relic Legendary): a winged demon bursts out of the circle,
 // ---- hovers over the enemies, then slams down in a firestorm ----
 
+namespace
+{
+// The demon's mesh: the expected path first, then any skeletal mesh under /Game
+// with "Demon" in its name (wherever the FBX ends up imported), and the idle
+// animation next to it. Looked up once.
+struct FDemonAssets
+{
+	USkeletalMesh* Mesh = nullptr;
+	UAnimSequence* Idle = nullptr;
+};
+const FDemonAssets& FindDemon()
+{
+	static TWeakObjectPtr<USkeletalMesh> CachedMesh;
+	static TWeakObjectPtr<UAnimSequence> CachedIdle;
+	static bool bSearched = false;
+	static FDemonAssets Out;
+	if (bSearched)
+	{
+		Out.Mesh = CachedMesh.Get();
+		Out.Idle = CachedIdle.Get();
+		return Out;
+	}
+	bSearched = true;
+	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, SpellFx::DemonMeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UAnimSequence* Idle = LoadObject<UAnimSequence>(nullptr, SpellFx::DemonIdlePath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Mesh)
+	{
+		IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+		TArray<FAssetData> Found;
+		Registry.GetAssetsByClass(USkeletalMesh::StaticClass()->GetClassPathName(), Found, true);
+		for (const FAssetData& A : Found)
+		{
+			const FString Name = A.AssetName.ToString();
+			const FString Package = A.PackageName.ToString();
+			if (Name.Contains(TEXT("Demon")) && Package.StartsWith(TEXT("/Game/")) && !Package.StartsWith(TEXT("/Game/Paragon")))
+			{
+				Mesh = Cast<USkeletalMesh>(A.GetAsset());
+				if (Mesh)
+				{
+					UE_LOG(LogSnowman, Log, TEXT("Fire Demon mesh found at %s (expected %s)"), *A.GetObjectPathString(), SpellFx::DemonMeshPath);
+					if (!Idle)
+					{
+						TArray<FAssetData> Anims;
+						Registry.GetAssetsByPath(A.PackagePath, Anims, true);
+						for (const FAssetData& B : Anims)
+						{
+							if (B.AssetClassPath == UAnimSequence::StaticClass()->GetClassPathName() && B.AssetName.ToString().Contains(TEXT("Idle")))
+							{
+								Idle = Cast<UAnimSequence>(B.GetAsset());
+								break;
+							}
+						}
+					}
+					break;
+				}
+			}
+		}
+	}
+	CachedMesh = Mesh;
+	CachedIdle = Idle;
+	Out.Mesh = Mesh;
+	Out.Idle = Idle;
+	return Out;
+}
+}
+
 void ASpellCinematic::SetupDemon()
 {
-	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, SpellFx::DemonMeshPath);
+	const FDemonAssets& Demon = FindDemon();
+	USkeletalMesh* Mesh = Demon.Mesh;
 	if (!Mesh)
 	{
 		// Asset not imported on this machine: the dragon stands in.
@@ -2083,7 +2152,7 @@ void ASpellCinematic::SetupDemon()
 	Creature->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Creature->SetCastShadow(true);
 	Creature->RegisterComponent();
-	if (UAnimSequence* Idle = LoadObject<UAnimSequence>(nullptr, SpellFx::DemonIdlePath))
+	if (UAnimSequence* Idle = Demon.Idle)
 	{
 		Creature->PlayAnimation(Idle, true);
 	}
@@ -2251,50 +2320,79 @@ const TCHAR* FxLightning = PFX("Kwang", "Abilities/Ultimate/FX", "P_Kwang_Ult_Li
 const TCHAR* FxZap = PFX("Kwang", "Abilities/LightStrike/FX", "P_LightStrikeImpact");
 const TCHAR* FxCharge = PFX("Kwang", "Abilities/Ultimate/FX", "P_Kwang_Ult_ArmCharge");
 const TCHAR* FxZapBurst = PFX("Kwang", "Abilities/LightStrike/FX", "P_Kwang_LightStrike_Burst");
+// Cast flashes, buffs and lingering pieces.
+const TCHAR* FxFireBuildUp = PFX("Minions", "Minions/Dragon/FX", "P_Dragon_Fireball_MuzzleFlash_BuildUp");
+const TCHAR* FxFireScorch = PFX("Minions", "Minions/Dragon/FX", "P_Dragon_FireBall_Miss");
+const TCHAR* FxRedSmoke = PFX("Minions", "Buffs/Buff_Red/FX", "P_Buff_Red_HeadSmoke");
+const TCHAR* FxRedSummon = PFX("Minions", "Buffs/Buff_Red/FX", "P_Buff_Red_SpawnFX");
+const TCHAR* FxRedSmash = PFX("Minions", "Buffs/Buff_Red/FX", "P_Buff_Red_BigSmash_Impact");
+const TCHAR* FxGetRed = PFX("Minions", "PlayerBuffs", "P_CarriedBuff_Received_Red");
+const TCHAR* FxRedAura = PFX("Minions", "PlayerBuffs", "P_CarriedBuff_Mid_RedBuff");
+const TCHAR* FxGetGreen = PFX("Minions", "PlayerBuffs", "P_CarriedBuff_Received_Green");
+const TCHAR* FxGetBlue = PFX("Minions", "PlayerBuffs", "P_CarriedBuff_Received_Blue");
+const TCHAR* FxGetGold = PFX("Minions", "PlayerBuffs", "P_CarriedBuff_Received_Gold");
+const TCHAR* FxRingWave = PFX("Minions", "Minions/Prime_Helix/Abilities/SpecialAttack2/FX", "P_PH_Shockwave");
+const TCHAR* FxFistSlam = PFX("Minions", "Minions/Prime_Helix/Abilities/SpecialAttack3/FX", "P_Prime_Ground_Fist_Impact");
+const TCHAR* FxFireCast = PFX("Grux", "Abilities/Stampede/FX", "P_Stampede_Cast");
+const TCHAR* FxRippleStart = PFX("Grux", "Abilities/RipplingSmash/FX", "P_RipplingSmash_Aligned_Initial");
+const TCHAR* FxRipple = PFX("Grux", "Abilities/RipplingSmash/FX", "p_RipplingSmash_SegmentFX");
+const TCHAR* FxCrater = PFX("Grux", "Abilities/Ultimate/FX/Rework", "P_GruxUlt_GroundInteraction");
+const TCHAR* FxEnrage = PFX("Rampage", "Abilities/Ultimate/FX", "P_Enrage_Cast");
+const TCHAR* FxRockDust = PFX("Rampage", "Abilities/RipNToss/FX", "P_Rampage_Rock_HitWorld");
+const TCHAR* FxSmashArc = PFX("Rampage", "Abilities/Lunge/FX", "P_Rampage_SmashArc");
+const TCHAR* FxStoneGlow = PFX("Greystone", "Greystone/Abilities/Ultimate/FX", "P_Greystone_Ultimate_Glow_Activate");
+const TCHAR* FxStoneSparks = PFX("Greystone", "Greystone/Abilities/Primary/FX", "P_Greystone_Primary_Sparks");
+const TCHAR* FxStormChargeUp = PFX("Kwang", "Abilities/Ultimate/FX", "P_Kwang_Ult_Chargeup");
+const TCHAR* FxZapSmall = PFX("Kwang", "Abilities/Primary/FX", "P_Kwang_Primary_Impact");
+const TCHAR* FxZapHold = PFX("Kwang", "Abilities/LightStrike/FX", "P_Kwang_LightStrike_Burst_Holding");
+const TCHAR* FxStormBuff = PFX("Kwang", "Abilities/LightStrike/FX", "P_KwangBuff");
 #undef PFX
 
 struct FCardFx
 {
 	const char* Id;
-	const TCHAR* Cast;
-	const TCHAR* Travel;
-	const TCHAR* AtTarget;
-	const TCHAR* Impact;
-	const TCHAR* Linger;
+	const TCHAR* Cast;     // at the spell's source as it leaves
+	const TCHAR* Travel;   // flies from the source to each target (replaces the shape bolt)
+	const TCHAR* AtTarget; // on the target's feet just before the hit
+	const TCHAR* Impact;   // on the target's chest at the hit
+	const TCHAR* Linger;   // on the target's feet after the hit
 	float Scale;
+	float LingerTime;      // seconds the linger piece keeps going
 };
+// Legendaries, the comets (inferno, crush) and the quake keep their cinematics:
+// no Travel there, so the Paragon pieces join the shapes instead of replacing them.
 const FCardFx CardFx[] = {
 	// Fire
-	{ "ember_bolt", FxMuzzle, FxFireball, nullptr, FxFireHit, nullptr, 1.f },
-	{ "cinder_flick", FxMuzzle, FxFireball, nullptr, FxFireHit, nullptr, 0.6f },
-	{ "flame_lance", FxMuzzle, FxFireball, nullptr, FxFireBlast, FxFlames, 1.4f },
-	{ "kindle", nullptr, nullptr, nullptr, FxLava, FxFlames, 1.f },
-	{ "scorch", nullptr, nullptr, nullptr, FxFireHit, FxAuraEmbers, 0.8f },
-	{ "stoke", nullptr, nullptr, nullptr, nullptr, FxEmbers, 1.f },
-	{ "smolder", nullptr, nullptr, nullptr, nullptr, FxAuraEmbers, 1.f },
-	{ "heat_wave", nullptr, nullptr, nullptr, nullptr, FxEmbers, 1.3f },
-	{ "wildfire", nullptr, nullptr, nullptr, FxFireBlast, FxFlames, 1.2f },
-	{ "inferno", nullptr, nullptr, nullptr, FxFireBlast, FxFlames, 1.3f },
-	{ "sunfall", nullptr, nullptr, nullptr, FxFireBlast, FxFlames, 1.5f },
-	{ "fire_demon", nullptr, nullptr, nullptr, FxFireBlast, FxFlames, 1.5f },
-	{ "ash_ward", nullptr, nullptr, nullptr, FxShieldOn, FxShieldLoop, 1.f },
+	{ "ember_bolt", FxMuzzle, FxFireball, nullptr, FxFireHit, FxFireScorch, 1.f, 1.5f },
+	{ "cinder_flick", FxMuzzle, FxFireball, nullptr, FxFireHit, nullptr, 0.6f, 0.f },
+	{ "flame_lance", FxFireBuildUp, FxFireball, nullptr, FxFireBlast, FxFlames, 1.4f, 2.5f },
+	{ "kindle", FxFireCast, nullptr, FxLava, FxFireHit, FxFlames, 1.f, 4.f },
+	{ "scorch", FxMuzzle, nullptr, nullptr, FxFireHit, FxFireScorch, 0.8f, 2.5f },
+	{ "stoke", FxFireBuildUp, nullptr, nullptr, FxGetRed, FxRedAura, 1.f, 3.f },
+	{ "smolder", FxFireCast, nullptr, nullptr, FxAuraEmbers, FxRedSmoke, 1.f, 4.f },
+	{ "heat_wave", FxEnrage, nullptr, nullptr, FxRingWave, FxEmbers, 1.3f, 3.f },
+	{ "wildfire", FxFireCast, nullptr, FxLava, FxFireBlast, FxFlames, 1.2f, 4.f },
+	{ "inferno", FxFireBuildUp, nullptr, FxLava, FxFireBlast, FxFlames, 1.3f, 4.f },
+	{ "sunfall", FxFireBuildUp, nullptr, FxLava, FxFireBlast, FxFlames, 1.5f, 4.f },
+	{ "fire_demon", FxRedSummon, nullptr, FxRedSmash, FxFireBlast, FxFlames, 1.5f, 4.f },
+	{ "ash_ward", FxFireCast, nullptr, FxAuraEmbers, FxShieldOn, FxShieldLoop, 1.f, 3.f },
 	// Neutral
-	{ "meditate", nullptr, nullptr, nullptr, nullptr, FxFocus, 1.f },
-	{ "mend", nullptr, nullptr, nullptr, nullptr, FxHeal, 1.2f },
+	{ "meditate", FxGetBlue, nullptr, nullptr, FxGetGold, FxFocus, 1.f, 3.f },
+	{ "mend", FxGetGreen, nullptr, nullptr, FxGetGreen, FxHeal, 1.2f, 3.f },
 	// Stone
-	{ "pebble", FxRockThrow, FxRock, nullptr, FxRockHit, nullptr, 0.6f },
-	{ "boulder_toss", FxRockThrow, FxRock, nullptr, FxRockHit, nullptr, 1.f },
-	{ "crush", nullptr, nullptr, nullptr, FxSmash, nullptr, 1.3f },
-	{ "quake", nullptr, nullptr, FxShockwave, FxRoarWave, nullptr, 1.f },
-	{ "bulwark", nullptr, nullptr, nullptr, FxShieldOn, FxDeflect, 1.f },
-	{ "grit", nullptr, nullptr, nullptr, nullptr, FxPowerLoop, 1.f },
+	{ "pebble", FxRockThrow, FxRock, nullptr, FxRockHit, nullptr, 0.6f, 0.f },
+	{ "boulder_toss", FxRockThrow, FxRock, nullptr, FxRockHit, FxRockDust, 1.f, 1.5f },
+	{ "crush", FxSmashArc, nullptr, FxFistSlam, FxSmash, FxCrater, 1.3f, 2.5f },
+	{ "quake", FxRippleStart, nullptr, FxShockwave, FxRoarWave, FxRipple, 1.f, 2.5f },
+	{ "bulwark", FxStoneGlow, nullptr, nullptr, FxShieldOn, FxDeflect, 1.f, 3.f },
+	{ "grit", FxStoneSparks, nullptr, nullptr, FxGetGold, FxPowerLoop, 1.f, 3.f },
 	// Storm
-	{ "spark", nullptr, nullptr, FxLightning, FxZap, nullptr, 1.f },
-	{ "static_pop", nullptr, nullptr, nullptr, FxZap, nullptr, 0.7f },
-	{ "chain_lightning", nullptr, nullptr, FxLightning, FxZap, nullptr, 1.2f },
-	{ "thunderstorm", nullptr, nullptr, FxLightning, nullptr, nullptr, 1.4f },
-	{ "static_field", nullptr, nullptr, nullptr, FxZapBurst, nullptr, 1.f },
-	{ "static_charge", nullptr, nullptr, nullptr, nullptr, FxCharge, 1.f },
+	{ "spark", FxZapSmall, nullptr, FxLightning, FxZap, nullptr, 1.f, 0.f },
+	{ "static_pop", FxZapSmall, nullptr, nullptr, FxZap, nullptr, 0.7f, 0.f },
+	{ "chain_lightning", FxStormChargeUp, nullptr, FxLightning, FxZap, FxZapHold, 1.2f, 1.5f },
+	{ "thunderstorm", FxStormChargeUp, nullptr, FxLightning, FxZapBurst, FxEmbers, 1.4f, 3.f },
+	{ "static_field", FxZapSmall, nullptr, nullptr, FxZapBurst, FxZapHold, 1.f, 2.5f },
+	{ "static_charge", FxCharge, nullptr, nullptr, FxStormBuff, FxCharge, 1.f, 3.f },
 };
 
 UFXSystemAsset* LoadFx(const TCHAR* Path)
@@ -2420,7 +2518,8 @@ bool PlayParagonFx(UWorld* World, const CardDef& Card, const FPlan& Plan, const 
 		if (Linger)
 		{
 			const FVector Feet = T.Feet;
-			After(World, HitAt, [Linger, Feet, Scale](UWorld* W) { SpawnFor(W, Linger, Feet, FRotator::ZeroRotator, Scale, 2.5f); });
+			const float LingerTime = Fx->LingerTime > 0.f ? Fx->LingerTime : 2.5f;
+			After(World, HitAt, [Linger, Feet, Scale, LingerTime](UWorld* W) { SpawnFor(W, Linger, Feet, FRotator::ZeroRotator, Scale, LingerTime); });
 		}
 	}
 	// A real bolt and its impact replace the shape version; the rest add to it.

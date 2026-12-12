@@ -22,8 +22,8 @@ DECLARE_LOG_CATEGORY_EXTERN(LogSnowman, Log, All);
 
 namespace SnowmanVisuals
 {
-// Manny/Quinn: Unreal mannequins. The rest: KayKit Adventurers (CC0, Kay Lousberg),
-// imported under /Game/Characters/KayKit with retargeted mannequin animations.
+// Manny/Quinn: Unreal mannequins, the last resort. Knight..Rogue are old ids kept
+// for saved data; they map onto Paragon heroes (Greystone, Grux, Shinbi, Sparrow).
 enum class EBody : uint8 { Manny, Quinn, Knight, Barbarian, Mage, Rogue,
 	// Epic's free Paragon heroes (Fab), with the mannequin anims retargeted onto them.
 	Greystone, Countess, Kwang, Sparrow, Shinbi, Grux, Rampage, Minion };
