@@ -73,11 +73,12 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 		{ EZoneTheme::Haunted, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR, 9 },
 		{ EZoneTheme::Bright, Zone::Bright, L::BrightX, L::BrightY, L::BrightR, 9 },
 		{ EZoneTheme::Wilds, Zone::Wilds, 0.0, 0.0, 2600.0, 8 },
+		{ EZoneTheme::Desert, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 9 },
 	};
 
 	FRandomStream Rng(4242);
 	TArray<FVector2D> Taken;
-	int32 Counts[3] = { 0, 0, 0 };
+	int32 Counts[4] = { 0, 0, 0, 0 };
 	for (int32 PlanIndex = 0; PlanIndex < UE_ARRAY_COUNT(Plans); ++PlanIndex)
 	{
 		const FZonePlan& Plan = Plans[PlanIndex];
@@ -87,6 +88,11 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 			const double D = Plan.R * FMath::Sqrt(Rng.FRandRange(0.04f, 0.85f));
 			const FVector2D P(Plan.X + FMath::Cos(A) * D, Plan.Y + FMath::Sin(A) * D);
 			if (Gen.ZoneAt(P.X, P.Y) != Plan.Where || Gen.Zones(P.X, P.Y).City > 0.02)
+			{
+				continue;
+			}
+			// Keep the temple court clear (its bosses are inside).
+			if (FVector2D::Distance(P, FVector2D(terrain::TempleLayout::X, terrain::TempleLayout::Y)) < 170.0)
 			{
 				continue;
 			}
@@ -126,7 +132,7 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 			}
 		}
 	}
-	UE_LOG(LogSnowmanWorld, Log, TEXT("Zone encounters: %d haunted, %d sunmeadow, %d wilds"), Counts[0], Counts[1], Counts[2]);
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Zone encounters: %d haunted, %d sunmeadow, %d wilds, %d desert"), Counts[0], Counts[1], Counts[2], Counts[3]);
 }
 
 void ASnowmanZoneLife::SpawnWyvern(const ASnowmanTerrain& Terrain)

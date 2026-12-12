@@ -124,6 +124,15 @@ FTransform AEncounterActor::GetPlayerDuelSpot() const
 FVector AEncounterActor::GroundAt(const UWorld* World, const FVector& Point, const AActor* Ignore)
 {
 	if (!World) return Point;
+	FCollisionQueryParams ShortParams(TEXT("EncounterFloorNear"), false, Ignore);
+	FHitResult Near;
+	// Floor just below the point first, so rooms with roofs (the desert temple
+	// hall) and chambers under the ground (its lair) find their own floor
+	// instead of the roof or the surface above.
+	if (World->LineTraceSingleByChannel(Near, Point + FVector(0.f, 0.f, 300.f), Point - FVector(0.f, 0.f, 3000.f), ECC_WorldStatic, ShortParams))
+	{
+		return Near.ImpactPoint;
+	}
 	const bool bUnder = Point.Z < -10000.f;
 	const float Up = bUnder ? 400.f : 30000.f;
 	const float Down = bUnder ? 3000.f : 30000.f;

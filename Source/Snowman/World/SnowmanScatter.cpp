@@ -97,7 +97,7 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 				{
 					continue; // lakes and the start meadow stay clear
 				}
-				if (Gen->Zones(JX, JY).City > 0.15)
+				if (Gen->Zones(JX, JY).City > 0.15 || Gen->Zones(JX, JY).Desert > 0.35)
 				{
 					continue; // the city plateau has its own buildings
 				}

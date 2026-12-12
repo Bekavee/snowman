@@ -68,6 +68,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Root;
+	// Unbound post process: fixed exposure that opens up at night and underground,
+	// like eyes adjusting, so nights are dark in mood but still easy to read.
+	UPROPERTY()
+	TObjectPtr<class UPostProcessComponent> Exposure;
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> RainStreaks;
 	UPROPERTY()
@@ -114,6 +118,8 @@ private:
 
 	bool bEmbers = false;
 	float NightAmount = 0.f;
+	float NightExposure = 2.6f;   // extra stops at full night (-NightExposure=)
+	float ExposureNow = 0.f;
 	float Hour = 20.f;
 	float DayMinutes = 20.f; // Branden: 20 minute days
 };

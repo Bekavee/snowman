@@ -45,7 +45,7 @@ public:
 	// Which kind of creatures this fight uses (set before BeginPlay: spawn with
 	// SpawnActorDeferred, set Theme, then FinishSpawning). Underground fights
 	// count as Demon automatically.
-	enum class ETheme : uint8 { Wilds, Demon, Haunted, Bright, Peak };
+	enum class ETheme : uint8 { Wilds, Demon, Haunted, Bright, Peak, Desert };
 	ETheme Theme = ETheme::Wilds;
 	ETheme GetTheme() const { return IsUnderground() ? ETheme::Demon : Theme; }
 

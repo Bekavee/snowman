@@ -126,6 +126,7 @@ ZoneWeights Generator::Zones(double X, double Y) const
 	W.Peak = Disc(L::PeakX, L::PeakY, L::PeakR, 0.2);
 	const double CD = std::sqrt((X - L::CityX) * (X - L::CityX) + (Y - L::CityY) * (Y - L::CityY));
 	W.City = 1.0 - Smooth(L::CityR, L::CityR * 2.1, CD);
+	W.Desert = Disc(L::DesertX, L::DesertY, L::DesertR, 0.25);
 	return W;
 }
 
@@ -138,6 +139,7 @@ Zone Generator::ZoneAt(double X, double Y) const
 	if (W.Peak > Best) { Best = W.Peak; Z = Zone::Peak; }
 	if (W.Haunted > Best) { Best = W.Haunted; Z = Zone::Haunted; }
 	if (W.Bright > Best) { Best = W.Bright; Z = Zone::Bright; }
+	if (W.Desert > Best) { Best = W.Desert; Z = Zone::Desert; }
 	return Z;
 }
 
@@ -177,6 +179,23 @@ double Generator::Height(double X, double Y) const
 			Peak = Ledge + (Peak - Ledge) * 0.04; // flat summit
 		}
 		H = std::max(H, H * (1.0 - Cone) + Peak + 200.0 * Cone);
+	}
+
+	// Desert: wind-combed dunes with a few sandstone mesas, and a flat
+	// court around the temple.
+	if (Z.Desert > 0.0)
+	{
+		const double Ph = (X * 0.8 + Y * 0.6) / 55.0 + Fbm(X / 320.0 + 9.0, Y / 320.0 - 4.0, 3) * 3.0;
+		const double Crest = std::pow(1.0 - std::fabs(std::sin(Ph)), 1.6);
+		const double Dunes = Crest * 9.0 * (0.55 + 0.45 * Fbm(X / 600.0 - 2.0, Y / 600.0 + 6.0, 2)) + Fbm(X / 480.0, Y / 480.0, 3) * 14.0;
+		const double MesaN = Ridged(X / 900.0 + 13.0, Y / 900.0 - 7.0, 3);
+		const double Mesa = Smooth(0.62, 0.68, MesaN) * (45.0 + 25.0 * Fbm(X / 200.0, Y / 200.0, 2));
+		double DH = ZoneLayout::DesertGround + Dunes + Mesa;
+		double TX, TY;
+		TempleLayout::ToLocal(X, Y, TX, TY);
+		const double TD = std::sqrt(TX * TX + TY * TY);
+		DH = Lerp(DH, TempleLayout::Ground, 1.0 - Smooth(TempleLayout::FlatR, TempleLayout::FlatBlend, TD));
+		H = Lerp(H, DH, Smooth(0.0, 0.75, Z.Desert));
 	}
 
 	// City plateau.
@@ -265,6 +284,16 @@ Rgb Generator::Color(double X, double Y, double H, double Slope) const
 		C = Mix(C, Cobble, Smooth(0.5, 0.95, Z.City));
 	}
 
+	if (Z.Desert > 0.0)
+	{
+		// Pale gold sand with ochre ripples; sandstone on mesa cliffs.
+		Rgb Sand = Mix(Rgb{ 0.70f, 0.55f, 0.36f }, Rgb{ 0.60f, 0.43f, 0.27f }, Smooth(0.35, 0.75, A * 0.5 + B * 0.5));
+		Sand = Mix(Sand, Rgb{ 0.76f, 0.62f, 0.43f }, Smooth(0.55, 0.85, Fine) * 0.5);
+		const Rgb Sandstone = Mix(Rgb{ 0.55f, 0.36f, 0.22f }, Rgb{ 0.45f, 0.30f, 0.20f }, Smooth(0.4, 0.7, B));
+		Sand = Mix(Sand, Sandstone, Smooth(0.2, 0.42, Slope));
+		C = Mix(C, Sand, Smooth(0.0, 0.7, Z.Desert));
+	}
+
 	// Some regions are much darker (deep woods), and it gets a little brighter up high.
 	const float Dim = static_cast<float>((1.0 - 0.45 * Gloom(X, Y, H)) * (1.0 + 0.12 * Smooth(300.0, 700.0, H)));
 	C = { C.R * Dim, C.G * Dim, C.B * Dim };
@@ -279,8 +308,38 @@ double Generator::Gloom(double X, double Y, double H) const
 {
 	const ZoneWeights Z = Zones(X, Y);
 	double Region = Smooth(0.0, 0.35, Fbm(X / 2200.0 - 21.0, Y / 2200.0 + 33.0, 3));
-	Region = std::max(Region, Z.Haunted * 0.9) * (1.0 - Z.Bright) * (1.0 - Z.City);
+	Region = std::max(Region, Z.Haunted * 0.9) * (1.0 - Z.Bright) * (1.0 - Z.City) * (1.0 - Z.Desert);
 	return Region * (1.0 - Smooth(60.0, 380.0, H) * (1.0 - Z.Haunted * 0.7));
+}
+
+double TempleLayout::Yaw()
+{
+	return std::atan2(-Y, -X);
+}
+
+void TempleLayout::ToLocal(double WX, double WY, double& LX, double& LY)
+{
+	const double C = std::cos(Yaw()), S = std::sin(Yaw());
+	const double DX = WX - X, DY = WY - Y;
+	LX = DX * C + DY * S;
+	LY = -DX * S + DY * C;
+}
+
+void TempleLayout::ToWorld(double LX, double LY, double& WX, double& WY)
+{
+	const double C = std::cos(Yaw()), S = std::sin(Yaw());
+	WX = X + LX * C - LY * S;
+	WY = Y + LX * S + LY * C;
+}
+
+bool TempleLayout::CutsGround(double WX, double WY, double Margin)
+{
+	double LX, LY;
+	ToLocal(WX, WY, LX, LY);
+	// The ramp passes through ground level where its floor is 0..RampHeight+1 below it.
+	const double XHi = HoleX1 + (0.0 - BaseTop) / RampSlope;                    // floor at ground
+	const double XLo = HoleX1 + (-(RampHeight + 1.0) - BaseTop) / RampSlope;    // ceiling at ground
+	return LX > XLo - Margin && LX < XHi + Margin && std::fabs(LY) < HoleHalfW + Margin;
 }
 
 int Generator::VertsPerSide() const
