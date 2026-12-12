@@ -60,6 +60,7 @@ public:
 
 	// The duel circle glows brighter while a duel is on.
 	void SetDueling(bool bOn);
+	float Darkness() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -76,6 +77,10 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USphereComponent> Ring;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USphereComponent> Aggro;
+	static constexpr float AggroRadius = 320.f;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USkeletalMeshComponent> BruteBody;
