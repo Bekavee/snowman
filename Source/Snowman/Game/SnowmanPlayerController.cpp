@@ -42,7 +42,26 @@ void ASnowmanPlayerController::StartDuel(AEncounterActor* Encounter)
 		return;
 	}
 	ActiveEncounter = Encounter;
-	Session = MakeShared<FDuelSession>(Profile->MakeCombatant(), Encounter->MakeEnemies(), static_cast<uint32>(FDateTime::Now().GetTicks() & 0xffffffff) + DuelCount++);
+	SnowmanDuel::Combatant Me = Profile->MakeCombatant();
+	// Test: -AutoCast=stoke,scorch,kindle fills the deck with those cards and
+	// plays them in order (each once its Focus is there), passing otherwise.
+	AutoCastIds.Reset();
+	AutoCastNext = 0;
+	AutoCastRound = -1;
+	FString AutoCast;
+	if (FParse::Value(FCommandLine::Get(), TEXT("AutoCast="), AutoCast, false))
+	{
+		AutoCast.ParseIntoArray(AutoCastIds, TEXT(","));
+		if (AutoCastIds.Num() > 0)
+		{
+			Me.Deck.clear();
+			for (int32 i = 0; i < 24; ++i)
+			{
+				Me.Deck.push_back(TCHAR_TO_UTF8(*AutoCastIds[i % AutoCastIds.Num()]));
+			}
+		}
+	}
+	Session = MakeShared<FDuelSession>(Me, Encounter->MakeEnemies(), static_cast<uint32>(FDateTime::Now().GetTicks() & 0xffffffff) + DuelCount++);
 	TWeakObjectPtr<ASnowmanPlayerController> WeakSelf(this);
 	Session->OnEventShown = [WeakSelf](const SnowmanDuel::DuelEvent& E)
 	{
@@ -100,6 +119,7 @@ void ASnowmanPlayerController::PlayerTick(float DeltaTime)
 	{
 		Session->Tick(DeltaTime);
 		UpdateHover();
+		TickAutoCast();
 		// Between rounds, show exactly what's on everyone.
 		if (Session->IsPlanning() || Session->IsFinished())
 		{
@@ -810,4 +830,56 @@ void ASnowmanPlayerController::SpawnFirstEncounter()
 			}), 1.5f, false);
 		}
 	}
+}
+
+void ASnowmanPlayerController::TickAutoCast()
+{
+	if (AutoCastIds.Num() == 0 || !Session.IsValid() || !Session->IsPlanning())
+	{
+		return;
+	}
+	const SnowmanDuel::Duel& D = Session->GetDuel();
+	if (Session->IsTargeting())
+	{
+		for (int32 i = 0; i < (int32)D.GetCombatants().size(); ++i)
+		{
+			if (i != Session->GetPlayerIndex() && Session->IsValidTarget(i))
+			{
+				Session->ClickCombatant(i);
+				return;
+			}
+		}
+		if (Session->IsValidTarget(Session->GetPlayerIndex()))
+		{
+			Session->ClickCombatant(Session->GetPlayerIndex());
+		}
+		return;
+	}
+	// Leave a moment of each plan phase on screen, then act once per round.
+	if (D.GetRound() == AutoCastRound || Session->GetTimeLeft() > SnowmanDuel::TurnSeconds - 1.5f)
+	{
+		return;
+	}
+	AutoCastRound = D.GetRound();
+	const int32 Me = Session->GetPlayerIndex();
+	const SnowmanDuel::Combatant& C = D.Get(Me);
+	const std::string Want = TCHAR_TO_UTF8(*AutoCastIds[AutoCastNext % AutoCastIds.Num()]);
+	for (int32 h = 0; h < (int32)C.Hand.size(); ++h)
+	{
+		if (C.Hand[h] != Want)
+		{
+			continue;
+		}
+		const SnowmanDuel::CardDef* Card = SnowmanDuel::CardLibrary::Get().Find(Want);
+		if (Card && D.CostFor(Me, *Card) <= C.Focus)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("AutoCast: round %d plays %s at %.1f s"), D.GetRound(), *AutoCastIds[AutoCastNext % AutoCastIds.Num()], GetWorld()->GetTimeSeconds());
+			++AutoCastNext;
+			Session->ClickCard(h);
+			return;
+		}
+		break;
+	}
+	UE_LOG(LogTemp, Warning, TEXT("AutoCast: round %d passes (focus %d) at %.1f s"), D.GetRound(), C.Focus, GetWorld()->GetTimeSeconds());
+	Session->Pass();
 }

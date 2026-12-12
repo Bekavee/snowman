@@ -58,6 +58,11 @@ private:
 	FVector FeetOf(int32 CombatantIndex) const;
 	FVector CastPointOf(int32 CombatantIndex) const;
 	SnowmanVisuals::EWeapon WeaponFor(int32 CombatantIndex) const;
+	// Test: -AutoCast=card,card... plays those cards in order.
+	void TickAutoCast();
+	TArray<FString> AutoCastIds;
+	int32 AutoCastNext = 0;
+	int32 AutoCastRound = -1;
 	void SpawnAuras();
 	void UpdateHover();
 	void SyncAura(int32 CombatantIndex);
