@@ -104,7 +104,23 @@ public:
 	// darker; it lifts toward the mountains.
 	double Gloom(double X, double Y, double H) const;
 
+	// Dirt trails: they leave the start camp, wind through the valleys (routed
+	// around steep ground and water) and split off toward each zone, sharing
+	// the trunk where they can. Distance in meters to the nearest trail center.
+	double TrailDistance(double X, double Y) const;
+	static constexpr double TrailHalfWidth = 4.0;  // packed dirt
+	static constexpr double TrailEdge = 9.0;       // worn grass fades out by here
+	const std::vector<std::vector<double>>& TrailLines() const { return Trails; } // x,y pairs
+
 private:
+	void BuildTrails();
+	std::vector<std::vector<double>> Trails;            // each trail: x0,y0,x1,y1,...
+	std::vector<std::vector<int>> TrailBuckets;         // segment ids per bucket
+	struct Seg { double AX, AY, BX, BY; };
+	std::vector<Seg> TrailSegs;
+	static constexpr double BucketSize = 64.0;
+	int BucketsPerSide = 0;
+
 	double Noise(double X, double Y) const;              // gradient noise, about -1..1
 	double Ridged(double X, double Y, int Octaves) const; // 0..1, sharp crests
 	double MountainMask(double X, double Y) const;        // 0..1, where ranges rise

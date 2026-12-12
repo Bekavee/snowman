@@ -36,6 +36,10 @@
 #include "Materials/MaterialExpressionSine.h"
 #include "Materials/MaterialExpressionTime.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
+#include "Materials/MaterialExpressionCameraVectorWS.h"
+#include "Materials/MaterialExpressionComponentMask.h"
+#include "Materials/MaterialExpressionCustom.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
 #endif
 
 namespace
@@ -157,6 +161,142 @@ UMaterialInterface* PrecipMaterial()
 	return Cached.Get();
 }
 
+// Sky materials, built from one HLSL snippet each. Shared inputs: Color, Color2,
+// Opacity, Shape, Twinkle (scalars/vectors), N (vertex normal), V (view ray from
+// the camera to the pixel), T (time), R (per-instance random).
+enum class ESkyMat : uint8 { Glow, Moon, Dome };
+
+UMaterialInterface* SkyMaterial(ESkyMat Kind)
+{
+	static TStrongObjectPtr<UMaterialInterface> Cached[3];
+	static bool bTried[3] = { false, false, false };
+	const int32 Idx = static_cast<int32>(Kind);
+	if (Cached[Idx].IsValid() || bTried[Idx])
+	{
+		return Cached[Idx].Get();
+	}
+	bTried[Idx] = true;
+#if WITH_EDITOR
+	using snowman_world::NewExpr;
+	static const TCHAR* Names[] = { TEXT("M_SnowmanSkyGlow"), TEXT("M_SnowmanMoon"), TEXT("M_SnowmanSkyDome") };
+	UMaterial* Mat = NewObject<UMaterial>(GetTransientPackage(), Names[Idx]);
+	Mat->BlendMode = Kind == ESkyMat::Glow ? BLEND_Additive : BLEND_Translucent;
+	Mat->SetShadingModel(MSM_Unlit);
+	Mat->bUsedWithInstancedStaticMeshes = true;
+	Mat->TwoSided = Kind == ESkyMat::Dome;
+
+	auto Scalar = [Mat](const TCHAR* Name, float Default)
+	{
+		UMaterialExpressionScalarParameter* P = NewExpr<UMaterialExpressionScalarParameter>(Mat);
+		P->ParameterName = Name;
+		P->DefaultValue = Default;
+		return P;
+	};
+	auto Vector = [Mat](const TCHAR* Name, const FLinearColor& Default)
+	{
+		UMaterialExpressionVectorParameter* P = NewExpr<UMaterialExpressionVectorParameter>(Mat);
+		P->ParameterName = Name;
+		P->DefaultValue = Default;
+		return P;
+	};
+	UMaterialExpressionCustom* Emit = NewExpr<UMaterialExpressionCustom>(Mat);
+	Emit->OutputType = CMOT_Float4;
+	Emit->Description = TEXT("Sky");
+	// Facing: 1 at the centre of a sphere as seen from the camera, 0 at its rim.
+	static const TCHAR* Header = TEXT(R"HLSL(
+float3 v = -normalize(V);
+float facing = saturate(dot(-v, normalize(N)));
+)HLSL");
+	FString Body;
+	switch (Kind)
+	{
+	case ESkyMat::Glow:
+		// Soft round glow (stars, star clouds, moon halos), optional twinkle.
+		Body = TEXT(R"HLSL(
+float tw = lerp(1.0, 0.6 + 0.4 * sin(T * (1.3 + R * 3.1) + R * 47.0), Twinkle);
+float a = pow(facing, Shape) * Opacity * tw;
+return float4(Color.rgb * a, 1);
+)HLSL");
+		break;
+	case ESkyMat::Moon:
+		// A moon disc: darker grey seas and bright highlands from value noise on
+		// the surface normal, craters as small dark spots, and limb darkening.
+		Body = TEXT(R"HLSL(
+float3 p = normalize(N) * 3.0 + Shape;
+float n = 0.0; float amp = 0.55; float tot = 0.0;
+for (int o = 0; o < 5; o++)
+{
+	float3 i = floor(p); float3 f = frac(p); f = f * f * (3.0 - 2.0 * f);
+	float h000 = frac(sin(dot(i + float3(0,0,0), float3(127.1, 311.7, 74.7))) * 43758.5453);
+	float h100 = frac(sin(dot(i + float3(1,0,0), float3(127.1, 311.7, 74.7))) * 43758.5453);
+	float h010 = frac(sin(dot(i + float3(0,1,0), float3(127.1, 311.7, 74.7))) * 43758.5453);
+	float h110 = frac(sin(dot(i + float3(1,1,0), float3(127.1, 311.7, 74.7))) * 43758.5453);
+	float h001 = frac(sin(dot(i + float3(0,0,1), float3(127.1, 311.7, 74.7))) * 43758.5453);
+	float h101 = frac(sin(dot(i + float3(1,0,1), float3(127.1, 311.7, 74.7))) * 43758.5453);
+	float h011 = frac(sin(dot(i + float3(0,1,1), float3(127.1, 311.7, 74.7))) * 43758.5453);
+	float h111 = frac(sin(dot(i + float3(1,1,1), float3(127.1, 311.7, 74.7))) * 43758.5453);
+	float val = lerp(lerp(lerp(h000, h100, f.x), lerp(h010, h110, f.x), f.y), lerp(lerp(h001, h101, f.x), lerp(h011, h111, f.x), f.y), f.z);
+	n += val * amp; tot += amp; amp *= 0.5; p *= 2.13;
+}
+n /= tot;
+float seas = smoothstep(0.42, 0.62, n);
+float albedo = lerp(1.0, 0.62, seas) * (0.88 + 0.24 * frac(sin(dot(floor(normalize(N) * 40.0), float3(12.9, 78.2, 37.7))) * 43758.5));
+float limb = 0.45 + 0.55 * pow(facing, 0.45);
+float edge = smoothstep(0.0, 0.08, facing);
+return float4(Color.rgb * albedo * limb, Opacity * edge);
+)HLSL");
+		break;
+	case ESkyMat::Dome:
+		// Night sky backdrop: deep violet overhead, a paler blue glow near the horizon.
+		Body = TEXT(R"HLSL(
+float up = saturate(v.z);
+float horizon = pow(1.0 - up, Shape);
+float3 c = lerp(Color.rgb, Color2.rgb, horizon);
+return float4(c, Opacity);
+)HLSL");
+		break;
+	}
+	Emit->Code = FString(Header) + Body;
+	Emit->Inputs.Reset();
+	auto AddIn = [Emit](const TCHAR* Name, UMaterialExpression* From)
+	{
+		FCustomInput In;
+		In.InputName = Name;
+		In.Input.Connect(0, From);
+		Emit->Inputs.Add(In);
+	};
+	// Camera vector points from the pixel back to the camera; the HLSL flips it.
+	UMaterialExpressionCameraVectorWS* View = NewExpr<UMaterialExpressionCameraVectorWS>(Mat);
+	AddIn(TEXT("Color"), Vector(TEXT("Color"), FLinearColor::White));
+	AddIn(TEXT("Color2"), Vector(TEXT("Color2"), FLinearColor::Black));
+	AddIn(TEXT("Opacity"), Scalar(TEXT("Opacity"), 1.f));
+	AddIn(TEXT("Shape"), Scalar(TEXT("Shape"), 1.f));
+	AddIn(TEXT("Twinkle"), Scalar(TEXT("Twinkle"), 0.f));
+	AddIn(TEXT("N"), NewExpr<UMaterialExpressionVertexNormalWS>(Mat));
+	AddIn(TEXT("V"), View);
+	AddIn(TEXT("T"), NewExpr<UMaterialExpressionTime>(Mat));
+	AddIn(TEXT("R"), NewExpr<UMaterialExpressionPerInstanceRandom>(Mat));
+
+	UMaterialExpressionComponentMask* Rgb = NewExpr<UMaterialExpressionComponentMask>(Mat);
+	Rgb->Input.Connect(0, Emit);
+	Rgb->R = Rgb->G = Rgb->B = 1;
+	Rgb->A = 0;
+	UMaterialExpressionComponentMask* Alpha = NewExpr<UMaterialExpressionComponentMask>(Mat);
+	Alpha->Input.Connect(0, Emit);
+	Alpha->R = Alpha->G = Alpha->B = 0;
+	Alpha->A = 1;
+	Mat->GetEditorOnlyData()->EmissiveColor.Connect(0, Rgb);
+	if (Kind != ESkyMat::Glow)
+	{
+		Mat->GetEditorOnlyData()->Opacity.Connect(0, Alpha);
+	}
+	Mat->PreEditChange(nullptr);
+	Mat->PostEditChange();
+	Cached[Idx].Reset(Mat);
+#endif
+	return Cached[Idx].Get();
+}
+
 bool ParseWeather(const FString& Name, ESnowmanWeather& Out)
 {
 	struct FWeatherName { const TCHAR* Key; ESnowmanWeather Value; };
@@ -223,6 +363,17 @@ ASnowmanWeather::ASnowmanWeather()
 	BigMoon = MakeMoon(TEXT("BigMoon"), Sphere.Object);
 	SmallMoon = MakeMoon(TEXT("SmallMoon"), Sphere.Object);
 	SkyDome = MakeMoon(TEXT("SkyDome"), Sphere.Object);
+	BigHalo = MakeMoon(TEXT("BigHalo"), Sphere.Object);
+	SmallHalo = MakeMoon(TEXT("SmallHalo"), Sphere.Object);
+
+	RedMoonLight = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("RedMoonLight"));
+	RedMoonLight->SetupAttachment(Root);
+	RedMoonLight->SetMobility(EComponentMobility::Movable);
+	RedMoonLight->SetCastShadows(false);
+	RedMoonLight->SetIntensity(0.f);
+	RedMoonLight->SetLightColor(FLinearColor(1.f, 0.32f, 0.26f));
+	RedMoonLight->SetAtmosphereSunLight(false);
+	RedMoonLight->SetVolumetricScatteringIntensity(0.4f);
 }
 
 void ASnowmanWeather::FillBox(UInstancedStaticMeshComponent* Comp, int32 Count, float HalfSize, float Height)
@@ -259,6 +410,25 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 		S.AutoExposureApplyPhysicalCameraExposure = false;
 		S.bOverride_AutoExposureBias = true;
 		S.AutoExposureBias = 0.f;
+		// A more photographic finish: bloom only on truly bright things (no
+		// screen-wide glow from emissive circles at night), real ambient
+		// occlusion in creases, a gentle vignette and a touch of contrast.
+		S.bOverride_BloomIntensity = true;
+		S.BloomIntensity = 0.35f;
+		S.bOverride_BloomThreshold = true;
+		S.BloomThreshold = 1.5f;
+		S.bOverride_AmbientOcclusionIntensity = true;
+		S.AmbientOcclusionIntensity = 0.7f;
+		S.bOverride_AmbientOcclusionRadius = true;
+		S.AmbientOcclusionRadius = 120.f;
+		S.bOverride_VignetteIntensity = true;
+		S.VignetteIntensity = 0.3f;
+		S.bOverride_ColorContrast = true;
+		S.ColorContrast = FVector4(1.06f, 1.06f, 1.06f, 1.f);
+		S.bOverride_ColorSaturation = true;
+		S.ColorSaturation = FVector4(1.05f, 1.05f, 1.05f, 1.f);
+		S.bOverride_LensFlareIntensity = true;
+		S.LensFlareIntensity = 0.f;
 	}
 	Exposure->RegisterComponent();
 	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It) { SunActor = *It; break; }
@@ -310,10 +480,22 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 		// No fog past 10 km, so the stars, star clouds and moons (12-15 km out)
 		// aren't hidden behind it. The map itself is only 8 km across.
 		FogActor->GetComponent()->SetFogCutoffDistance(1000000.f);
+		FogFalloff = FMath::Max(FogActor->GetComponent()->FogHeightFalloff, 0.2f);
 	}
 	if (SunActor.IsValid())
 	{
 		SunColor = SunActor->GetLightComponent()->GetLightColor();
+		// Realistic sun: shadows reach further out, a soft sun disc, tiny contact
+		// shadows under feet and grass, and god rays through the haze.
+		if (UDirectionalLightComponent* Dir = Cast<UDirectionalLightComponent>(SunActor->GetLightComponent()))
+		{
+			Dir->SetMobility(EComponentMobility::Movable);
+			Dir->DynamicShadowDistanceMovableLight = 30000.f;
+			Dir->DynamicShadowCascades = 4;
+			Dir->ContactShadowLength = 0.03f;
+			Dir->SetVolumetricScatteringIntensity(1.2f);
+			Dir->MarkRenderStateDirty();
+		}
 	}
 
 	if (UMaterialInterface* Base = PrecipMaterial())
@@ -366,33 +548,56 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 		Fireflies->AddInstances(F, false);
 	}
 
-	// Night sky: stars on a dome, and two moons (a big pale one and a small violet one).
-	if (UMaterialInterface* Base = PrecipMaterial())
+	// Night sky: a soft-glow starfield that twinkles, soft star clouds, a
+	// gradient backdrop and two moon discs with surface detail and halos.
 	{
-		auto StillGlow = [this, Base](const FLinearColor& Color)
+		UMaterialInterface* Glow = SkyMaterial(ESkyMat::Glow);
+		UMaterialInterface* MoonBase = SkyMaterial(ESkyMat::Moon);
+		UMaterialInterface* DomeBase = SkyMaterial(ESkyMat::Dome);
+		auto GlowMat = [this, Glow](const FLinearColor& Color, float Shape, float Twinkle)
 		{
-			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
-			M->SetVectorParameterValue(TEXT("Color"), Color);
-			M->SetScalarParameterValue(TEXT("FallSpeed"), 0.f);
-			M->SetScalarParameterValue(TEXT("BoxHeight"), 1.f);
-			M->SetScalarParameterValue(TEXT("Sway"), 0.f);
-			M->SetScalarParameterValue(TEXT("Opacity"), 0.f);
+			UMaterialInstanceDynamic* M = Glow ? UMaterialInstanceDynamic::Create(Glow, this) : nullptr;
+			if (M)
+			{
+				M->SetVectorParameterValue(TEXT("Color"), Color);
+				M->SetScalarParameterValue(TEXT("Shape"), Shape);
+				M->SetScalarParameterValue(TEXT("Twinkle"), Twinkle);
+				M->SetScalarParameterValue(TEXT("Opacity"), 0.f);
+			}
 			return M;
 		};
-		StarMat = StillGlow(FLinearColor(12.f, 12.f, 14.f));
+		StarMat = GlowMat(FLinearColor(9.f, 9.5f, 12.f), 1.5f, 0.6f);
+		BrightStarMat = GlowMat(FLinearColor(22.f, 22.f, 26.f), 2.5f, 0.35f);
+		NebulaVioletMat = GlowMat(FLinearColor(0.55f, 0.32f, 1.5f), 2.2f, 0.f);
+		NebulaPinkMat = GlowMat(FLinearColor(1.6f, 0.45f, 0.9f), 2.5f, 0.f);
+		BigHaloMat = GlowMat(FLinearColor(0.35f, 0.6f, 1.6f), 3.5f, 0.f);
+		SmallHaloMat = GlowMat(FLinearColor(1.6f, 0.25f, 0.18f), 3.5f, 0.f);
 		Stars->SetMaterial(0, StarMat);
-		BigMoonMat = StillGlow(FLinearColor(2.2f, 3.6f, 8.f));   // blue moon
-		BigMoon->SetMaterial(0, BigMoonMat);
-		SmallMoonMat = StillGlow(FLinearColor(8.f, 1.4f, 1.0f)); // red moon
-		SmallMoon->SetMaterial(0, SmallMoonMat);
-		BrightStarMat = StillGlow(FLinearColor(25.f, 25.f, 28.f));
-		SkyDomeMat = StillGlow(FLinearColor(0.016f, 0.014f, 0.05f));
-		SkyDome->SetMaterial(0, SkyDomeMat);
 		BrightStars->SetMaterial(0, BrightStarMat);
-		NebulaVioletMat = StillGlow(FLinearColor(1.0f, 0.65f, 2.6f));
 		NebulaViolet->SetMaterial(0, NebulaVioletMat);
-		NebulaPinkMat = StillGlow(FLinearColor(3.2f, 1.0f, 1.8f));
 		NebulaPink->SetMaterial(0, NebulaPinkMat);
+		BigHalo->SetMaterial(0, BigHaloMat);
+		SmallHalo->SetMaterial(0, SmallHaloMat);
+		if (MoonBase)
+		{
+			BigMoonMat = UMaterialInstanceDynamic::Create(MoonBase, this);   // blue moon
+			BigMoonMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(2.4f, 3.6f, 7.f));
+			BigMoonMat->SetScalarParameterValue(TEXT("Shape"), 3.7f);
+			BigMoon->SetMaterial(0, BigMoonMat);
+			SmallMoonMat = UMaterialInstanceDynamic::Create(MoonBase, this); // red moon
+			SmallMoonMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(7.f, 1.5f, 1.0f));
+			SmallMoonMat->SetScalarParameterValue(TEXT("Shape"), 11.2f);
+			SmallMoon->SetMaterial(0, SmallMoonMat);
+		}
+		if (DomeBase)
+		{
+			SkyDomeMat = UMaterialInstanceDynamic::Create(DomeBase, this);
+			SkyDomeMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.010f, 0.009f, 0.035f));  // zenith
+			SkyDomeMat->SetVectorParameterValue(TEXT("Color2"), FLinearColor(0.035f, 0.04f, 0.085f)); // horizon glow
+			SkyDomeMat->SetScalarParameterValue(TEXT("Shape"), 4.f);
+			SkyDomeMat->SetScalarParameterValue(TEXT("Opacity"), 0.f);
+			SkyDome->SetMaterial(0, SkyDomeMat);
+		}
 	}
 	{
 		TArray<FTransform> Xf;
@@ -430,9 +635,9 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 		// pink-violet core where it's densest.
 		TArray<FTransform> Violet, Pink;
 		const float NebulaDist = StarDistance * 1.02f;
-		for (int32 I = 0; I < 520; ++I)
+		for (int32 I = 0; I < 900; ++I)
 		{
-			Violet.Add(FTransform(FRotator::ZeroRotator, BandDir(0.22f) * NebulaDist, FVector(Rng.FRandRange(500.f, 1500.f))));
+			Violet.Add(FTransform(FRotator::ZeroRotator, BandDir(0.2f) * NebulaDist, FVector(Rng.FRandRange(500.f, 1700.f))));
 		}
 		const float CoreT = 0.9f;
 		const FVector Core = UpperDir((BandA * FMath::Cos(CoreT) + BandB * FMath::Sin(CoreT)).GetSafeNormal());
@@ -449,6 +654,13 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 	SkyDome->SetRelativeScale3D(FVector(-StarDistance * 2.1f / 100.f, StarDistance * 2.1f / 100.f, StarDistance * 2.1f / 100.f));
 	SkyDome->SetTranslucentSortPriority(-10);
 	SmallMoon->SetRelativeScale3D(FVector(MoonDistance * 0.1f / 100.f));
+	BigHalo->SetRelativeScale3D(FVector(MoonDistance * 0.15f * 3.2f / 100.f));
+	SmallHalo->SetRelativeScale3D(FVector(MoonDistance * 0.1f * 3.2f / 100.f));
+	// Draw order, back to front: backdrop, star clouds and stars, halos, moons.
+	BigHalo->SetTranslucentSortPriority(1);
+	SmallHalo->SetTranslucentSortPriority(1);
+	BigMoon->SetTranslucentSortPriority(2);
+	SmallMoon->SetTranslucentSortPriority(2);
 
 	float StartHour = 20.f;
 	if (FParse::Value(FCommandLine::Get(), TEXT("Time="), StartHour))
@@ -697,6 +909,13 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		Light->SetIntensity(Intensity + Flash * 25.f);
 		Light->SetLightColor(Flash > 0.f ? FLinearColor(0.75f, 0.82f, 1.f) : Color);
 	}
+	if (RedMoonLight)
+	{
+		// The red moon adds a faint warm rim from its own side of the sky.
+		const float RedUp = FMath::SmoothStep(0.f, 10.f, SmallElev);
+		RedMoonLight->SetWorldRotation((-SkyDir(FMath::Max(SmallElev, 2.f), SmallAz)).Rotation());
+		RedMoonLight->SetIntensity(bUnderground ? 0.f : 0.6f * Night * RedUp * (1.f - 0.7f * Clouds) * (1.f - 0.5f * Haunted));
+	}
 	if (ASkyLight* Sky = SkyActor.Get())
 	{
 		// The sky light isn't blocked by rock, so turn it almost off underground.
@@ -714,7 +933,10 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	// walk into a cave doesn't snap.
 	if (Exposure)
 	{
-		const float Target = FMath::Lerp(DayExposure, NightExposure * (1.f - 0.25f * Haunted), Night) + (bUnderground ? 1.5f : 0.f);
+		// Underground: the hellish cavern is lit by lava and fire, so it needs
+		// less help than the sealed desert lair (and lava mustn't blow out).
+		const float Below = bUnderground ? (bHell ? 0.8f : 1.5f) : 0.f;
+		const float Target = (bUnderground ? DayExposure : FMath::Lerp(DayExposure, NightExposure * (1.f - 0.25f * Haunted), Night)) + Below;
 		ExposureNow = FMath::FInterpTo(ExposureNow, Target, DeltaSeconds, 1.5f);
 		Exposure->Settings.AutoExposureBias = ExposureNow;
 	}
@@ -756,8 +978,8 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	const float SkyClear = (1.f - Clouds) * Night;
 	if (StarMat) { StarMat->SetScalarParameterValue(TEXT("Opacity"), SkyClear); }
 	if (BrightStarMat) { BrightStarMat->SetScalarParameterValue(TEXT("Opacity"), SkyClear); }
-	if (NebulaVioletMat) { NebulaVioletMat->SetScalarParameterValue(TEXT("Opacity"), 0.09f * SkyClear); }
-	if (NebulaPinkMat) { NebulaPinkMat->SetScalarParameterValue(TEXT("Opacity"), 0.11f * SkyClear); }
+	if (NebulaVioletMat) { NebulaVioletMat->SetScalarParameterValue(TEXT("Opacity"), 0.06f * SkyClear); }
+	if (NebulaPinkMat) { NebulaPinkMat->SetScalarParameterValue(TEXT("Opacity"), 0.08f * SkyClear); }
 	if (SkyDomeMat) { SkyDomeMat->SetScalarParameterValue(TEXT("Opacity"), Night); }
 	SkyDome->SetVisibility(Night > 0.01f && !bUnderground);
 	SkyDome->SetWorldLocation(Cam);
@@ -767,38 +989,61 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		SkyPart->SetWorldLocation(Cam);
 	}
 	const float MoonShow = Night * (1.f - 0.85f * Clouds);
-	BigMoon->SetWorldLocation(Cam + SkyDir(BigElev, BigAz) * MoonDistance);
-	SmallMoon->SetWorldLocation(Cam + SkyDir(SmallElev, SmallAz) * MoonDistance);
+	const FVector BigAt = Cam + SkyDir(BigElev, BigAz) * MoonDistance;
+	const FVector SmallAt = Cam + SkyDir(SmallElev, SmallAz) * MoonDistance;
+	BigMoon->SetWorldLocation(BigAt);
+	SmallMoon->SetWorldLocation(SmallAt);
+	BigHalo->SetWorldLocation(BigAt);
+	SmallHalo->SetWorldLocation(SmallAt);
 	if (BigMoonMat) { BigMoonMat->SetScalarParameterValue(TEXT("Opacity"), MoonShow); }
 	if (SmallMoonMat) { SmallMoonMat->SetScalarParameterValue(TEXT("Opacity"), MoonShow); }
-	BigMoon->SetVisibility(MoonShow > 0.01f && BigElev > -5.f);
-	SmallMoon->SetVisibility(MoonShow > 0.01f && SmallElev > -5.f);
+	if (BigHaloMat) { BigHaloMat->SetScalarParameterValue(TEXT("Opacity"), 0.5f * MoonShow); }
+	if (SmallHaloMat) { SmallHaloMat->SetScalarParameterValue(TEXT("Opacity"), 0.5f * MoonShow); }
+	const bool bBigUp = MoonShow > 0.01f && BigElev > -5.f && !bUnderground;
+	const bool bSmallUp = MoonShow > 0.01f && SmallElev > -5.f && !bUnderground;
+	BigMoon->SetVisibility(bBigUp);
+	SmallMoon->SetVisibility(bSmallUp);
+	BigHalo->SetVisibility(bBigUp);
+	SmallHalo->SetVisibility(bSmallUp);
 
 	if (AExponentialHeightFog* FogA = FogActor.Get())
 	{
 		UExponentialHeightFogComponent* Fog = FogA->GetComponent();
 		// Low mist thickens at night.
 		// Volumetric fog: lamps and campfires glow through the mist at night.
-		Fog->SetVolumetricFog(true);
+		// By day it only made a milky veil right in front of the camera, so it's
+		// on at night, underground and in the Haunted Forest.
+		const bool bVolumetric = bUnderground || Night > 0.3f || Haunted > 0.2f;
+		if (Fog->bEnableVolumetricFog != bVolumetric)
+		{
+			Fog->SetVolumetricFog(bVolumetric);
+		}
 		Fog->SetVolumetricFogScatteringDistribution(0.4f);
-		Fog->SetVolumetricFogExtinctionScale(1.2f);
+		Fog->SetVolumetricFogExtinctionScale(bUnderground ? 1.f : 0.6f);
+		// Height fog is measured from the fog actor near the surface, so 1.4 km
+		// down it became a white-pink wall. Underground it's made flat (no height
+		// falloff) and thin enough that things 3 km away still show as silhouettes.
+		Fog->SetFogHeightFalloff(bUnderground ? 0.001f : FogFalloff);
+		Fog->SetFogMaxOpacity(bUnderground ? 0.92f : 0.85f);
 		if (bUnderground && !bHell)
 		{
 			// Dusty, still air in the sealed lair.
+			Fog->SetStartDistance(500.f);
 			Fog->SetFogDensity(0.004f);
 			Fog->SetFogInscatteringColor(FLinearColor(0.025f, 0.018f, 0.010f));
 		}
 		else if (bUnderground)
 		{
-			// Thin smoky red haze (height fog gets very dense this far down).
-			Fog->SetFogDensity(0.005f);
-			Fog->SetFogInscatteringColor(FLinearColor(0.035f, 0.007f, 0.002f));
+			// Dark smoky red haze, a little thicker low over the lava.
+			Fog->SetStartDistance(2000.f);
+			Fog->SetFogDensity(0.0035f);
+			Fog->SetFogInscatteringColor(FLinearColor(0.030f, 0.008f, 0.003f));
 		}
 		else
 		{
 			// Haunted forest: thick grey-violet fog. Bright meadows: thin golden haze.
 			// Clear up close everywhere except the Haunted Forest, where fog hugs you.
-			Fog->SetStartDistance(FMath::Lerp(30000.f, 1500.f, Haunted));
+			Fog->SetStartDistance(FMath::Lerp(40000.f, 1500.f, Haunted));
 			Fog->SetFogDensity(FogScale * L.Fog * FMath::Lerp(1.f, 1.2f, Night) * (1.f + 3.5f * Haunted) * (1.f - 0.5f * Bright) * (1.f + 0.6f * Desert));
 			// Night: a luminous blue-violet starlit haze, so the land stays readable.
 			FLinearColor FogC = FMath::Lerp(L.FogColor, FLinearColor(0.07f, 0.065f, 0.17f), Night);
