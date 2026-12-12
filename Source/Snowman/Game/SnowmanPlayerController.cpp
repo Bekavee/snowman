@@ -378,10 +378,10 @@ void ASnowmanPlayerController::StageDuel(AEncounterActor* Encounter)
 	// A camera off the player's shoulder that frames both sides of the ring.
 	const FVector Forward = Spot.GetRotation().GetForwardVector();
 	const FVector Right = Spot.GetRotation().GetRightVector();
-	const FVector Center = Encounter->GetActorLocation() + FVector(0.f, 0.f, 70.f) - Forward * 200.f;
-	const FVector NearPos = Spot.GetLocation() - Forward * 520.f - Right * 110.f + FVector(0.f, 0.f, 620.f); // higher, looking down over the circle
-	constexpr float DuelZoom = 1.5f; // Branden: 50% further out than NearPos
-	const FVector CamPos = Center + (NearPos - Center) * DuelZoom;
+	// High over the players' side, looking down across the whole circle so every
+	// socket, both teams and the cards over the middle are in view.
+	const FVector Center = Encounter->GetActorLocation() + FVector(0.f, 0.f, 40.f) + Forward * 120.f;
+	const FVector CamPos = Encounter->GetActorLocation() - Forward * 1500.f - Right * 120.f + FVector(0.f, 0.f, 1250.f);
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (ACameraActor* Cam = GetWorld()->SpawnActor<ACameraActor>(CamPos, (Center - CamPos).Rotation(), Params))
@@ -475,9 +475,11 @@ void ASnowmanPlayerController::OnDuelEvent(const SnowmanDuel::DuelEvent& E)
 			PlayOneShot(FigureFor(E.Target), EAnim::HitReact);
 		}
 		Burst(World, ChestOf(E.Target), Color, true, FString::Printf(TEXT("-%d"), E.Value));
+		SyncAura(E.Target);
 		break;
 	case EventKind::Heal:
 		Burst(World, ChestOf(E.Target), ElementColor(Element::Nature), false, FString::Printf(TEXT("+%d"), E.Value));
+		SyncAura(E.Target);
 		break;
 	case EventKind::Status:
 		if (E.Target >= 0)
@@ -665,7 +667,10 @@ void ASnowmanPlayerController::SyncAura(int32 CombatantIndex)
 		Look.bHex = C.NegativeAura.has_value();
 		Look.bBlessing = C.PositiveAura.has_value();
 		Look.bStun = C.Stunned;
-		Look.Tags = DescribeStatus(C, false);
+		// Nameplate over the head: name, health, then any effects.
+		const FString Effects = DescribeStatus(C, false);
+		Look.Tags = FString::Printf(TEXT("%s\n%d / %d"), UTF8_TO_TCHAR(C.Name.c_str()), Session->GetShownHp(CombatantIndex), C.MaxHp)
+			+ (Effects.IsEmpty() ? FString() : FString(TEXT("\n")) + Effects);
 	}
 	Aura->SetLook(Look);
 }

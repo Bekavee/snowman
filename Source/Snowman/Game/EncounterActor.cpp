@@ -13,8 +13,17 @@
 
 namespace
 {
-constexpr float EnemyLineX = 400.f;   // enemies stand this far ahead of the ring center
-constexpr float PlayerLineX = -790.f; // the player stands this far behind it
+// Fighter sockets: 5 per side on an arc around the ring center (the actor).
+// Players on the near side (-X), enemies on the far side (+X).
+constexpr float SocketRadius = 620.f;
+constexpr float SocketAngles[5] = { -52.f, -26.f, 0.f, 26.f, 52.f };
+constexpr int32 PlayerSocket = 2;                  // where you stand (middle)
+constexpr int32 EnemySockets[2] = { 1, 3 };        // the two enemies here
+FVector SocketPos(bool bEnemy, int32 Index)
+{
+	const float A = FMath::DegreesToRadians((bEnemy ? 0.f : 180.f) + SocketAngles[Index] * (bEnemy ? 1.f : -1.f));
+	return FVector(FMath::Cos(A) * SocketRadius, FMath::Sin(A) * SocketRadius, 0.f);
+}
 }
 
 AEncounterActor::AEncounterActor()
@@ -27,17 +36,18 @@ AEncounterActor::AEncounterActor()
 	Ring->SetGenerateOverlapEvents(true);
 	RootComponent = Ring;
 
-	auto MakeFigure = [this](const TCHAR* Name, float Y) -> USkeletalMeshComponent*
+	auto MakeFigure = [this](const TCHAR* Name, int32 Socket) -> USkeletalMeshComponent*
 	{
 		USkeletalMeshComponent* Mesh = CreateDefaultSubobject<USkeletalMeshComponent>(Name);
 		Mesh->SetupAttachment(Ring);
-		// Mannequins face +Y; yaw 90 turns them toward -X, the player's side.
-		Mesh->SetRelativeLocationAndRotation(FVector(EnemyLineX, Y, 0.f), FRotator(0.f, 90.f, 0.f));
+		// Mannequins face +Y; turn each one to face the ring's center.
+		const FVector P = SocketPos(true, Socket);
+		Mesh->SetRelativeLocationAndRotation(P, FRotator(0.f, (-P).Rotation().Yaw - 90.f, 0.f));
 		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		return Mesh;
 	};
-	BruteBody = MakeFigure(TEXT("BruteBody"), -175.f);
-	CallerBody = MakeFigure(TEXT("CallerBody"), 175.f);
+	BruteBody = MakeFigure(TEXT("BruteBody"), EnemySockets[0]);
+	CallerBody = MakeFigure(TEXT("CallerBody"), EnemySockets[1]);
 
 	auto MakeGlow = [this](const TCHAR* Name, USkeletalMeshComponent* Figure) -> UPointLightComponent*
 	{
@@ -54,7 +64,7 @@ AEncounterActor::AEncounterActor()
 
 	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
 	Label->SetupAttachment(Ring);
-	Label->SetRelativeLocation(FVector(EnemyLineX, 0.f, 290.f));
+	Label->SetRelativeLocation(FVector(SocketRadius, 0.f, 330.f));
 	Label->SetRelativeRotation(FRotator(0.f, 180.f, 0.f));
 	Label->SetHorizontalAlignment(EHTA_Center);
 	Label->SetWorldSize(32.f);
@@ -108,7 +118,7 @@ USkeletalMeshComponent* AEncounterActor::GetFigure(int32 EnemyIndex) const
 FTransform AEncounterActor::GetPlayerDuelSpot() const
 {
 	const FVector Forward = GetActorForwardVector().GetSafeNormal2D();
-	return FTransform(Forward.Rotation(), GroundAt(GetWorld(), GetActorLocation() + Forward * PlayerLineX, this));
+	return FTransform(Forward.Rotation(), GroundAt(GetWorld(), GetActorTransform().TransformPosition(SocketPos(false, PlayerSocket)), this));
 }
 
 FVector AEncounterActor::GroundAt(const UWorld* World, const FVector& Point, const AActor* Ignore)
@@ -131,7 +141,7 @@ float AEncounterActor::Unevenness(const UWorld* World, const FVector& Center, co
 	const FVector F = Forward.GetSafeNormal2D();
 	const FVector R(-F.Y, F.X, 0.f);
 	float Lo = TNumericLimits<float>::Max(), Hi = -TNumericLimits<float>::Max();
-	for (const FVector& P : { Center, Center + F * PlayerLineX, Center + F * EnemyLineX + R * 175.f, Center + F * EnemyLineX - R * 175.f })
+	for (const FVector& P : { Center, Center - F * SocketRadius, Center + F * SocketRadius + R * 300.f, Center + F * SocketRadius - R * 300.f, Center - R * 600.f, Center + R * 600.f })
 	{
 		const float Z = GroundAt(World, P).Z;
 		Lo = FMath::Min(Lo, Z);
@@ -173,7 +183,7 @@ void AEncounterActor::BuildCircle()
 {
 	// The duel circle: two rings, a slowly turning band of runes, a star in the
 	// middle and a small ring under each fighter's spot. All flat glowing bars.
-	const float CenterX = (EnemyLineX + PlayerLineX) * 0.5f;
+	const float CenterX = 0.f;
 	CircleRoot = NewObject<USceneComponent>(this);
 	CircleRoot->SetupAttachment(Ring);
 	CircleRoot->SetRelativeLocation(FVector(CenterX, 0.f, 2.f));
@@ -214,10 +224,25 @@ void AEncounterActor::BuildCircle()
 			CirclePart(RuneRing, (V0 + V1) * 0.5f, (V1 - V0).Rotation().Yaw, FVector(FVector::Dist(V0, V1) / 100.f, 0.04f, 0.02f), Ice, 2.f);
 		}
 	}
-	// Fighter spots, in each side's class color.
-	RingOf(CircleRoot, FVector(PlayerLineX - CenterX, 0.f, 1.f), 80.f, 20, 0.05f, SnowmanVisuals::ElementColor(SnowmanDuel::Element::Fire), 4.f);
-	RingOf(CircleRoot, FVector(EnemyLineX - CenterX, -175.f, 1.f), 80.f, 20, 0.05f, SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone), 4.f);
-	RingOf(CircleRoot, FVector(EnemyLineX - CenterX, 175.f, 1.f), 80.f, 20, 0.05f, SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm), 4.f);
+	// Ten fighter sockets, five a side, each a double ring: warm colors for the
+	// players' side, cold and dark for the enemies'. Empty ones glow dimmer.
+	const FLinearColor PlayerCols[5] = { FLinearColor(0.55f, 0.25f, 1.f), FLinearColor(0.2f, 0.45f, 1.f), FLinearColor(1.f, 0.45f, 0.1f), FLinearColor(0.1f, 0.85f, 0.9f), FLinearColor(0.3f, 0.95f, 0.35f) };
+	for (int32 i = 0; i < 5; ++i)
+	{
+		const bool bUsed = i == PlayerSocket;
+		const FVector P = SocketPos(false, i) + FVector(0.f, 0.f, 1.f);
+		RingOf(CircleRoot, P, 130.f, 34, 0.09f, PlayerCols[i], bUsed ? 6.f : 2.5f);
+		RingOf(CircleRoot, P, 105.f, 28, 0.03f, PlayerCols[i], bUsed ? 4.f : 1.5f);
+	}
+	for (int32 i = 0; i < 5; ++i)
+	{
+		const bool bUsed = i == EnemySockets[0] || i == EnemySockets[1];
+		const FLinearColor C = i == EnemySockets[0] ? SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone)
+			: i == EnemySockets[1] ? SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm) : FLinearColor(0.75f, 0.15f, 0.15f);
+		const FVector P = SocketPos(true, i) + FVector(0.f, 0.f, 1.f);
+		RingOf(CircleRoot, P, 130.f, 34, 0.09f, C, bUsed ? 6.f : 2.f);
+		RingOf(CircleRoot, P, 105.f, 28, 0.03f, C, bUsed ? 4.f : 1.2f);
+	}
 }
 
 void AEncounterActor::SetDueling(bool bOn)
