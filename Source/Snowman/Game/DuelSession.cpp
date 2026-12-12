@@ -1,4 +1,5 @@
 #include "DuelSession.h"
+#include "SpellFx.h"
 
 using namespace SnowmanDuel;
 
@@ -89,7 +90,16 @@ void FDuelSession::Tick(float DeltaSeconds)
 				OnEventShown(E);
 			}
 			// Card plays get a longer beat, small status lines a shorter one.
-			EventTimer += (E.Kind == EventKind::CardPlayed || E.Kind == EventKind::Result) ? SecondsPerEvent : SecondsPerEvent * 0.4f;
+			// Big spells get as long as their field animation needs to land.
+			float Beat = (E.Kind == EventKind::CardPlayed || E.Kind == EventKind::Result) ? SecondsPerEvent : SecondsPerEvent * 0.4f;
+			if (E.Kind == EventKind::CardPlayed)
+			{
+				if (const CardDef* Played = CardLibrary::Get().Find(E.CardId))
+				{
+					Beat = SpellFx::LeadTime(*Played, SecondsPerEvent);
+				}
+			}
+			EventTimer += Beat;
 			++Version;
 		}
 		return;

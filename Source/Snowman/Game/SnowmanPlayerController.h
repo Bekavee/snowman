@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "SnowmanVisuals.h"
 #include "SnowmanPlayerController.generated.h"
 
 class ACameraActor;
@@ -27,6 +28,9 @@ public:
 	// Called by the duel screen's Leave button once the duel is over.
 	void LeaveDuel();
 
+	// Shakes the duel camera; big spell impacts call this.
+	void AddShake(float Amount);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void PlayerTick(float DeltaTime) override;
@@ -40,6 +44,9 @@ private:
 	void OnDuelEvent(const SnowmanDuel::DuelEvent& E);
 	USkeletalMeshComponent* FigureFor(int32 CombatantIndex) const;
 	FVector ChestOf(int32 CombatantIndex) const;
+	FVector FeetOf(int32 CombatantIndex) const;
+	FVector CastPointOf(int32 CombatantIndex) const;
+	SnowmanVisuals::EWeapon WeaponFor(int32 CombatantIndex) const;
 	void SpawnFirstEncounter();
 	void ShowRacePicker();
 	void HideRacePicker();
@@ -50,4 +57,6 @@ private:
 	TWeakObjectPtr<AEncounterActor> ActiveEncounter;
 	TWeakObjectPtr<ACameraActor> DuelCamera;
 	uint32 DuelCount = 0;
+	float ShakeAmount = 0.f;
+	FVector CameraBase = FVector::ZeroVector;
 };

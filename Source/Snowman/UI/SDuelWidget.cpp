@@ -13,6 +13,7 @@
 #include "Widgets/SNullWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
+#include "Framework/Application/SlateApplication.h"
 
 using namespace SnowmanDuel;
 
@@ -20,14 +21,19 @@ namespace
 {
 FString Str(const std::string& S) { return UTF8_TO_TCHAR(S.c_str()); }
 
-FLinearColor RarityColor(Rarity R)
+// Card frames are colored by class. Only Legendary (Relic) cards stand apart, in gold.
+FLinearColor FrameColor(const CardDef& Card)
 {
-	switch (R)
+	if (Card.Legendary)
 	{
-	case Rarity::Uncommon: return FLinearColor(0.3f, 0.85f, 0.35f);
-	case Rarity::Rare: return FLinearColor(0.25f, 0.55f, 1.f);
-	case Rarity::Epic: return FLinearColor(0.7f, 0.3f, 1.f);
-	case Rarity::Legendary: return FLinearColor(1.f, 0.65f, 0.1f);
+		return FLinearColor(1.f, 0.78f, 0.18f);
+	}
+	switch (Card.Elem)
+	{
+	case Element::Fire: return FLinearColor(1.f, 0.42f, 0.05f);
+	case Element::Storm: return FLinearColor(0.45f, 0.4f, 1.f);
+	case Element::Nature: return FLinearColor(0.3f, 0.75f, 0.2f);
+	case Element::Stone: return FLinearColor(0.55f, 0.4f, 0.26f);
 	default: return FLinearColor(0.6f, 0.62f, 0.66f);
 	}
 }
@@ -79,7 +85,7 @@ FString StatusLine(const Combatant& C)
 TSharedRef<SWidget> CardFace(const CardDef& Card, int32 Cost, const FString& Footer, float S, bool bDim)
 {
 	const FLinearColor Elem = SnowmanVisuals::ElementColor(Card.Elem);
-	const FLinearColor Rare = Card.Legendary ? RarityColor(Rarity::Legendary) : RarityColor(Card.Rare);
+	const FLinearColor Rare = FrameColor(Card);
 	const FSlateBrush* Art = CardArt::Get(Str(Card.Id));
 
 	TSharedRef<SWidget> ArtWidget = Art
@@ -94,12 +100,12 @@ TSharedRef<SWidget> CardFace(const CardDef& Card, int32 Cost, const FString& Foo
 		SNew(SBorder)
 		.BorderImage(White())
 		.BorderBackgroundColor(Rare)
-		.Padding(3.f * S)
+		.Padding((Card.Legendary ? 5.f : 3.f) * S)
 		.ColorAndOpacity(bDim ? FLinearColor(0.45f, 0.45f, 0.5f, 1.f) : FLinearColor::White)
 		[
 			SNew(SBorder)
 			.BorderImage(White())
-			.BorderBackgroundColor(FLinearColor(0.035f, 0.04f, 0.06f, 1.f))
+			.BorderBackgroundColor(FLinearColor(0.03f, 0.035f, 0.05f, 1.f) + Rare * 0.09f)
 			.Padding(0.f)
 			[
 				SNew(SVerticalBox)
@@ -135,14 +141,22 @@ TSharedRef<SWidget> CardFace(const CardDef& Card, int32 Cost, const FString& Foo
 				// Rules text
 				+ SVerticalBox::Slot().FillHeight(1.f).Padding(5.f * S, 2.f * S)
 				[
-					Label(Str(Card.Text), 9.f * S, false, FLinearColor(0.85f, 0.87f, 0.9f))
+					SNew(SBox).VAlign(VAlign_Center)
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(Str(Card.Text)))
+						.Font(Font(11.f * S, true))
+						.ColorAndOpacity(FLinearColor(0.95f, 0.96f, 1.f))
+						.Justification(ETextJustify::Center)
+						.AutoWrapText(true)
+					]
 				]
-				// Footer: hotkey and rarity
+				// Footer: hotkey and class (or Legendary)
 				+ SVerticalBox::Slot().AutoHeight().Padding(5.f * S, 0.f, 5.f * S, 3.f * S)
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.f)[Label(Footer, 8.f * S, false, FLinearColor(0.6f, 0.65f, 0.75f), false)]
-					+ SHorizontalBox::Slot().AutoWidth()[Label(Card.Legendary ? TEXT("Relic") : UTF8_TO_TCHAR(RarityName(Card.Rare)), 8.f * S, true, Rare, false)]
+					+ SHorizontalBox::Slot().AutoWidth()[Label(Card.Legendary ? TEXT("LEGENDARY") : UTF8_TO_TCHAR(ElementName(Card.Elem)), 8.f * S, true, Rare, false)]
 				]
 			]
 		]
@@ -443,19 +457,36 @@ TSharedRef<SWidget> SDuelWidget::MakeCard(int32 HandIndex)
 	TWeakPtr<FDuelSession> Weak = Session;
 	const FString Footer = bRelic ? (C.RelicUsed ? FString(TEXT("Used")) : FString(TEXT("[R]"))) : FString::Printf(TEXT("[%d]"), HandIndex + 1);
 
-	return SNew(SButton)
-		.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
-		.ContentPadding(FMargin(0.f))
-		.IsEnabled(bUsable)
-		.ToolTipText(FText::FromString(Str(Card->Text)))
-		.OnClicked_Lambda([Weak, HandIndex]()
-		{
-			if (TSharedPtr<FDuelSession> P = Weak.Pin()) P->ClickCard(HandIndex);
-			return FReply::Handled();
-		})
+	// Hovering a card pops it up a little toward the player. It grows from its
+	// bottom edge, so the card never slides out from under the mouse.
+	TSharedPtr<SBox> Holder;
+	TSharedRef<float> Pop = MakeShared<float>(0.f);
+	SAssignNew(Holder, SBox)
+		.Visibility(EVisibility::Visible)
+		.RenderTransformPivot(FVector2D(0.5f, 1.f))
 		[
-			CardFace(*Card, Cost, Footer, 1.f, !bUsable)
+			SNew(SButton)
+			.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
+			.ContentPadding(FMargin(0.f))
+			.IsEnabled(bUsable)
+			.OnClicked_Lambda([Weak, HandIndex]()
+			{
+				if (TSharedPtr<FDuelSession> P = Weak.Pin()) P->ClickCard(HandIndex);
+				return FReply::Handled();
+			})
+			[
+				CardFace(*Card, Cost, Footer, 1.f, !bUsable)
+			]
 		];
+	TWeakPtr<SBox> WeakHolder = Holder;
+	Holder->SetRenderTransform(TAttribute<TOptional<FSlateRenderTransform>>::CreateLambda([WeakHolder, Pop]() -> TOptional<FSlateRenderTransform>
+	{
+		const TSharedPtr<SBox> H = WeakHolder.Pin();
+		const float Target = (H.IsValid() && H->IsHovered()) ? 1.f : 0.f;
+		*Pop = FMath::FInterpTo(*Pop, Target, FSlateApplication::Get().GetDeltaTime(), 14.f);
+		return FSlateRenderTransform(1.f + 0.2f * *Pop);
+	}));
+	return Holder.ToSharedRef();
 }
 
 TSharedRef<SWidget> SDuelWidget::MakeLog()

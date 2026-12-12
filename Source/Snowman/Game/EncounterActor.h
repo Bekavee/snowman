@@ -3,9 +3,13 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "DuelCore.h"
+#include "SnowmanVisuals.h"
 #include "EncounterActor.generated.h"
 
+class UMaterialInstanceDynamic;
 class UPointLightComponent;
+class USceneComponent;
+class UStaticMeshComponent;
 class USkeletalMeshComponent;
 class USphereComponent;
 class UTextRenderComponent;
@@ -35,6 +39,14 @@ public:
 	// After a lost duel the encounter ignores the player for a moment.
 	void Cooldown(float Seconds);
 
+	// The weapon the Nth enemy casts with.
+	SnowmanVisuals::EWeapon GetWeapon(int32 EnemyIndex) const;
+
+	// The duel circle glows brighter while a duel is on.
+	void SetDueling(bool bOn);
+
+	virtual void Tick(float DeltaSeconds) override;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -61,5 +73,20 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UTextRenderComponent> Label;
 
+	void BuildCircle();
+	UStaticMeshComponent* CirclePart(USceneComponent* Parent, const FVector& Loc, float Yaw, const FVector& Scale, const FLinearColor& Color, float Strength);
+
+	UPROPERTY()
+	TObjectPtr<USceneComponent> CircleRoot;
+
+	UPROPERTY()
+	TObjectPtr<USceneComponent> RuneRing;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> CircleMats;
+
+	TArray<float> CircleBaseStrength;
 	float IgnoreUntil = 0.f;
+	float CircleGlow = 0.5f;
+	float CircleTarget = 0.5f;
 };

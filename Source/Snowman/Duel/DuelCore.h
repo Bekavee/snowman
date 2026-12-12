@@ -23,7 +23,6 @@ constexpr int FocusBank = 10;        // guess: most Focus you can hold
 
 enum class Element : uint8_t { Neutral, Fire, Storm, Nature, Stone };
 enum class Team : uint8_t { Players, Enemies };
-enum class Rarity : uint8_t { Common, Uncommon, Rare, Epic, Legendary };
 
 // What a card is shown as in the UI (its main effect).
 enum class CardType : uint8_t { Strike, Burn, Heal, Buff, Weakness, Shield, Aura, Global, Control };
@@ -69,7 +68,6 @@ struct CardDef
 	int Rank = 1; // Focus cost equals rank
 	bool Legendary = false;
 	std::vector<Effect> Effects;
-	Rarity Rare = Rarity::Common;
 
 	// The card asks the player to pick an enemy or an ally.
 	bool NeedsEnemyTarget() const;
@@ -219,6 +217,5 @@ Combatant MakeHollowStormcaller();
 
 const char* ElementName(Element E);
 const char* CardTypeName(CardType T);
-const char* RarityName(Rarity R);
 
 } // namespace SnowmanDuel

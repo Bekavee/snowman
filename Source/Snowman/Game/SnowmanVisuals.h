@@ -10,7 +10,11 @@
 #include "SnowmanVisuals.generated.h"
 
 class UAnimSequenceBase;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UPointLightComponent;
+class USceneComponent;
+class UStaticMesh;
 class USkeletalMeshComponent;
 class UTextRenderComponent;
 
@@ -21,6 +25,36 @@ namespace SnowmanVisuals
 enum class EBody : uint8 { Manny, Quinn };
 enum class EAnim : uint8 { Attack, ChargedAttack, HitReact, Death };
 enum class ERace : uint8 { Human, Elf, Dwarf, Ogre, Fairy };
+enum class EWeapon : uint8 { Staff, Wand, Blade };
+enum class EShape : uint8 { Sphere, Cube, Cylinder, Cone };
+
+struct FWeaponInfo
+{
+	EWeapon Weapon;
+	const TCHAR* Name;
+	const TCHAR* Blurb;
+};
+
+// Weapons change how a caster throws spells: the cast animation and the shape
+// of the projectile.
+const TArray<FWeaponInfo>& Weapons();
+
+// Engine basic shapes (100 units across, pivot in the middle, cone tip at +Z).
+UStaticMesh* ShapeMesh(EShape Shape);
+
+// An unlit, additive glow material with Color and Strength parameters, built
+// in code the first time it's asked for. Null if it can't be built (then
+// MakeGlow falls back to the plain basic-shape material).
+UMaterialInterface* GlowMaterial();
+UMaterialInstanceDynamic* MakeGlow(UObject* Outer, const FLinearColor& Color, float Strength);
+void SetGlow(UMaterialInstanceDynamic* Mat, float Strength);
+
+// Builds a placeholder weapon in the right hand of a body, replacing any
+// earlier one. Returns the tip, where spells leave from.
+USceneComponent* AttachWeapon(USkeletalMeshComponent* Body, EWeapon Weapon, const FLinearColor& Glow);
+
+// Cast animation for a weapon. Big = rank 5 and up, or a Legendary card.
+void PlayCast(USkeletalMeshComponent* Mesh, EWeapon Weapon, bool bBig);
 
 struct FRaceInfo
 {

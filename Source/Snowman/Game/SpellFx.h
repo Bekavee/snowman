@@ -1,0 +1,130 @@
+// Big on-field spell animations: a fire drake diving from the sky, comets,
+// lightning strikes, quakes and healing light. Built from glowing engine shapes,
+// Niagara bursts and lights, so they need no art assets yet. Real models and
+// effects can replace each one later without touching the duel rules.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "DuelCore.h"
+#include "SnowmanVisuals.h"
+#include "SpellFx.generated.h"
+
+class UMaterialInstanceDynamic;
+class UPointLightComponent;
+class UStaticMeshComponent;
+
+namespace SpellFx
+{
+enum class ESpell : uint8 { None, Bolt, Dragon, Comet, Lightning, Storm, Quake, Bloom, Sigil };
+
+struct FPlan
+{
+	ESpell Kind = ESpell::None;
+	float ImpactAt = 0.f; // seconds after the card is played
+	bool bBig = false;
+};
+
+struct FTarget
+{
+	FVector Feet = FVector::ZeroVector;
+	FVector Chest = FVector::ZeroVector;
+};
+
+// Which field animation a card gets. The duel waits for ImpactAt before it
+// shows the card's damage, so numbers land with the hit.
+FPlan PlanFor(const SnowmanDuel::CardDef& Card);
+
+// Seconds the duel playback should wait after a card is played.
+float LeadTime(const SnowmanDuel::CardDef& Card, float Default);
+
+// Plays a card's animation: a sigil under the caster, then the spell itself.
+void Play(UWorld* World, const SnowmanDuel::CardDef& Card, SnowmanVisuals::EWeapon Weapon, const FLinearColor& Color,
+	const FVector& CastFrom, const FVector& CasterFeet, const TArray<FTarget>& Targets);
+}
+
+UCLASS()
+class ASpellCinematic : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ASpellCinematic();
+	void Init(SpellFx::ESpell InKind, SnowmanVisuals::EWeapon InWeapon, const FLinearColor& InColor, const FVector& InFrom,
+		const FVector& InCasterFeet, const TArray<SpellFx::FTarget>& InTargets, float InImpactAt, bool bInBig);
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	struct FStrike
+	{
+		FVector Ground;
+		FVector Chest;
+		float At = 0.f;
+		bool bHitsTarget = false;
+		int32 FirstPart = 0;
+		int32 SigilPart = 0;
+		float NextJitter = 0.f;
+	};
+
+	int32 AddPart(SnowmanVisuals::EShape Shape, const FLinearColor& Color, float Strength);
+	void Place(int32 Part, const FVector& Loc, const FRotator& Rot, const FVector& Scale);
+	void Beam(int32 Part, const FVector& A, const FVector& B, float Thickness);
+	void Glow(int32 Part, float Strength);
+	void Show(int32 Part, bool bVisible);
+	void Shake(float Amount);
+	void Spark(const FVector& Where, const FLinearColor& C, bool bBig, float Scale);
+
+	void SetupDragon();
+	void TickDragon();
+	void SetupComet();
+	void TickComet();
+	void SetupLightning();
+	void TickLightning();
+	void JitterBolt(const FStrike& S);
+	void SetupQuake();
+	void TickQuake();
+	void SetupBloom();
+	void TickBloom();
+	void SetupBolt();
+	void TickBolt();
+	void SetupSigil();
+	void TickSigil();
+
+	FVector Bez(float T) const;
+	FVector Center() const;
+
+	UPROPERTY()
+	TObjectPtr<USceneComponent> Root;
+
+	UPROPERTY()
+	TObjectPtr<UPointLightComponent> Light;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> Mats;
+
+	SpellFx::ESpell Kind = SpellFx::ESpell::None;
+	SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Staff;
+	FLinearColor Color = FLinearColor::White;
+	FVector From = FVector::ZeroVector;
+	FVector CasterFeet = FVector::ZeroVector;
+	TArray<SpellFx::FTarget> Targets;
+	float ImpactAt = 1.f;
+	bool bBig = false;
+
+	float Age = 0.f;
+	float Duration = 2.f;
+	float DeltaTime = 0.f;
+	bool bImpacted = false;
+	float NextTrail = 0.f;
+	FRandomStream Rng;
+
+	// Dragon path control points, comet start, strikes, misc part indexes.
+	FVector P0, P1, P2, P3;
+	TArray<FStrike> Strikes;
+	TArray<int32> Group;   // segments, ring pieces, petals...
+	TArray<FVector> Offsets;
+	int32 PartA = -1, PartB = -1, PartC = -1, PartD = -1;
+};

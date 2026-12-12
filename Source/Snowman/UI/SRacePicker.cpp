@@ -14,36 +14,68 @@ void SRacePicker::Construct(const FArguments& InArgs)
 	OnPicked = InArgs._OnPicked;
 	const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
 
-	TSharedRef<SHorizontalBox> Choices = SNew(SHorizontalBox);
-	for (const SnowmanVisuals::FRaceInfo& Info : SnowmanVisuals::Races())
+	const FLinearColor Off(0.18f, 0.24f, 0.36f);
+	const FLinearColor On(0.3f, 0.55f, 1.f);
+	auto Choice = [&](const TCHAR* Name, const TCHAR* Blurb, TFunction<bool()> IsOn, TFunction<void()> Pick) -> TSharedRef<SWidget>
 	{
-		const SnowmanVisuals::ERace Race = Info.Race;
-		Choices->AddSlot().AutoWidth().Padding(10.f)
+		return SNew(SBox).WidthOverride(200.f).HeightOverride(150.f)
 		[
-			SNew(SBox).WidthOverride(200.f).HeightOverride(170.f)
+			SNew(SButton)
+			.ButtonColorAndOpacity_Lambda([IsOn, On, Off]() { return IsOn() ? On : Off; })
+			.ContentPadding(FMargin(14.f))
+			.OnClicked_Lambda([Pick]() { Pick(); return FReply::Handled(); })
 			[
-				SNew(SButton)
-				.ButtonColorAndOpacity(FLinearColor(0.25f, 0.4f, 0.7f))
-				.ContentPadding(FMargin(14.f))
-				.OnClicked_Lambda([this, Race]()
-				{
-					OnPicked.ExecuteIfBound(Race);
-					return FReply::Handled();
-				})
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
 				[
-					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()
-					[
-						SNew(STextBlock).Text(FText::FromString(Info.Name)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 22)).ColorAndOpacity(FLinearColor::White)
-					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
-					[
-						SNew(STextBlock).Text(FText::FromString(Info.Blurb)).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).ColorAndOpacity(FLinearColor(0.85f, 0.9f, 1.f)).AutoWrapText(true)
-					]
+					SNew(STextBlock).Text(FText::FromString(Name)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 22)).ColorAndOpacity(FLinearColor::White)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 0.f)
+				[
+					SNew(STextBlock).Text(FText::FromString(Blurb)).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).ColorAndOpacity(FLinearColor(0.85f, 0.9f, 1.f)).AutoWrapText(true)
 				]
 			]
 		];
+	};
+
+	TSharedRef<SHorizontalBox> RaceRow = SNew(SHorizontalBox);
+	for (const SnowmanVisuals::FRaceInfo& Info : SnowmanVisuals::Races())
+	{
+		const SnowmanVisuals::ERace R = Info.Race;
+		RaceRow->AddSlot().AutoWidth().Padding(8.f)[Choice(Info.Name, Info.Blurb, [this, R]() { return Race == R; }, [this, R]() { Race = R; })];
 	}
+	TSharedRef<SHorizontalBox> WeaponRow = SNew(SHorizontalBox);
+	for (const SnowmanVisuals::FWeaponInfo& Info : SnowmanVisuals::Weapons())
+	{
+		const SnowmanVisuals::EWeapon W = Info.Weapon;
+		WeaponRow->AddSlot().AutoWidth().Padding(8.f)[Choice(Info.Name, Info.Blurb, [this, W]() { return Weapon == W; }, [this, W]() { Weapon = W; })];
+	}
+	auto Heading = [](const TCHAR* Text)
+	{
+		return SNew(STextBlock).Text(FText::FromString(Text)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 20)).ColorAndOpacity(FLinearColor(0.8f, 0.9f, 1.f));
+	};
+	TSharedRef<SVerticalBox> Choices = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Heading(TEXT("Race"))]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[RaceRow]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 14.f, 0.f, 0.f)[Heading(TEXT("Weapon"))]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[WeaponRow]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 22.f, 0.f, 0.f)
+		[
+			SNew(SBox).WidthOverride(260.f).HeightOverride(60.f)
+			[
+				SNew(SButton)
+				.ButtonColorAndOpacity(FLinearColor(1.f, 0.55f, 0.15f))
+				.HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.OnClicked_Lambda([this]()
+				{
+					OnPicked.ExecuteIfBound(Race, Weapon);
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("Begin"))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 24)).ColorAndOpacity(FLinearColor::White)
+				]
+			]
+		];
 
 	ChildSlot
 	[
@@ -57,7 +89,7 @@ void SRacePicker::Construct(const FArguments& InArgs)
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 			[
-				SNew(STextBlock).Text(FText::FromString(TEXT("Choose your race"))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 34)).ColorAndOpacity(FLinearColor::White)
+				SNew(STextBlock).Text(FText::FromString(TEXT("Create your character"))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 34)).ColorAndOpacity(FLinearColor::White)
 			]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 6.f, 0.f, 18.f)
 			[

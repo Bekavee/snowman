@@ -12,6 +12,8 @@
 #include "SRacePicker.h"
 #include "SnowmanCharacter.h"
 #include "SnowmanVisuals.h"
+#include "SpellFx.h"
+#include "DuelCore.h"
 #include "Camera/CameraActor.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "TimerManager.h"
@@ -46,6 +48,7 @@ void ASnowmanPlayerController::StartDuel(AEncounterActor* Encounter)
 		MyPawn->GetMovementComponent()->StopMovementImmediately();
 	}
 	StageDuel(Encounter);
+	Encounter->SetDueling(true);
 
 	bShowMouseCursor = true;
 	FInputModeUIOnly Mode;
@@ -62,6 +65,24 @@ void ASnowmanPlayerController::PlayerTick(float DeltaTime)
 	{
 		Session->Tick(DeltaTime);
 	}
+	if (ACameraActor* Cam = DuelCamera.Get())
+	{
+		if (ShakeAmount > 0.2f)
+		{
+			Cam->SetActorLocation(CameraBase + FMath::VRand() * ShakeAmount);
+			ShakeAmount = FMath::FInterpTo(ShakeAmount, 0.f, DeltaTime, 7.f);
+		}
+		else if (ShakeAmount > 0.f)
+		{
+			ShakeAmount = 0.f;
+			Cam->SetActorLocation(CameraBase);
+		}
+	}
+}
+
+void ASnowmanPlayerController::AddShake(float Amount)
+{
+	ShakeAmount = FMath::Min(40.f, ShakeAmount + Amount);
 }
 
 void ASnowmanPlayerController::LeaveDuel()
@@ -99,6 +120,7 @@ void ASnowmanPlayerController::LeaveDuel()
 	{
 		return;
 	}
+	Encounter->SetDueling(false);
 	if (bWon)
 	{
 		// Beaten enemies leave; a new group shows up somewhere nearby.
@@ -170,6 +192,8 @@ void ASnowmanPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ASnowmanPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+	// Build the glow material now so its shaders are ready by the first spell.
+	SnowmanVisuals::GlowMaterial();
 	if (IsLocalController())
 	{
 		ShowRacePicker();
@@ -184,13 +208,14 @@ void ASnowmanPlayerController::ShowRacePicker()
 	}
 	TWeakObjectPtr<ASnowmanPlayerController> WeakThis(this);
 	RacePicker = SNew(SRacePicker)
-		.OnPicked_Lambda([WeakThis](SnowmanVisuals::ERace Race)
+		.OnPicked_Lambda([WeakThis](SnowmanVisuals::ERace Race, SnowmanVisuals::EWeapon Weapon)
 		{
 			if (ASnowmanPlayerController* PC = WeakThis.Get())
 			{
 				if (ASnowmanCharacter* Char = Cast<ASnowmanCharacter>(PC->GetPawn()))
 				{
 					Char->SetRace(Race);
+					Char->SetWeapon(Weapon);
 				}
 				PC->HideRacePicker();
 				PC->SpawnFirstEncounter();
@@ -237,6 +262,8 @@ void ASnowmanPlayerController::StageDuel(AEncounterActor* Encounter)
 	if (ACameraActor* Cam = GetWorld()->SpawnActor<ACameraActor>(CamPos, (Center - CamPos).Rotation(), Params))
 	{
 		DuelCamera = Cam;
+		CameraBase = CamPos;
+		ShakeAmount = 0.f;
 		SetViewTargetWithBlend(Cam, 0.8f, VTBlend_Cubic);
 	}
 }
@@ -280,10 +307,42 @@ void ASnowmanPlayerController::OnDuelEvent(const SnowmanDuel::DuelEvent& E)
 	switch (E.Kind)
 	{
 	case EventKind::CardPlayed:
-		// Caster side: the cast animation and a burst at their hands.
-		PlayOneShot(FigureFor(E.Source), (Card && Card->Rank >= 5) ? EAnim::ChargedAttack : EAnim::Attack);
-		Burst(World, ChestOf(E.Source), Color, false);
+	{
+		// Caster side: the weapon's cast animation, a burst at the weapon, then
+		// the spell plays out on the field.
+		const bool bBig = Card && (Card->Rank >= 5 || Card->Legendary);
+		PlayCast(FigureFor(E.Source), WeaponFor(E.Source), bBig);
+		Burst(World, CastPointOf(E.Source), Color, false);
+		if (Card && Session.IsValid())
+		{
+			const Duel& D = Session->GetDuel();
+			TArray<SpellFx::FTarget> Targets;
+			auto AddTarget = [&](int32 i) { Targets.Add({ FeetOf(i), ChestOf(i) }); };
+			TargetRule Rule = Card->Effects.empty() ? TargetRule::Self : Card->Effects.front().Target;
+			if (Rule == TargetRule::AllEnemies || Rule == TargetRule::AllAllies)
+			{
+				const int32 Count = (int32)D.GetCombatants().size();
+				for (int32 i = 0; i < Count; ++i)
+				{
+					const bool bEnemy = D.IsEnemyOf(E.Source, i);
+					if (D.Get(i).Alive() && bEnemy == (Rule == TargetRule::AllEnemies))
+					{
+						AddTarget(i);
+					}
+				}
+			}
+			else if (Rule == TargetRule::Self)
+			{
+				AddTarget(E.Source);
+			}
+			else
+			{
+				AddTarget(E.Target >= 0 ? E.Target : E.Source);
+			}
+			SpellFx::Play(World, *Card, WeaponFor(E.Source), Color, CastPointOf(E.Source), FeetOf(E.Source), Targets);
+		}
 		break;
+	}
 	case EventKind::Damage:
 		// Target side: the impact, a hit reaction and the number.
 		if (Session.IsValid() && Session->GetDuel().Get(E.Target).Alive())
@@ -307,6 +366,49 @@ void ASnowmanPlayerController::OnDuelEvent(const SnowmanDuel::DuelEvent& E)
 	default:
 		break;
 	}
+}
+
+FVector ASnowmanPlayerController::FeetOf(int32 CombatantIndex) const
+{
+	if (const USkeletalMeshComponent* Mesh = FigureFor(CombatantIndex))
+	{
+		// Mannequin origins sit at the feet (fairies hover a little above).
+		return Mesh->GetComponentLocation();
+	}
+	return ChestOf(CombatantIndex) - FVector(0.f, 0.f, 100.f);
+}
+
+FVector ASnowmanPlayerController::CastPointOf(int32 CombatantIndex) const
+{
+	if (const USkeletalMeshComponent* Mesh = FigureFor(CombatantIndex))
+	{
+		TArray<USceneComponent*> Children;
+		Mesh->GetChildrenComponents(true, Children);
+		for (const USceneComponent* Child : Children)
+		{
+			if (Child && Child->ComponentHasTag(TEXT("SnowmanWeaponTip")))
+			{
+				return Child->GetComponentLocation();
+			}
+		}
+	}
+	return ChestOf(CombatantIndex) + FVector(0.f, 0.f, 30.f);
+}
+
+SnowmanVisuals::EWeapon ASnowmanPlayerController::WeaponFor(int32 CombatantIndex) const
+{
+	if (Session.IsValid() && CombatantIndex == Session->GetPlayerIndex())
+	{
+		if (const ASnowmanCharacter* Char = Cast<ASnowmanCharacter>(GetPawn()))
+		{
+			return Char->GetWeapon();
+		}
+	}
+	else if (const AEncounterActor* Encounter = ActiveEncounter.Get(); Encounter && Session.IsValid())
+	{
+		return Encounter->GetWeapon(CombatantIndex - Session->GetPlayerIndex() - 1);
+	}
+	return SnowmanVisuals::EWeapon::Staff;
 }
 
 void ASnowmanPlayerController::SpawnFirstEncounter()

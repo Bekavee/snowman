@@ -53,6 +53,13 @@ void ASnowmanCharacter::SetRace(SnowmanVisuals::ERace NewRace)
 	SnowmanVisuals::ApplyRace(GetMesh(), Race, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight());
 }
 
+void ASnowmanCharacter::SetWeapon(SnowmanVisuals::EWeapon NewWeapon)
+{
+	Weapon = NewWeapon;
+	// The player is a Fire Warden for now, so the weapon glows fire orange.
+	SnowmanVisuals::AttachWeapon(GetMesh(), Weapon, SnowmanVisuals::ElementColor(SnowmanDuel::Element::Fire));
+}
+
 void ASnowmanCharacter::BuildInput()
 {
 	if (MappingContext)

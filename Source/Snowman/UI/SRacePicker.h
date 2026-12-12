@@ -1,11 +1,11 @@
-// Start-of-game screen: pick a cosmetic race. Any race can play any class.
+// Start-of-game screen: pick a cosmetic race and a weapon. Any race can play any class.
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Widgets/SCompoundWidget.h"
 #include "SnowmanVisuals.h"
 
-DECLARE_DELEGATE_OneParam(FOnRacePicked, SnowmanVisuals::ERace);
+DECLARE_DELEGATE_TwoParams(FOnRacePicked, SnowmanVisuals::ERace, SnowmanVisuals::EWeapon);
 
 class SRacePicker : public SCompoundWidget
 {
@@ -19,4 +19,6 @@ public:
 
 private:
 	FOnRacePicked OnPicked;
+	SnowmanVisuals::ERace Race = SnowmanVisuals::ERace::Human;
+	SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Staff;
 };

@@ -36,18 +36,6 @@ const char* CardTypeName(CardType T)
 	}
 }
 
-const char* RarityName(Rarity R)
-{
-	switch (R)
-	{
-	case Rarity::Uncommon: return "Uncommon";
-	case Rarity::Rare: return "Rare";
-	case Rarity::Epic: return "Epic";
-	case Rarity::Legendary: return "Legendary";
-	default: return "Common";
-	}
-}
-
 bool CardDef::NeedsEnemyTarget() const
 {
 	for (const Effect& E : Effects)
@@ -107,56 +95,45 @@ CardLibrary::CardLibrary()
 {
 	using T = TargetRule;
 	// Fire: damage over time
-	Add({"ember_bolt", "Ember Bolt", "Deal 90 Fire damage.", Element::Fire, CardType::Strike, 1, false, {DmgFx(T::OneEnemy, 90)}});
-	Add({"kindle", "Kindle", "Burn: 40 a round for 4 rounds, growing by 20 each round.", Element::Fire, CardType::Burn, 2, false, {BurnFx(T::OneEnemy, 40, 4, 20)}});
-	Add({"scorch", "Scorch", "Weakness: target takes +25% from its next Fire hit.", Element::Fire, CardType::Weakness, 1, false, {WeakFx(T::OneEnemy, 25, Element::Fire)}});
-	Add({"stoke", "Stoke", "Buff: your next Fire hit deals +30%.", Element::Fire, CardType::Buff, 1, false, {BuffFx(30, Element::Fire)}});
-	Add({"flame_lance", "Flame Lance", "Deal 230 Fire damage.", Element::Fire, CardType::Strike, 3, false, {DmgFx(T::OneEnemy, 230)}});
-	Add({"smolder", "Smolder", "Negative aura: enemies take +10% damage from every hit for 4 rounds.", Element::Fire, CardType::Aura, 3, false, {AuraFx(T::AllEnemies, 4, 10, 0)}});
-	Add({"heat_wave", "Heat Wave", "Global: all Fire damage +25% until replaced.", Element::Fire, CardType::Global, 4, false, {GlobalFx(25, Element::Fire)}});
-	Add({"wildfire", "Wildfire", "Copy every burn on the target to all its allies, then deal 60 Fire damage to all enemies.", Element::Fire, CardType::Burn, 5, false,
+	Add({"ember_bolt", "Ember Bolt", "90 damage.", Element::Fire, CardType::Strike, 1, false, {DmgFx(T::OneEnemy, 90)}});
+	Add({"kindle", "Kindle", "Burn 40 a round, +20 each round. 4 rounds.", Element::Fire, CardType::Burn, 2, false, {BurnFx(T::OneEnemy, 40, 4, 20)}});
+	Add({"scorch", "Scorch", "Target takes +25% from its next Fire hit.", Element::Fire, CardType::Weakness, 1, false, {WeakFx(T::OneEnemy, 25, Element::Fire)}});
+	Add({"stoke", "Stoke", "Your next Fire hit +30%.", Element::Fire, CardType::Buff, 1, false, {BuffFx(30, Element::Fire)}});
+	Add({"flame_lance", "Flame Lance", "230 damage.", Element::Fire, CardType::Strike, 3, false, {DmgFx(T::OneEnemy, 230)}});
+	Add({"smolder", "Smolder", "Enemies take +10% damage. 4 rounds.", Element::Fire, CardType::Aura, 3, false, {AuraFx(T::AllEnemies, 4, 10, 0)}});
+	Add({"heat_wave", "Heat Wave", "All Fire damage +25%.", Element::Fire, CardType::Global, 4, false, {GlobalFx(25, Element::Fire)}});
+	Add({"wildfire", "Wildfire", "Spread the target's burns to all enemies, then 60 damage to all.", Element::Fire, CardType::Burn, 5, false,
 		{Fx(EffectKind::SpreadBurns, T::OneEnemy), DmgFx(T::AllEnemies, 60)}});
-	Add({"inferno", "Inferno", "Deal 200 Fire damage to all enemies and burn them for 50 a round for 3 rounds.", Element::Fire, CardType::Strike, 6, false,
+	Add({"inferno", "Inferno", "200 damage to all. Burn 50 a round, 3 rounds.", Element::Fire, CardType::Strike, 6, false,
 		{DmgFx(T::AllEnemies, 200), BurnFx(T::AllEnemies, 50, 3, 0)}});
-	Add({"ash_ward", "Ash Ward", "Shield: absorb 250 damage.", Element::Fire, CardType::Shield, 2, false, {ShieldFx(T::Self, 250)}});
+	Add({"ash_ward", "Ash Ward", "Shield 250.", Element::Fire, CardType::Shield, 2, false, {ShieldFx(T::Self, 250)}});
 
- 	Add({"cinder_flick", "Cinder Flick", "Deal 40 Fire damage.", Element::Fire, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 40)}});
+ 	Add({"cinder_flick", "Cinder Flick", "40 damage.", Element::Fire, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 40)}});
 
 	// Neutral
-	Add({"meditate", "Meditate", "Gain 1 extra Focus this round.", Element::Neutral, CardType::Buff, 0, false, {FocusFx(1)}});
+	Add({"meditate", "Meditate", "+1 Focus.", Element::Neutral, CardType::Buff, 0, false, {FocusFx(1)}});
 	Add({"mend", "Mend", "Heal 220.", Element::Neutral, CardType::Heal, 2, false, {HealFx(T::Self, 220)}});
 
 	// Relic weapon card (Legendary, once per duel, not in the deck)
-	Add({"sunfall", "Sunfall", "Relic. Deal 300 Fire damage to all enemies and burn them for 60 a round for 3 rounds.", Element::Fire, CardType::Strike, 5, true,
+	Add({"sunfall", "Sunfall", "300 damage to all. Burn 60 a round, 3 rounds.", Element::Fire, CardType::Strike, 5, true,
 		{DmgFx(T::AllEnemies, 300), BurnFx(T::AllEnemies, 60, 3, 0)}});
 
 	// Stone (enemy): tank
-	Add({"boulder_toss", "Boulder Toss", "Deal 150 Stone damage.", Element::Stone, CardType::Strike, 2, false, {DmgFx(T::OneEnemy, 150)}});
-	Add({"bulwark", "Bulwark", "Shield: absorb 300 damage.", Element::Stone, CardType::Shield, 3, false, {ShieldFx(T::Self, 300)}});
+	Add({"boulder_toss", "Boulder Toss", "150 damage.", Element::Stone, CardType::Strike, 2, false, {DmgFx(T::OneEnemy, 150)}});
+	Add({"bulwark", "Bulwark", "Shield 300.", Element::Stone, CardType::Shield, 3, false, {ShieldFx(T::Self, 300)}});
 	Add({"quake", "Quake", "Stun all enemies for 1 round.", Element::Stone, CardType::Control, 4, false, {Fx(EffectKind::Stun, T::AllEnemies)}});
-	Add({"crush", "Crush", "Deal 330 Stone damage.", Element::Stone, CardType::Strike, 5, false, {DmgFx(T::OneEnemy, 330)}});
-	Add({"pebble", "Pebble", "Deal 50 Stone damage.", Element::Stone, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 50)}});
-	Add({"grit", "Grit", "Buff: your next Stone hit deals +30%.", Element::Stone, CardType::Buff, 1, false, {BuffFx(30, Element::Stone)}});
+	Add({"crush", "Crush", "330 damage.", Element::Stone, CardType::Strike, 5, false, {DmgFx(T::OneEnemy, 330)}});
+	Add({"pebble", "Pebble", "50 damage.", Element::Stone, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 50)}});
+	Add({"grit", "Grit", "Your next Stone hit +30%.", Element::Stone, CardType::Buff, 1, false, {BuffFx(30, Element::Stone)}});
 
 	// Storm (enemy): area burst
-	Add({"spark", "Spark", "Deal 110 Storm damage.", Element::Storm, CardType::Strike, 1, false, {DmgFx(T::OneEnemy, 110)}});
-	Add({"static_pop", "Static Pop", "Deal 45 Storm damage.", Element::Storm, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 45)}});
-	Add({"static_charge", "Static Charge", "Buff: your next Storm hit deals +30%.", Element::Storm, CardType::Buff, 1, false, {BuffFx(30, Element::Storm)}});
-	Add({"chain_lightning", "Chain Lightning", "Deal 260 Storm damage to all enemies.", Element::Storm, CardType::Strike, 5, false, {DmgFx(T::AllEnemies, 260)}});
-	Add({"thunderstorm", "Thunderstorm", "Global: all Storm damage +25% until replaced.", Element::Storm, CardType::Global, 6, false, {GlobalFx(25, Element::Storm)}});
-	Add({"static_field", "Static Field", "Weakness: target takes +25% from its next Storm hit.", Element::Storm, CardType::Weakness, 1, false, {WeakFx(T::OneEnemy, 25, Element::Storm)}});
+	Add({"spark", "Spark", "110 damage.", Element::Storm, CardType::Strike, 1, false, {DmgFx(T::OneEnemy, 110)}});
+	Add({"static_pop", "Static Pop", "45 damage.", Element::Storm, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 45)}});
+	Add({"static_charge", "Static Charge", "Your next Storm hit +30%.", Element::Storm, CardType::Buff, 1, false, {BuffFx(30, Element::Storm)}});
+	Add({"chain_lightning", "Chain Lightning", "260 damage to all.", Element::Storm, CardType::Strike, 5, false, {DmgFx(T::AllEnemies, 260)}});
+	Add({"thunderstorm", "Thunderstorm", "All Storm damage +25%.", Element::Storm, CardType::Global, 6, false, {GlobalFx(25, Element::Storm)}});
+	Add({"static_field", "Static Field", "Target takes +25% from its next Storm hit.", Element::Storm, CardType::Weakness, 1, false, {WeakFx(T::OneEnemy, 25, Element::Storm)}});
 
-	// Rarity of the base card (drops will roll their own later). Unlisted cards are Common.
-	const std::pair<const char*, Rarity> Rarities[] = {
-		{"kindle", Rarity::Uncommon}, {"flame_lance", Rarity::Uncommon}, {"ash_ward", Rarity::Uncommon},
-		{"smolder", Rarity::Rare}, {"heat_wave", Rarity::Rare}, {"wildfire", Rarity::Epic}, {"inferno", Rarity::Epic},
-		{"sunfall", Rarity::Legendary}, {"bulwark", Rarity::Uncommon}, {"quake", Rarity::Rare}, {"crush", Rarity::Rare},
-		{"chain_lightning", Rarity::Rare}, {"thunderstorm", Rarity::Epic}};
-	for (const auto& [Id, R] : Rarities)
-	{
-		auto It = Cards.find(Id);
-		if (It != Cards.end()) It->second.Rare = R;
-	}
 }
 
 const CardLibrary& CardLibrary::Get()

@@ -24,6 +24,9 @@ public:
 	void SetRace(SnowmanVisuals::ERace NewRace);
 	SnowmanVisuals::ERace GetRace() const { return Race; }
 
+	void SetWeapon(SnowmanVisuals::EWeapon NewWeapon);
+	SnowmanVisuals::EWeapon GetWeapon() const { return Weapon; }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
@@ -53,4 +56,5 @@ private:
 	TObjectPtr<UInputAction> JumpAction;
 
 	SnowmanVisuals::ERace Race = SnowmanVisuals::ERace::Human;
+	SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Staff;
 };
