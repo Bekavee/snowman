@@ -259,6 +259,8 @@ TSharedRef<SWidget> SBackpack::MakeCharacter()
 			TEXT("Added to every spell that hits"), FLinearColor(1.f, 0.6f, 0.3f))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Row(TEXT("Resist"), FString::Printf(TEXT("%d%%"), S.ResistPct),
 			TEXT("Less damage taken from enemy spells"), FLinearColor(0.5f, 0.75f, 1.f))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)[Row(TEXT("Gold"), FString::FromInt(Profile->Gold),
+			TEXT("From loot. Spend it at spell trainers"), FLinearColor(1.f, 0.82f, 0.25f))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f)
 		[
 			Section(TEXT("Relics"), SNew(SVerticalBox)
