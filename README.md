@@ -21,3 +21,14 @@ Build: `<Engine>\Engine\Build\BatchFiles\Build.bat SnowmanEditor Win64 Developme
   `UnrealEditor.exe Snowman.uproject /Engine/Maps/Templates/Template_Default?game=/Script/Snowman.SnowmanWorldGameMode -game -windowed`
   F toggles fly mode (Space up, Left Ctrl down, Shift fast). `-TerrainSeed=N` makes a different world.
 - `Tools/terrain_preview/` - renders preview pictures of the terrain without Unreal.
+
+## Interaction (loot, chests, NPCs, spell trainers)
+
+- `Source/Snowman/Interact/LootTable.*` - loot rolls in plain C++ (Common / Legendary / Relic odds, gold, spell scrolls).
+  Tests: `g++ -std=c++17 -I Source/Snowman/Interact Tests/LootTableTests.cpp Source/Snowman/Interact/LootTable.cpp`.
+- `Interactable` (base), `LootDrop` (loot on the ground with a tier-colored beam), `LootChest` (opens and spills loot),
+  `NpcActor` (talk, one-time gifts, spell trainers). `InteractionSystem` is the E key, the prompt, loot feed, gold and NPC window.
+- Press E next to something to use it. Picked-up gear goes into the backpack (duplicates are salvaged for gold).
+  Learned spells go into the collection, so they can be put in a deck on the backpack's Deck tab.
+- A test camp spawns to the left of the start: a Wooden and a Gilded chest, loot in front of you, Old Maren (gift of
+  100 gold) and two trainers (Storm and Stone). Beaten enemy groups drop spoils on the ground.
