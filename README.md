@@ -22,7 +22,7 @@ Build: `<Engine>\Engine\Build\BatchFiles\Build.bat SnowmanEditor Win64 Developme
   F toggles fly mode (Space up, Left Ctrl down, Shift fast). `-TerrainSeed=N` makes a different world.
 - `Source/Snowman/World/SnowmanWeather.*` - changing weather (clear, overcast, rain, storm with lightning, snowfall).
   Rain turns to snow high in the mountains, ground gets wet, snow settles. N = next weather, `-Weather=Rain|Storm|Snow|Overcast|Clear`.
-  Also day/night (40 min day, starts at dusk): two moons, stars, night mist. T = +3 hours, `-Time=<hour>`, `-DayMinutes=<n>`.
+  Also day/night (1 min day for testing, starts at dusk): two moons, stars, night mist. T = +3 hours, `-Time=<hour>`, `-DayMinutes=<n>`.
 - `Source/Snowman/World/SnowmanFloatingIsland.*` - floating island about 1.1 km up, northeast-ish of the start (reach it with fly mode).
 - `Source/Snowman/World/CaveLayout.*`, `SnowmanUnderworld.*` - cave mouth on a mountainside about 950 m from the start, a 1.5 km tunnel
   down to a glowing cavern 300 m underground (moss, glowworms, crystals, lake). `-Start=Cave|Underworld|Island` spawns you there.
