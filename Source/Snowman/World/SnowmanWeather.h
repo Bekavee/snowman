@@ -108,6 +108,18 @@ private:
 	TObjectPtr<UStaticMeshComponent> BigMoon;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> SmallMoon;
+	// Soft glow around each moon (moonlight scattering in the air).
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> BigHalo;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> SmallHalo;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BigHaloMat;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SmallHaloMat;
+	// Second, shadowless light: the red moon's warm fill from the other side of the sky.
+	UPROPERTY()
+	TObjectPtr<class UDirectionalLightComponent> RedMoonLight;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> StarMat;
 	UPROPERTY()
@@ -138,10 +150,11 @@ private:
 	float NightAmount = 0.f;
 	float NightExposure = 2.0f;   // extra stops at full night (-NightExposure=)
 	float ExposureNow = 0.f;
-	float FogScale = 0.35f;       // overall fog thickness (-Fog=)
+	float FogScale = 0.25f;       // overall fog thickness (-Fog=)
 	bool bFixedAmbient = false;  // sky light uses a fixed ambient cubemap
 	float DayAmbient = 0.3f;     // sky light scale by day with the fixed cubemap (-DayAmbient=)
 	float DayExposure = 0.f;   // exposure bias at noon (-DayExposure=)
+	float FogFalloff = 0.2f;   // the fog actor's own height falloff, restored above ground
 	bool bCloudsShown = true;
 	float LastFaeTint = -1.f;
 	TArray<TWeakObjectPtr<AActor>> CloudActors; // the template's volumetric cloud layer
