@@ -1,0 +1,52 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "SnowmanPlayerController.generated.h"
+
+class ACameraActor;
+class AEncounterActor;
+class FDuelSession;
+class USkeletalMeshComponent;
+namespace SnowmanDuel { struct DuelEvent; }
+class SDuelWidget;
+class SWidget;
+
+// Switches between exploring and dueling, and owns the duel screen.
+UCLASS()
+class ASnowmanPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+
+public:
+	ASnowmanPlayerController();
+
+	void StartDuel(AEncounterActor* Encounter);
+	bool IsInDuel() const { return Session.IsValid(); }
+
+	// Called by the duel screen's Leave button once the duel is over.
+	void LeaveDuel();
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void PlayerTick(float DeltaTime) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+	void ShowScreen();
+	void HideScreen();
+	void SpawnNextEncounter(FVector Near);
+	void StageDuel(AEncounterActor* Encounter);
+	void OnDuelEvent(const SnowmanDuel::DuelEvent& E);
+	USkeletalMeshComponent* FigureFor(int32 CombatantIndex) const;
+	FVector ChestOf(int32 CombatantIndex) const;
+	void ShowRacePicker();
+	void HideRacePicker();
+
+	TSharedPtr<FDuelSession> Session;
+	TSharedPtr<SWidget> Screen;
+	TSharedPtr<SWidget> RacePicker;
+	TWeakObjectPtr<AEncounterActor> ActiveEncounter;
+	TWeakObjectPtr<ACameraActor> DuelCamera;
+	uint32 DuelCount = 0;
+};

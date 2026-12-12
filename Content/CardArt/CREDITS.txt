@@ -1,0 +1,15 @@
+Card art placeholders for the Snowman prototype.
+
+Icons from game-icons.net (https://game-icons.net, source: https://github.com/game-icons/icons),
+licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Backgrounds, coloring and
+glow were added for Snowman. Authors and icons used:
+
+Lorc: fireball, burning-embers, burning-dot, fire-silhouette, fire-ray, heat-haze, fire-wave,
+      wildfires, fire-shield, sunbeams, earth-crack, heavy-fall, fist, spark-spirit,
+      lightning-branches, lightning-storm, lightning-helix
+Carl Olsen: flame
+Zeromancer: heart-plus
+Delapouite: boulder-dash, stone-wall
+Sbed: electric
+
+The generator script is Tools/make_card_art.py. Drop any <card_id>.png here to replace a card's art.

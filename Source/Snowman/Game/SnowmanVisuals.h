@@ -1,0 +1,79 @@
+// Placeholder visuals built from engine and template content: the Unreal
+// mannequin with its animations, Niagara bursts, and light flashes with
+// floating numbers. Everything is loaded by path so the prototype needs no
+// Blueprint setup; missing assets are skipped with a log line.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "DuelCore.h"
+#include "SnowmanVisuals.generated.h"
+
+class UAnimSequenceBase;
+class UPointLightComponent;
+class USkeletalMeshComponent;
+class UTextRenderComponent;
+
+DECLARE_LOG_CATEGORY_EXTERN(LogSnowman, Log, All);
+
+namespace SnowmanVisuals
+{
+enum class EBody : uint8 { Manny, Quinn };
+enum class EAnim : uint8 { Attack, ChargedAttack, HitReact, Death };
+enum class ERace : uint8 { Human, Elf, Dwarf, Ogre, Fairy };
+
+struct FRaceInfo
+{
+	ERace Race;
+	const TCHAR* Name;
+	const TCHAR* Blurb;
+	EBody Body;
+	FVector Scale;
+	float Hover;
+};
+
+// Cosmetic races. Any race can play any class.
+const TArray<FRaceInfo>& Races();
+
+// Sets the mannequin body and proportions for a race. FeetZ is where the
+// mesh's feet sit relative to its parent (for a character, minus the capsule half height).
+void ApplyRace(USkeletalMeshComponent* Mesh, ERace Race, float FeetZ);
+
+// Gives a skeletal mesh component the mannequin body and its walk/idle anim blueprint.
+void SetupMannequin(USkeletalMeshComponent* Mesh, EBody Body);
+
+// Plays a one-off animation, then returns to the anim blueprint (or holds the
+// last frame, for deaths).
+void PlayOneShot(USkeletalMeshComponent* Mesh, EAnim Anim, bool bHoldLastFrame = false);
+
+// Back to the walk/idle anim blueprint after a held death pose.
+void ResetToLocomotion(USkeletalMeshComponent* Mesh);
+
+FLinearColor ElementColor(SnowmanDuel::Element E);
+
+// A burst of particles plus a colored flash at a spot. Big = card impacts.
+void Burst(UWorld* World, const FVector& Where, const FLinearColor& Color, bool bBig, const FString& FloatingText = FString());
+}
+
+// Short-lived light flash with an optional rising number above it.
+UCLASS()
+class AFxFlash : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AFxFlash();
+	void Init(const FLinearColor& Color, float Intensity, const FString& Text, float Life);
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UPointLightComponent> Light;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UTextRenderComponent> Number;
+
+	float Age = 0.f;
+	float Lifetime = 1.f;
+	float StartIntensity = 0.f;
+};

@@ -1,0 +1,710 @@
+#include "DuelCore.h"
+
+#include <algorithm>
+#include <set>
+
+namespace SnowmanDuel
+{
+// ---------------------------------------------------------------------------
+// Names
+// ---------------------------------------------------------------------------
+const char* ElementName(Element E)
+{
+	switch (E)
+	{
+	case Element::Fire: return "Fire";
+	case Element::Storm: return "Storm";
+	case Element::Nature: return "Nature";
+	case Element::Stone: return "Stone";
+	default: return "Neutral";
+	}
+}
+
+const char* CardTypeName(CardType T)
+{
+	switch (T)
+	{
+	case CardType::Strike: return "Strike";
+	case CardType::Burn: return "Burn";
+	case CardType::Heal: return "Heal";
+	case CardType::Buff: return "Buff";
+	case CardType::Weakness: return "Weakness";
+	case CardType::Shield: return "Shield";
+	case CardType::Aura: return "Aura";
+	case CardType::Global: return "Global";
+	default: return "Control";
+	}
+}
+
+const char* RarityName(Rarity R)
+{
+	switch (R)
+	{
+	case Rarity::Uncommon: return "Uncommon";
+	case Rarity::Rare: return "Rare";
+	case Rarity::Epic: return "Epic";
+	case Rarity::Legendary: return "Legendary";
+	default: return "Common";
+	}
+}
+
+bool CardDef::NeedsEnemyTarget() const
+{
+	for (const Effect& E : Effects)
+		if (E.Target == TargetRule::OneEnemy) return true;
+	return false;
+}
+
+bool CardDef::NeedsAllyTarget() const
+{
+	for (const Effect& E : Effects)
+		if (E.Target == TargetRule::OneAlly) return true;
+	return false;
+}
+
+int Combatant::ShieldTotal() const
+{
+	int Total = 0;
+	for (const Shield& S : Shields) Total += S.Amount;
+	return Total;
+}
+
+// ---------------------------------------------------------------------------
+// Card library: the cards of the first slice. All numbers are first guesses.
+// ---------------------------------------------------------------------------
+namespace
+{
+Effect Fx(EffectKind Kind, TargetRule Target)
+{
+	Effect E;
+	E.Kind = Kind;
+	E.Target = Target;
+	return E;
+}
+Effect DmgFx(TargetRule T, int Amount) { Effect E = Fx(EffectKind::Damage, T); E.Amount = Amount; return E; }
+Effect BurnFx(TargetRule T, int PerRound, int Rounds, int Growth) { Effect E = Fx(EffectKind::Burn, T); E.Amount = PerRound; E.Rounds = Rounds; E.Growth = Growth; return E; }
+Effect HealFx(TargetRule T, int Amount) { Effect E = Fx(EffectKind::Heal, T); E.Amount = Amount; return E; }
+Effect BuffFx(int Percent, Element Filter) { Effect E = Fx(EffectKind::Buff, TargetRule::Self); E.Percent = Percent; E.Filter = Filter; return E; }
+Effect WeakFx(TargetRule T, int Percent, Element Filter) { Effect E = Fx(EffectKind::Weakness, T); E.Percent = Percent; E.Filter = Filter; return E; }
+Effect ShieldFx(TargetRule T, int Amount, Element Filter = Element::Neutral) { Effect E = Fx(EffectKind::Shield, T); E.Amount = Amount; E.Filter = Filter; return E; }
+Effect AuraFx(TargetRule T, int Rounds, int Percent, int PerRound, int Discount = 0)
+{
+	Effect E = Fx(EffectKind::Aura, T);
+	E.Rounds = Rounds; E.Percent = Percent; E.Amount = PerRound; E.FocusDiscount = Discount;
+	return E;
+}
+Effect GlobalFx(int Percent, Element Filter) { Effect E = Fx(EffectKind::Global, TargetRule::Self); E.Percent = Percent; E.Filter = Filter; return E; }
+}
+
+void CardLibrary::Add(CardDef Card)
+{
+	Card.Rank = std::clamp(Card.Rank, MinRank, MaxRank);
+	Cards[Card.Id] = std::move(Card);
+}
+
+CardLibrary::CardLibrary()
+{
+	using T = TargetRule;
+	// Fire: damage over time
+	Add({"ember_bolt", "Ember Bolt", "Deal 90 Fire damage.", Element::Fire, CardType::Strike, 1, false, {DmgFx(T::OneEnemy, 90)}});
+	Add({"kindle", "Kindle", "Burn: 40 a round for 4 rounds, growing by 20 each round.", Element::Fire, CardType::Burn, 2, false, {BurnFx(T::OneEnemy, 40, 4, 20)}});
+	Add({"scorch", "Scorch", "Weakness: target takes +25% from its next Fire hit.", Element::Fire, CardType::Weakness, 1, false, {WeakFx(T::OneEnemy, 25, Element::Fire)}});
+	Add({"stoke", "Stoke", "Buff: your next Fire hit deals +30%.", Element::Fire, CardType::Buff, 1, false, {BuffFx(30, Element::Fire)}});
+	Add({"flame_lance", "Flame Lance", "Deal 230 Fire damage.", Element::Fire, CardType::Strike, 3, false, {DmgFx(T::OneEnemy, 230)}});
+	Add({"smolder", "Smolder", "Negative aura: enemies take +10% damage from every hit for 4 rounds.", Element::Fire, CardType::Aura, 3, false, {AuraFx(T::AllEnemies, 4, 10, 0)}});
+	Add({"heat_wave", "Heat Wave", "Global: all Fire damage +25% until replaced.", Element::Fire, CardType::Global, 4, false, {GlobalFx(25, Element::Fire)}});
+	Add({"wildfire", "Wildfire", "Copy every burn on the target to all its allies, then deal 60 Fire damage to all enemies.", Element::Fire, CardType::Burn, 5, false,
+		{Fx(EffectKind::SpreadBurns, T::OneEnemy), DmgFx(T::AllEnemies, 60)}});
+	Add({"inferno", "Inferno", "Deal 200 Fire damage to all enemies and burn them for 50 a round for 3 rounds.", Element::Fire, CardType::Strike, 6, false,
+		{DmgFx(T::AllEnemies, 200), BurnFx(T::AllEnemies, 50, 3, 0)}});
+	Add({"ash_ward", "Ash Ward", "Shield: absorb 250 damage.", Element::Fire, CardType::Shield, 2, false, {ShieldFx(T::Self, 250)}});
+
+	// Neutral
+	Add({"mend", "Mend", "Heal 220.", Element::Neutral, CardType::Heal, 2, false, {HealFx(T::Self, 220)}});
+
+	// Relic weapon card (Legendary, once per duel, not in the deck)
+	Add({"sunfall", "Sunfall", "Relic. Deal 300 Fire damage to all enemies and burn them for 60 a round for 3 rounds.", Element::Fire, CardType::Strike, 5, true,
+		{DmgFx(T::AllEnemies, 300), BurnFx(T::AllEnemies, 60, 3, 0)}});
+
+	// Stone (enemy): tank
+	Add({"boulder_toss", "Boulder Toss", "Deal 110 Stone damage.", Element::Stone, CardType::Strike, 2, false, {DmgFx(T::OneEnemy, 110)}});
+	Add({"bulwark", "Bulwark", "Shield: absorb 300 damage.", Element::Stone, CardType::Shield, 3, false, {ShieldFx(T::Self, 300)}});
+	Add({"quake", "Quake", "Stun all enemies for 1 round.", Element::Stone, CardType::Control, 4, false, {Fx(EffectKind::Stun, T::AllEnemies)}});
+	Add({"crush", "Crush", "Deal 220 Stone damage.", Element::Stone, CardType::Strike, 5, false, {DmgFx(T::OneEnemy, 220)}});
+	Add({"grit", "Grit", "Buff: your next Stone hit deals +30%.", Element::Stone, CardType::Buff, 1, false, {BuffFx(30, Element::Stone)}});
+
+	// Storm (enemy): area burst
+	Add({"spark", "Spark", "Deal 80 Storm damage.", Element::Storm, CardType::Strike, 1, false, {DmgFx(T::OneEnemy, 80)}});
+	Add({"static_charge", "Static Charge", "Buff: your next Storm hit deals +30%.", Element::Storm, CardType::Buff, 1, false, {BuffFx(30, Element::Storm)}});
+	Add({"chain_lightning", "Chain Lightning", "Deal 180 Storm damage to all enemies.", Element::Storm, CardType::Strike, 5, false, {DmgFx(T::AllEnemies, 180)}});
+	Add({"thunderstorm", "Thunderstorm", "Global: all Storm damage +25% until replaced.", Element::Storm, CardType::Global, 6, false, {GlobalFx(25, Element::Storm)}});
+	Add({"static_field", "Static Field", "Weakness: target takes +25% from its next Storm hit.", Element::Storm, CardType::Weakness, 1, false, {WeakFx(T::OneEnemy, 25, Element::Storm)}});
+
+	// Rarity of the base card (drops will roll their own later). Unlisted cards are Common.
+	const std::pair<const char*, Rarity> Rarities[] = {
+		{"kindle", Rarity::Uncommon}, {"flame_lance", Rarity::Uncommon}, {"ash_ward", Rarity::Uncommon},
+		{"smolder", Rarity::Rare}, {"heat_wave", Rarity::Rare}, {"wildfire", Rarity::Epic}, {"inferno", Rarity::Epic},
+		{"sunfall", Rarity::Legendary}, {"bulwark", Rarity::Uncommon}, {"quake", Rarity::Rare}, {"crush", Rarity::Rare},
+		{"chain_lightning", Rarity::Rare}, {"thunderstorm", Rarity::Epic}};
+	for (const auto& [Id, R] : Rarities)
+	{
+		auto It = Cards.find(Id);
+		if (It != Cards.end()) It->second.Rare = R;
+	}
+}
+
+const CardLibrary& CardLibrary::Get()
+{
+	static CardLibrary Instance;
+	return Instance;
+}
+
+const CardDef* CardLibrary::Find(const std::string& Id) const
+{
+	auto It = Cards.find(Id);
+	return It == Cards.end() ? nullptr : &It->second;
+}
+
+// ---------------------------------------------------------------------------
+// Ready-made combatants
+// ---------------------------------------------------------------------------
+namespace
+{
+std::vector<std::string> Repeat(std::initializer_list<std::pair<const char*, int>> Counts)
+{
+	std::vector<std::string> Out;
+	for (const auto& [Id, N] : Counts)
+		for (int i = 0; i < N; ++i) Out.emplace_back(Id);
+	return Out;
+}
+}
+
+Combatant MakeFireWarden()
+{
+	Combatant C;
+	C.Name = "Warden";
+	C.Side = Team::Players;
+	C.Class = Element::Fire;
+	C.Hp = C.MaxHp = 1400;
+	C.Deck = Repeat({{"ember_bolt", 2}, {"kindle", 2}, {"scorch", 2}, {"stoke", 2}, {"flame_lance", 1}, {"inferno", 1},
+		{"smolder", 1}, {"wildfire", 1}, {"ash_ward", 1}, {"mend", 1}, {"heat_wave", 1}}); // 15 cards
+	C.RelicCard = "sunfall";
+	return C;
+}
+
+Combatant MakeRimebornBrute()
+{
+	Combatant C;
+	C.Name = "Rimeborn Brute";
+	C.Side = Team::Enemies;
+	C.Class = Element::Stone;
+	C.Hp = C.MaxHp = 650;
+	C.Deck = Repeat({{"boulder_toss", 4}, {"bulwark", 2}, {"quake", 1}, {"crush", 2}, {"grit", 2}});
+	return C;
+}
+
+Combatant MakeHollowStormcaller()
+{
+	Combatant C;
+	C.Name = "Hollow Stormcaller";
+	C.Side = Team::Enemies;
+	C.Class = Element::Storm;
+	C.Hp = C.MaxHp = 450;
+	C.Deck = Repeat({{"spark", 4}, {"static_charge", 3}, {"static_field", 2}, {"chain_lightning", 2}, {"thunderstorm", 1}});
+	return C;
+}
+
+// ---------------------------------------------------------------------------
+// Duel
+// ---------------------------------------------------------------------------
+int RoundFocusCap(int Round) { return std::min(StartingFocus + Round - 1, MaxRank); }
+
+Duel::Duel(uint32_t Seed) : Rng(Seed) {}
+
+int Duel::AddCombatant(Combatant C)
+{
+	Combatants.push_back(std::move(C));
+	return static_cast<int>(Combatants.size()) - 1;
+}
+
+void Duel::Start()
+{
+	Round = 1;
+	CurrentPhase = Phase::Plan;
+	for (int i = 0; i < static_cast<int>(Combatants.size()); ++i)
+	{
+		Combatant& C = Combatants[i];
+		std::shuffle(C.Deck.begin(), C.Deck.end(), Rng);
+		C.Focus = StartingFocus;
+		Draw(i, HandSize);
+	}
+	StartEvents.push_back({EventKind::RoundStart, -1, -1, Round, "", "Round 1"});
+}
+
+void Duel::Draw(int Who, int Count)
+{
+	Combatant& C = Combatants[Who];
+	for (int i = 0; i < Count && static_cast<int>(C.Hand.size()) < HandSize; ++i)
+	{
+		if (C.Deck.empty())
+		{
+			if (C.Discard.empty()) return;
+			C.Deck.swap(C.Discard);
+			std::shuffle(C.Deck.begin(), C.Deck.end(), Rng);
+		}
+		C.Hand.push_back(C.Deck.back());
+		C.Deck.pop_back();
+	}
+}
+
+int Duel::CostFor(int Who, const CardDef& Card) const
+{
+	const Combatant& C = Combatants[Who];
+	int Discount = C.PositiveAura ? C.PositiveAura->FocusDiscount : 0;
+	return std::max(1, Card.Rank - Discount);
+}
+
+bool Duel::IsValidChoice(int Who, const Choice& Ch, std::string* Why) const
+{
+	auto Fail = [Why](const char* Reason) { if (Why) *Why = Reason; return false; };
+	if (CurrentPhase != Phase::Plan) return Fail("The duel is over.");
+	if (Who < 0 || Who >= static_cast<int>(Combatants.size())) return Fail("No such combatant.");
+	const Combatant& C = Combatants[Who];
+	if (!C.Alive()) return Fail("Defeated combatants can't act.");
+	if (Ch.Kind == ChoiceKind::Pass) return true;
+	if (C.Stunned) return Fail("Stunned: you can only pass this round.");
+
+	const CardDef* Card = nullptr;
+	if (Ch.Kind == ChoiceKind::PlayHand)
+	{
+		if (Ch.HandIndex < 0 || Ch.HandIndex >= static_cast<int>(C.Hand.size())) return Fail("No card in that slot.");
+		Card = CardLibrary::Get().Find(C.Hand[Ch.HandIndex]);
+	}
+	else
+	{
+		if (C.RelicCard.empty() || C.RelicUsed) return Fail("Your Relic card is already used this duel.");
+		Card = CardLibrary::Get().Find(C.RelicCard);
+	}
+	if (!Card) return Fail("Unknown card.");
+	if (CostFor(Who, *Card) > C.Focus) return Fail("Not enough Focus.");
+
+	auto ValidTarget = [&](bool WantEnemy)
+	{
+		if (Ch.TargetIndex < 0 || Ch.TargetIndex >= static_cast<int>(Combatants.size())) return false;
+		const Combatant& T = Combatants[Ch.TargetIndex];
+		return T.Alive() && (IsEnemyOf(Who, Ch.TargetIndex) == WantEnemy);
+	};
+	if (Card->NeedsEnemyTarget() && !ValidTarget(true)) return Fail("Pick an enemy to target.");
+	if (Card->NeedsAllyTarget() && !ValidTarget(false)) return Fail("Pick an ally to target.");
+	return true;
+}
+
+void Duel::SubmitChoice(int Who, const Choice& C)
+{
+	Pending[Who] = IsValidChoice(Who, C) ? C : Choice{};
+}
+
+bool Duel::AllPlayersSubmitted() const
+{
+	for (int i = 0; i < static_cast<int>(Combatants.size()); ++i)
+		if (Combatants[i].Side == Team::Players && Combatants[i].Alive() && !Pending.count(i)) return false;
+	return true;
+}
+
+int Duel::FirstLiving(Team Side) const
+{
+	for (int i = 0; i < static_cast<int>(Combatants.size()); ++i)
+		if (Combatants[i].Side == Side && Combatants[i].Alive()) return i;
+	return -1;
+}
+
+std::vector<int> Duel::ResolveTargets(int Who, TargetRule Rule, int Chosen) const
+{
+	const Team Mine = Combatants[Who].Side;
+	const Team Theirs = Mine == Team::Players ? Team::Enemies : Team::Players;
+	std::vector<int> Out;
+	auto AllOf = [&](Team Side)
+	{
+		for (int i = 0; i < static_cast<int>(Combatants.size()); ++i)
+			if (Combatants[i].Side == Side && Combatants[i].Alive()) Out.push_back(i);
+	};
+	auto OneOf = [&](Team Side)
+	{
+		// If the chosen target died before this card resolved, retarget.
+		if (Chosen >= 0 && Chosen < static_cast<int>(Combatants.size()) && Combatants[Chosen].Alive() && Combatants[Chosen].Side == Side)
+			Out.push_back(Chosen);
+		else if (int First = FirstLiving(Side); First >= 0)
+			Out.push_back(First);
+	};
+	switch (Rule)
+	{
+	case TargetRule::OneEnemy: OneOf(Theirs); break;
+	case TargetRule::AllEnemies: AllOf(Theirs); break;
+	case TargetRule::Self: if (Combatants[Who].Alive()) Out.push_back(Who); break;
+	case TargetRule::OneAlly: OneOf(Mine); break;
+	case TargetRule::AllAllies: AllOf(Mine); break;
+	}
+	return Out;
+}
+
+// Attacker bonus percent for a hit of this element, and which buffs it uses.
+static int AttackBonus(const Combatant& A, Element Elem, const std::optional<GlobalEffect>& Global, std::vector<std::string>* UsedBuffs)
+{
+	int Bonus = 0;
+	for (const Modifier& M : A.Buffs)
+	{
+		if (M.Filter == Element::Neutral || M.Filter == Elem)
+		{
+			Bonus += M.Percent;
+			if (UsedBuffs) UsedBuffs->push_back(M.Id);
+		}
+	}
+	if (A.PositiveAura) Bonus += A.PositiveAura->Percent;
+	if (Global && (Global->Filter == Element::Neutral || Global->Filter == Elem)) Bonus += Global->Percent;
+	return Bonus;
+}
+
+static int TakenBonus(const Combatant& T, Element Elem, std::vector<std::string>* UsedWeak)
+{
+	int Bonus = 0;
+	for (const Modifier& M : T.Weaknesses)
+	{
+		if (M.Filter == Element::Neutral || M.Filter == Elem)
+		{
+			Bonus += M.Percent;
+			if (UsedWeak) UsedWeak->push_back(M.Id);
+		}
+	}
+	if (T.NegativeAura) Bonus += T.NegativeAura->Percent;
+	return Bonus;
+}
+
+static int Scale(int Base, int Percent) { return std::max(0, Base * (100 + Percent) / 100); }
+
+int Duel::PreviewDamage(int Attacker, int Target, int Base, Element Elem) const
+{
+	// Damage order: base, attacker buffs, target weaknesses (shields come after).
+	int Dmg = Scale(Base, AttackBonus(Combatants[Attacker], Elem, Global, nullptr));
+	return Scale(Dmg, TakenBonus(Combatants[Target], Elem, nullptr));
+}
+
+void Duel::DealRaw(int Source, int Target, int Amount, Element Elem, bool AbsorbByShields, const std::string& Label, const std::string& CardId, std::vector<DuelEvent>& Out)
+{
+	Combatant& T = Combatants[Target];
+	if (!T.Alive() || Amount <= 0) return;
+	int Absorbed = 0;
+	if (AbsorbByShields)
+	{
+		// Element shields that match go first, then general shields.
+		for (int Pass = 0; Pass < 2 && Amount > 0; ++Pass)
+		{
+			for (Shield& S : T.Shields)
+			{
+				const bool Matches = Pass == 0 ? (S.Filter != Element::Neutral && S.Filter == Elem) : S.Filter == Element::Neutral;
+				if (!Matches || Amount <= 0) continue;
+				const int Take = std::min(S.Amount, Amount);
+				S.Amount -= Take;
+				Amount -= Take;
+				Absorbed += Take;
+			}
+		}
+		T.Shields.erase(std::remove_if(T.Shields.begin(), T.Shields.end(), [](const Shield& S) { return S.Amount <= 0; }), T.Shields.end());
+	}
+	T.Hp = std::max(0, T.Hp - Amount);
+	std::string Text = T.Name + " takes " + std::to_string(Amount) + " from " + Label;
+	if (Absorbed > 0) Text += " (" + std::to_string(Absorbed) + " absorbed by shields)";
+	Out.push_back({EventKind::Damage, Source, Target, Amount, CardId, Text + "."});
+	if (!T.Alive())
+		Out.push_back({EventKind::Death, Source, Target, 0, "", T.Name + " is defeated."});
+}
+
+void Duel::DealHit(int Attacker, int Target, int Base, Element Elem, const std::string& CardId, std::vector<DuelEvent>& Out)
+{
+	Combatant& T = Combatants[Target];
+	std::vector<std::string> UsedWeak;
+	int Dmg = Scale(Base, AttackBonus(Combatants[Attacker], Elem, Global, nullptr));
+	Dmg = Scale(Dmg, TakenBonus(T, Elem, &UsedWeak));
+	// Matching weaknesses are used up by this hit.
+	T.Weaknesses.erase(std::remove_if(T.Weaknesses.begin(), T.Weaknesses.end(),
+		[&](const Modifier& M) { return std::find(UsedWeak.begin(), UsedWeak.end(), M.Id) != UsedWeak.end(); }), T.Weaknesses.end());
+	const CardDef* Card = CardLibrary::Get().Find(CardId);
+	DealRaw(Attacker, Target, Dmg, Elem, true, Card ? Card->Name : CardId, CardId, Out);
+}
+
+void Duel::HealTarget(int Source, int Target, int Amount, const std::string& Label, const std::string& CardId, std::vector<DuelEvent>& Out)
+{
+	Combatant& T = Combatants[Target];
+	if (!T.Alive()) return;
+	const int Healed = std::min(Amount, T.MaxHp - T.Hp);
+	T.Hp += Healed;
+	Out.push_back({EventKind::Heal, Source, Target, Healed, CardId, T.Name + " heals " + std::to_string(Healed) + " from " + Label + "."});
+}
+
+template <typename TItem>
+static void AddOrRefresh(std::vector<TItem>& List, TItem Item)
+{
+	// The same effect never stacks with itself: a second copy replaces the first.
+	for (TItem& Existing : List)
+	{
+		if (Existing.Id == Item.Id) { Existing = std::move(Item); return; }
+	}
+	List.push_back(std::move(Item));
+}
+
+void Duel::ApplyEffect(int Who, int Target, const CardDef& Card, const Effect& E, std::vector<DuelEvent>& Out)
+{
+	Combatant& T = Combatants[Target];
+	if (!T.Alive()) return;
+	auto Status = [&](const std::string& Text) { Out.push_back({EventKind::Status, Who, Target, 0, Card.Id, Text}); };
+
+	switch (E.Kind)
+	{
+	case EffectKind::Damage:
+		DealHit(Who, Target, E.Amount, Card.Elem, Card.Id, Out);
+		break;
+	case EffectKind::Burn:
+		AddOrRefresh(T.Burns, Burn{Card.Id, Card.Name, E.Amount, E.Rounds, E.Growth, Card.Elem});
+		Status(T.Name + " is burning (" + Card.Name + ").");
+		break;
+	case EffectKind::Heal:
+		HealTarget(Who, Target, E.Amount, Card.Name, Card.Id, Out);
+		break;
+	case EffectKind::Buff:
+		AddOrRefresh(T.Buffs, Modifier{Card.Id, Card.Name, E.Percent, E.Filter});
+		Status(T.Name + " gains " + Card.Name + ".");
+		break;
+	case EffectKind::Weakness:
+		AddOrRefresh(T.Weaknesses, Modifier{Card.Id, Card.Name, E.Percent, E.Filter});
+		Status(T.Name + " is weakened by " + Card.Name + ".");
+		break;
+	case EffectKind::Shield:
+		AddOrRefresh(T.Shields, Shield{Card.Id, Card.Name, E.Amount, E.Filter});
+		Status(T.Name + " gains a " + std::to_string(E.Amount) + " shield.");
+		break;
+	case EffectKind::Aura:
+	{
+		Aura A{Card.Id, Card.Name, E.Percent, E.Amount, E.FocusDiscount, E.Rounds, Card.Elem};
+		if (IsEnemyOf(Who, Target)) { A.FocusDiscount = 0; T.NegativeAura = A; }
+		else T.PositiveAura = A;
+		Status(T.Name + " is under " + Card.Name + " for " + std::to_string(E.Rounds) + " rounds.");
+		break;
+	}
+	case EffectKind::Global:
+		Global = GlobalEffect{Card.Id, Card.Name, E.Percent, E.Filter};
+		Out.push_back({EventKind::Status, Who, -1, 0, Card.Id, Card.Name + " now covers the ring."});
+		break;
+	case EffectKind::Stun:
+		if (Round <= T.StunImmuneUntilRound) { Status(T.Name + " shrugs off the stun."); break; }
+		T.Stunned = true;
+		Status(T.Name + " is stunned.");
+		break;
+	case EffectKind::SpreadBurns:
+		for (int i = 0; i < static_cast<int>(Combatants.size()); ++i)
+		{
+			if (i == Target || !Combatants[i].Alive() || Combatants[i].Side != T.Side) continue;
+			for (const Burn& B : T.Burns) AddOrRefresh(Combatants[i].Burns, B);
+		}
+		Status(T.Burns.empty() ? T.Name + " has no burns to spread." : Card.Name + " spreads " + T.Name + "'s burns.");
+		break;
+	case EffectKind::Dispel:
+		T.Buffs.clear(); T.Shields.clear(); T.PositiveAura.reset();
+		Status(T.Name + " is dispelled.");
+		break;
+	case EffectKind::Cleanse:
+		T.Weaknesses.clear(); T.Burns.clear(); T.NegativeAura.reset();
+		Status(T.Name + " is cleansed.");
+		break;
+	}
+}
+
+void Duel::Act(int Who, const Choice& Ch, std::vector<DuelEvent>& Out)
+{
+	Combatant& C = Combatants[Who];
+	if (!C.Alive()) return;
+	if (C.Stunned)
+	{
+		C.Stunned = false;
+		C.StunImmuneUntilRound = Round + 1;
+		Out.push_back({EventKind::Info, Who, -1, 0, "", C.Name + " is stunned and loses the turn."});
+		return;
+	}
+	if (Ch.Kind == ChoiceKind::Pass || !IsValidChoice(Who, Ch))
+	{
+		Out.push_back({EventKind::Info, Who, -1, 0, "", C.Name + " passes."});
+		return;
+	}
+
+	std::string CardId;
+	if (Ch.Kind == ChoiceKind::PlayHand)
+	{
+		CardId = C.Hand[Ch.HandIndex];
+		C.Hand.erase(C.Hand.begin() + Ch.HandIndex);
+		C.Discard.push_back(CardId);
+	}
+	else
+	{
+		CardId = C.RelicCard;
+		C.RelicUsed = true;
+	}
+	const CardDef& Card = *CardLibrary::Get().Find(CardId);
+	C.Focus -= CostFor(Who, Card);
+	Out.push_back({EventKind::CardPlayed, Who, Ch.TargetIndex, Card.Rank, Card.Id, C.Name + " plays " + Card.Name + "."});
+
+	// Buffs that match the card's element are used up by this card, after every
+	// target is hit, so an area card gets the bonus on each enemy.
+	std::vector<std::string> UsedBuffs;
+	bool Hits = false;
+	for (const Effect& E : Card.Effects) Hits |= E.Kind == EffectKind::Damage;
+	if (Hits) AttackBonus(C, Card.Elem, Global, &UsedBuffs);
+
+	for (const Effect& E : Card.Effects)
+		for (int Target : ResolveTargets(Who, E.Target, Ch.TargetIndex))
+			ApplyEffect(Who, Target, Card, E, Out);
+
+	Combatant& After = Combatants[Who];
+	After.Buffs.erase(std::remove_if(After.Buffs.begin(), After.Buffs.end(),
+		[&](const Modifier& M) { return std::find(UsedBuffs.begin(), UsedBuffs.end(), M.Id) != UsedBuffs.end(); }), After.Buffs.end());
+}
+
+void Duel::Upkeep(std::vector<DuelEvent>& Out)
+{
+	for (int i = 0; i < static_cast<int>(Combatants.size()); ++i)
+	{
+		Combatant& C = Combatants[i];
+		if (!C.Alive()) continue;
+
+		// Burns tick: shields still absorb, negative auras still add.
+		for (Burn& B : C.Burns)
+		{
+			const int Dmg = Scale(B.Damage, (C.NegativeAura ? C.NegativeAura->Percent : 0)
+				+ (Global && (Global->Filter == Element::Neutral || Global->Filter == B.Elem) ? Global->Percent : 0));
+			DealRaw(-1, i, Dmg, B.Elem, true, B.Name, B.Id, Out);
+			B.Damage += B.Growth;
+			--B.RoundsLeft;
+		}
+		if (!C.Alive()) continue;
+		C.Burns.erase(std::remove_if(C.Burns.begin(), C.Burns.end(), [](const Burn& B) { return B.RoundsLeft <= 0; }), C.Burns.end());
+
+		if (C.NegativeAura)
+		{
+			if (C.NegativeAura->PerRound > 0) DealRaw(-1, i, C.NegativeAura->PerRound, C.NegativeAura->Elem, true, C.NegativeAura->Name, C.NegativeAura->Id, Out);
+			if (--C.NegativeAura->RoundsLeft <= 0)
+			{
+				Out.push_back({EventKind::Status, -1, i, 0, C.NegativeAura->Id, C.NegativeAura->Name + " fades from " + C.Name + "."});
+				C.NegativeAura.reset();
+			}
+		}
+		if (!C.Alive()) continue;
+		if (C.PositiveAura)
+		{
+			if (C.PositiveAura->PerRound > 0) HealTarget(-1, i, C.PositiveAura->PerRound, C.PositiveAura->Name, C.PositiveAura->Id, Out);
+			if (--C.PositiveAura->RoundsLeft <= 0)
+			{
+				Out.push_back({EventKind::Status, -1, i, 0, C.PositiveAura->Id, C.PositiveAura->Name + " fades from " + C.Name + "."});
+				C.PositiveAura.reset();
+			}
+		}
+
+		// Next round's refill: unspent Focus carries over, up to the bank.
+		C.Focus = std::min(FocusBank, C.Focus + RoundFocusCap(Round + 1));
+		Draw(i, 1);
+	}
+}
+
+void Duel::CheckEnd(std::vector<DuelEvent>& Out)
+{
+	if (CurrentPhase != Phase::Plan) return;
+	if (FirstLiving(Team::Enemies) < 0)
+	{
+		CurrentPhase = Phase::Victory;
+		Out.push_back({EventKind::Result, -1, -1, 1, "", "Victory!"});
+	}
+	else if (FirstLiving(Team::Players) < 0)
+	{
+		CurrentPhase = Phase::Defeat;
+		Out.push_back({EventKind::Result, -1, -1, 0, "", "Defeat."});
+	}
+}
+
+Choice Duel::SuggestChoice(int Who) const
+{
+	const Combatant& C = Combatants[Who];
+	Choice Best;
+	if (!C.Alive() || C.Stunned) return Best;
+
+	// Target: the living opponent with the least health.
+	int Foe = -1;
+	for (int i = 0; i < static_cast<int>(Combatants.size()); ++i)
+		if (IsEnemyOf(Who, i) && Combatants[i].Alive() && (Foe < 0 || Combatants[i].Hp < Combatants[Foe].Hp)) Foe = i;
+	if (Foe < 0) return Best;
+
+	const bool Hurt = C.Hp * 100 < C.MaxHp * 45;
+	int BestScore = 0;
+	auto Consider = [&](const CardDef& Card, Choice Ch)
+	{
+		Ch.TargetIndex = Card.NeedsAllyTarget() ? Who : Foe;
+		if (!IsValidChoice(Who, Ch)) return;
+		int Score = Card.Rank * 10;
+		switch (Card.Type)
+		{
+		case CardType::Heal: Score = Hurt ? 200 : 0; break;
+		case CardType::Shield: Score = C.Shields.empty() ? (Hurt ? 150 : Score) : 0; break;
+		case CardType::Global: Score = (Global && Global->Id == Card.Id) ? 0 : Score; break;
+		case CardType::Buff:
+			Score = std::any_of(C.Buffs.begin(), C.Buffs.end(), [&](const Modifier& M) { return M.Id == Card.Id; }) ? 0 : 15;
+			break;
+		case CardType::Weakness:
+			Score = std::any_of(Combatants[Foe].Weaknesses.begin(), Combatants[Foe].Weaknesses.end(), [&](const Modifier& M) { return M.Id == Card.Id; }) ? 0 : 12;
+			break;
+		case CardType::Aura: Score = Combatants[Foe].NegativeAura ? 0 : Score; break;
+		case CardType::Burn:
+			if (Card.Effects[0].Kind == EffectKind::SpreadBurns && Combatants[Foe].Burns.empty()) Score = 5;
+			break;
+		default: break;
+		}
+		if (Card.Legendary) Score += 20;
+		if (Score > BestScore) { BestScore = Score; Best = Ch; }
+	};
+
+	for (int h = 0; h < static_cast<int>(C.Hand.size()); ++h)
+		if (const CardDef* Card = CardLibrary::Get().Find(C.Hand[h])) Consider(*Card, Choice{ChoiceKind::PlayHand, h, -1});
+	if (!C.RelicCard.empty() && !C.RelicUsed)
+		if (const CardDef* Card = CardLibrary::Get().Find(C.RelicCard)) Consider(*Card, Choice{ChoiceKind::PlayRelic, -1, -1});
+	return Best;
+}
+
+std::vector<DuelEvent> Duel::ResolveRound()
+{
+	std::vector<DuelEvent> Out;
+	if (CurrentPhase != Phase::Plan) return Out;
+
+	// Enemies decide now, from the same state the players planned against.
+	std::map<int, Choice> Picks = Pending;
+	for (int i = 0; i < static_cast<int>(Combatants.size()); ++i)
+		if (Combatants[i].Side == Team::Enemies) Picks[i] = SuggestChoice(i);
+	Pending.clear();
+
+	// Reveal and resolve: players first, then enemies (guess; the doc leaves
+	// player-first vs initiative open).
+	for (Team Side : {Team::Players, Team::Enemies})
+	{
+		for (int i = 0; i < static_cast<int>(Combatants.size()); ++i)
+		{
+			if (Combatants[i].Side != Side) continue;
+			Act(i, Picks.count(i) ? Picks[i] : Choice{}, Out);
+			CheckEnd(Out);
+			if (CurrentPhase != Phase::Plan) return Out;
+		}
+	}
+
+	Upkeep(Out);
+	CheckEnd(Out);
+	if (CurrentPhase == Phase::Plan)
+	{
+		++Round;
+		Out.push_back({EventKind::RoundStart, -1, -1, Round, "", "Round " + std::to_string(Round)});
+	}
+	return Out;
+}
+
+} // namespace SnowmanDuel

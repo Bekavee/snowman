@@ -1,0 +1,308 @@
+#include "SnowmanPlayerController.h"
+
+#include "DuelSession.h"
+#include "EncounterActor.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PawnMovementComponent.h"
+#include "SDuelWidget.h"
+#include "SRacePicker.h"
+#include "SnowmanCharacter.h"
+#include "SnowmanVisuals.h"
+#include "Camera/CameraActor.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "TimerManager.h"
+
+ASnowmanPlayerController::ASnowmanPlayerController()
+{
+	PrimaryActorTick.bCanEverTick = true;
+}
+
+void ASnowmanPlayerController::StartDuel(AEncounterActor* Encounter)
+{
+	if (IsInDuel() || !Encounter)
+	{
+		return;
+	}
+	ActiveEncounter = Encounter;
+	Session = MakeShared<FDuelSession>(Encounter->MakeEnemies(), static_cast<uint32>(FDateTime::Now().GetTicks() & 0xffffffff) + DuelCount++);
+	TWeakObjectPtr<ASnowmanPlayerController> WeakSelf(this);
+	Session->OnEventShown = [WeakSelf](const SnowmanDuel::DuelEvent& E)
+	{
+		if (WeakSelf.IsValid())
+		{
+			WeakSelf->OnDuelEvent(E);
+		}
+	};
+
+	// Freeze exploring and hand the mouse to the duel screen.
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
+	if (APawn* MyPawn = GetPawn())
+	{
+		MyPawn->GetMovementComponent()->StopMovementImmediately();
+	}
+	StageDuel(Encounter);
+
+	bShowMouseCursor = true;
+	FInputModeUIOnly Mode;
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(Mode);
+
+	ShowScreen();
+}
+
+void ASnowmanPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	if (Session.IsValid())
+	{
+		Session->Tick(DeltaTime);
+	}
+}
+
+void ASnowmanPlayerController::LeaveDuel()
+{
+	if (!Session.IsValid())
+	{
+		return;
+	}
+	const bool bWon = Session->IsFinished() && Session->IsVictory();
+	Session.Reset();
+	HideScreen();
+
+	ResetIgnoreMoveInput();
+	ResetIgnoreLookInput();
+	bShowMouseCursor = false;
+	SetInputMode(FInputModeGameOnly());
+
+	if (APawn* MyPawn = GetPawn())
+	{
+		SetViewTargetWithBlend(MyPawn, 0.6f, VTBlend_Cubic);
+		if (ACharacter* Char = Cast<ACharacter>(MyPawn))
+		{
+			SnowmanVisuals::ResetToLocomotion(Char->GetMesh());
+		}
+	}
+	if (ACameraActor* Cam = DuelCamera.Get())
+	{
+		Cam->SetLifeSpan(1.f);
+	}
+	DuelCamera.Reset();
+
+	AEncounterActor* Encounter = ActiveEncounter.Get();
+	ActiveEncounter.Reset();
+	if (!Encounter)
+	{
+		return;
+	}
+	if (bWon)
+	{
+		// Beaten enemies leave; a new group shows up somewhere nearby.
+		const FVector Where = Encounter->GetActorLocation();
+		Encounter->Destroy();
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateUObject(this, &ASnowmanPlayerController::SpawnNextEncounter, Where), 3.f, false);
+	}
+	else
+	{
+		// Lost: step back out of the ring and get a few seconds' grace.
+		Encounter->Cooldown(4.f);
+		Encounter->ResetFigures();
+		if (APawn* MyPawn = GetPawn())
+		{
+			const FVector Away = (MyPawn->GetActorLocation() - Encounter->GetActorLocation()).GetSafeNormal2D();
+			MyPawn->SetActorLocation(Encounter->GetActorLocation() + Away * 600.f + FVector(0.f, 0.f, 50.f));
+		}
+	}
+}
+
+void ASnowmanPlayerController::SpawnNextEncounter(FVector Near)
+{
+	const float Angle = FMath::FRandRange(0.f, 2.f * PI);
+	const FVector Offset(FMath::Cos(Angle) * 900.f, FMath::Sin(Angle) * 900.f, 0.f);
+	const FVector Where = Near + Offset + FVector(0.f, 0.f, 100.f);
+	// Face away from the player so the enemies end up on the far side of the ring.
+	const FVector From = GetPawn() ? GetPawn()->GetActorLocation() : Near;
+	const FRotator Facing(0.f, (Where - From).Rotation().Yaw, 0.f);
+	GetWorld()->SpawnActor<AEncounterActor>(Where, Facing);
+}
+
+void ASnowmanPlayerController::ShowScreen()
+{
+	if (!GEngine || !GEngine->GameViewport)
+	{
+		return;
+	}
+	TWeakObjectPtr<ASnowmanPlayerController> WeakThis(this);
+	Screen = SNew(SDuelWidget)
+		.Session(Session)
+		.OnLeave(FSimpleDelegate::CreateLambda([WeakThis]()
+		{
+			if (WeakThis.IsValid())
+			{
+				WeakThis->LeaveDuel();
+			}
+		}));
+	GEngine->GameViewport->AddViewportWidgetContent(Screen.ToSharedRef(), 10);
+	FSlateApplication::Get().SetKeyboardFocus(Screen);
+}
+
+void ASnowmanPlayerController::HideScreen()
+{
+	if (Screen.IsValid() && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(Screen.ToSharedRef());
+	}
+	Screen.Reset();
+}
+
+void ASnowmanPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	HideScreen();
+	Session.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+void ASnowmanPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	if (IsLocalController())
+	{
+		ShowRacePicker();
+	}
+}
+
+void ASnowmanPlayerController::ShowRacePicker()
+{
+	if (!GEngine || !GEngine->GameViewport)
+	{
+		return;
+	}
+	TWeakObjectPtr<ASnowmanPlayerController> WeakThis(this);
+	RacePicker = SNew(SRacePicker)
+		.OnPicked_Lambda([WeakThis](SnowmanVisuals::ERace Race)
+		{
+			if (ASnowmanPlayerController* PC = WeakThis.Get())
+			{
+				if (ASnowmanCharacter* Char = Cast<ASnowmanCharacter>(PC->GetPawn()))
+				{
+					Char->SetRace(Race);
+				}
+				PC->HideRacePicker();
+			}
+		});
+	GEngine->GameViewport->AddViewportWidgetContent(RacePicker.ToSharedRef(), 20);
+	bShowMouseCursor = true;
+	FInputModeUIOnly Mode;
+	Mode.SetWidgetToFocus(RacePicker);
+	SetInputMode(Mode);
+}
+
+void ASnowmanPlayerController::HideRacePicker()
+{
+	if (RacePicker.IsValid() && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(RacePicker.ToSharedRef());
+	}
+	RacePicker.Reset();
+	bShowMouseCursor = false;
+	SetInputMode(FInputModeGameOnly());
+}
+
+void ASnowmanPlayerController::StageDuel(AEncounterActor* Encounter)
+{
+	APawn* MyPawn = GetPawn();
+	if (!MyPawn)
+	{
+		return;
+	}
+	// Player steps onto their side of the ring, facing the enemies.
+	const FTransform Spot = Encounter->GetPlayerDuelSpot();
+	const float HalfHeight = MyPawn->GetSimpleCollisionHalfHeight();
+	MyPawn->SetActorLocationAndRotation(Spot.GetLocation() + FVector(0.f, 0.f, HalfHeight + 2.f), Spot.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+	SetControlRotation(Spot.Rotator());
+
+	// A camera off the player's shoulder that frames both sides of the ring.
+	const FVector Forward = Spot.GetRotation().GetForwardVector();
+	const FVector Right = Spot.GetRotation().GetRightVector();
+	const FVector Center = Encounter->GetActorLocation() + FVector(0.f, 0.f, 90.f) - Forward * 60.f;
+	const FVector CamPos = Spot.GetLocation() - Forward * 380.f - Right * 260.f + FVector(0.f, 0.f, 290.f);
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ACameraActor* Cam = GetWorld()->SpawnActor<ACameraActor>(CamPos, (Center - CamPos).Rotation(), Params))
+	{
+		DuelCamera = Cam;
+		SetViewTargetWithBlend(Cam, 0.8f, VTBlend_Cubic);
+	}
+}
+
+USkeletalMeshComponent* ASnowmanPlayerController::FigureFor(int32 CombatantIndex) const
+{
+	if (!Session.IsValid() || CombatantIndex < 0)
+	{
+		return nullptr;
+	}
+	if (CombatantIndex == Session->GetPlayerIndex())
+	{
+		const ACharacter* Char = Cast<ACharacter>(GetPawn());
+		return Char ? Char->GetMesh() : nullptr;
+	}
+	const AEncounterActor* Encounter = ActiveEncounter.Get();
+	// Enemies are added to the duel right after the player, in figure order.
+	return Encounter ? Encounter->GetFigure(CombatantIndex - Session->GetPlayerIndex() - 1) : nullptr;
+}
+
+FVector ASnowmanPlayerController::ChestOf(int32 CombatantIndex) const
+{
+	if (const USkeletalMeshComponent* Mesh = FigureFor(CombatantIndex))
+	{
+		return Mesh->GetComponentLocation() + FVector(0.f, 0.f, 110.f * Mesh->GetComponentScale().Z);
+	}
+	return FVector::ZeroVector;
+}
+
+void ASnowmanPlayerController::OnDuelEvent(const SnowmanDuel::DuelEvent& E)
+{
+	using namespace SnowmanDuel;
+	using namespace SnowmanVisuals;
+
+	const CardDef* Card = E.CardId.empty() ? nullptr : CardLibrary::Get().Find(E.CardId);
+	// Burn and aura ticks carry their card's id too, so they get its color.
+	const FLinearColor Color = ElementColor(Card ? Card->Elem : Element::Neutral);
+	UWorld* World = GetWorld();
+
+	switch (E.Kind)
+	{
+	case EventKind::CardPlayed:
+		// Caster side: the cast animation and a burst at their hands.
+		PlayOneShot(FigureFor(E.Source), (Card && Card->Rank >= 5) ? EAnim::ChargedAttack : EAnim::Attack);
+		Burst(World, ChestOf(E.Source), Color, false);
+		break;
+	case EventKind::Damage:
+		// Target side: the impact, a hit reaction and the number.
+		if (Session.IsValid() && Session->GetDuel().Get(E.Target).Alive())
+		{
+			PlayOneShot(FigureFor(E.Target), EAnim::HitReact);
+		}
+		Burst(World, ChestOf(E.Target), Color, true, FString::Printf(TEXT("-%d"), E.Value));
+		break;
+	case EventKind::Heal:
+		Burst(World, ChestOf(E.Target), ElementColor(Element::Nature), false, FString::Printf(TEXT("+%d"), E.Value));
+		break;
+	case EventKind::Status:
+		if (E.Target >= 0)
+		{
+			Burst(World, ChestOf(E.Target), Color, false);
+		}
+		break;
+	case EventKind::Death:
+		PlayOneShot(FigureFor(E.Target), EAnim::Death, true);
+		break;
+	default:
+		break;
+	}
+}
