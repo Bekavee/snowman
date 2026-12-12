@@ -219,39 +219,49 @@ void SetupMannequin(USkeletalMeshComponent* Mesh, EBody Body)
 	{
 		return;
 	}
-	const TCHAR* KKName = nullptr;
+	// The KayKit cartoon bodies are retired; old ids map onto Paragon heroes.
 	switch (Body)
 	{
-	case EBody::Knight: KKName = TEXT("Knight"); break;
-	case EBody::Barbarian: KKName = TEXT("Barbarian"); break;
-	case EBody::Mage: KKName = TEXT("Mage"); break;
-	case EBody::Rogue: KKName = TEXT("Rogue"); break;
+	case EBody::Knight: Body = EBody::Greystone; break;
+	case EBody::Barbarian: Body = EBody::Grux; break;
+	case EBody::Mage: Body = EBody::Shinbi; break;
+	case EBody::Rogue: Body = EBody::Sparrow; break;
 	default: break;
 	}
+	const TCHAR* KKName = nullptr;
 	ClearKayKitParts(Mesh);
-	for (const FParagonBody& P : ParagonBodies)
+	// The wanted hero first, then the closest heroes that are installed.
+	const bool bBig = Body == EBody::Grux || Body == EBody::Rampage || Body == EBody::Kwang;
+	const bool bSlight = Body == EBody::Sparrow || Body == EBody::Shinbi || Body == EBody::Countess;
+	TArray<EBody, TInlineAllocator<5>> Order = { Body };
+	if (bBig) Order.Append({ EBody::Grux, EBody::Rampage, EBody::Kwang, EBody::Greystone });
+	else if (bSlight) Order.Append({ EBody::Sparrow, EBody::Shinbi, EBody::Countess, EBody::Greystone });
+	else if (Body == EBody::Minion) Order.Append({ EBody::Countess, EBody::Grux });
+	else if (Body != EBody::Manny && Body != EBody::Quinn) Order.Append({ EBody::Greystone, EBody::Kwang, EBody::Grux });
+	for (EBody Want : Order)
 	{
-		if (P.Body != Body)
+		for (const FParagonBody& P : ParagonBodies)
 		{
-			continue;
+			if (P.Body != Want)
+			{
+				continue;
+			}
+			USkeletalMesh* Skel = LoadObject<USkeletalMesh>(nullptr, P.Mesh, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			UClass* AnimClass = Skel ? AnimBlueprintClass(ParagonRig(P.Name)) : nullptr;
+			if (Skel && AnimClass)
+			{
+				Mesh->SetSkeletalMesh(Skel);
+				Mesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+				Mesh->SetAnimInstanceClass(AnimClass);
+				return;
+			}
 		}
-		USkeletalMesh* Skel = LoadCached<USkeletalMesh>(P.Mesh);
-		UClass* AnimClass = AnimBlueprintClass(ParagonRig(P.Name));
-		if (Skel && AnimClass)
-		{
-			Mesh->SetSkeletalMesh(Skel);
-			Mesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
-			Mesh->SetAnimInstanceClass(AnimClass);
-			return;
-		}
-		// Pack not downloaded or not retargeted yet: fall back to a KayKit body.
-		const bool bBig = Body == EBody::Grux || Body == EBody::Rampage || Body == EBody::Kwang;
-		const bool bSlight = Body == EBody::Sparrow || Body == EBody::Shinbi || Body == EBody::Countess;
-		KKName = bBig ? TEXT("Barbarian") : bSlight ? TEXT("Rogue") : Body == EBody::Minion ? TEXT("Mage") : TEXT("Knight");
-		Body = bBig ? EBody::Barbarian : bSlight ? EBody::Rogue : Body == EBody::Minion ? EBody::Mage : EBody::Knight;
-		break;
 	}
-	if (KKName)
+	// No Paragon hero installed at all: the plain mannequin (never KayKit).
+	if (bSlight)
+	{
+		Body = EBody::Quinn;
+	}	if (KKName)
 	{
 		// KayKit Adventurers (CC0, Kay Lousberg), imported from glTF: one skeletal
 		// mesh per body part, plus hats and capes as static meshes on their own bones.

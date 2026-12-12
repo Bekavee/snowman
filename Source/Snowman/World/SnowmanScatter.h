@@ -22,5 +22,5 @@ public:
 
 private:
 	UPROPERTY()
-	TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Layers;
+	TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> ScatterLayers;
 };

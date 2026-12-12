@@ -47,8 +47,8 @@ constexpr float DemonYawOffset = -90.f; // turns the mesh's forward toward the e
 // The Legendary dragon: free Ashwing Drake Lite (Literock Studios). If the mesh
 // is missing, the code-built dragon flies instead.
 inline const TCHAR* DragonMeshPath = TEXT("/Game/Characters/Dragon/Ashwing/Ashwing_Drake_Lite/SkeletalMeshes/Ashwing_Drake_Lite.Ashwing_Drake_Lite");
-inline const TCHAR* DragonFlyPath = TEXT("/Game/Characters/Dragon/Ashwing/Ashwing_Drake_Lite/Ashwing_Drake_Lite_fly_loop.Ashwing_Drake_Lite_fly_loop");
-inline const TCHAR* DragonRoarPath = TEXT("/Game/Characters/Dragon/Ashwing/Ashwing_Drake_Lite/Ashwing_Drake_Lite_roar.Ashwing_Drake_Lite_roar");
+inline const TCHAR* DragonFlyPath = TEXT("/Game/Characters/Dragon/Ashwing/Ashwing_Drake_Lite/SkeletalMeshes/Ashwing_Drake_Litefly_loop.Ashwing_Drake_Litefly_loop");
+inline const TCHAR* DragonRoarPath = TEXT("/Game/Characters/Dragon/Ashwing/Ashwing_Drake_Lite/SkeletalMeshes/Ashwing_Drake_Literoar.Ashwing_Drake_Literoar");
 constexpr float DragonMeshScale = 0.45f;  // about a 5 m wingspan
 constexpr float DragonMeshYaw = 0.f;      // mesh faces +X, the flight direction
 
@@ -58,6 +58,9 @@ FPlan PlanFor(const SnowmanDuel::CardDef& Card);
 
 // Seconds the duel playback should wait after a card is played.
 float LeadTime(const SnowmanDuel::CardDef& Card, float Default);
+// Plays the card's Paragon effects (see the table in SpellFx.cpp). True when they
+// fully replace the shape-built version.
+bool PlayParagonFx(UWorld* World, const SnowmanDuel::CardDef& Card, const FPlan& Plan, const FVector& Src, const TArray<FTarget>& Targets, float Power);
 
 // Plays a card's animation: a sigil under the caster, then the spell itself.
 void Play(UWorld* World, const SnowmanDuel::CardDef& Card, SnowmanVisuals::EWeapon Weapon, const FLinearColor& Color,
@@ -251,4 +254,23 @@ private:
 	TArray<int32> BuffRing, BuffMotes, Flames, HexRing, Stars;
 	int32 WeakMark = -1;
 	int32 Bubble = -1;
+};
+
+// Carries a Paragon projectile effect from the caster to a target on a shallow arc.
+UCLASS()
+class AFxAssetBolt : public AActor
+{
+	GENERATED_BODY()
+public:
+	AFxAssetBolt();
+	void Launch(class UFXSystemAsset* InTravel, const FVector& InFrom, const FVector& InTo, float InDuration, float InScale);
+	virtual void Tick(float DeltaSeconds) override;
+private:
+	UPROPERTY()
+	TObjectPtr<class UFXSystemComponent> Trail;
+	FVector From = FVector::ZeroVector;
+	FVector To = FVector::ZeroVector;
+	float Duration = 1.f;
+	float Age = 0.f;
+	bool bArrived = false;
 };

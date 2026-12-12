@@ -13,6 +13,10 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "Kismet/GameplayStatics.h"
+#include "Particles/ParticleSystem.h"
+#include "Particles/ParticleSystemComponent.h"
+#include "TimerManager.h"
 #include "SnowmanPlayerController.h"
 
 using namespace SnowmanDuel;
@@ -181,6 +185,12 @@ void Play(UWorld* World, const CardDef& Card, EWeapon Weapon, const FLinearColor
 			Fx->CustomTimeDilation = SpellSpeed;
 			Fx->Init(ESpell::Sigil, Weapon, Color, RingMid, RingMid, {}, 0.f, true, Power);
 		}
+	}
+	// Paragon effects for this card (real fire, lightning, rocks, shields). A card
+	// whose bolt and impact both exist plays only those; otherwise they join the shapes.
+	if (PlayParagonFx(World, Card, Plan, FromCenter(Plan.Kind) ? RingMid + FVector(0.f, 0.f, 110.f) : CastFrom, Targets, Power))
+	{
+		return;
 	}
 	// Companion pieces: clouds over lightning, a dark cloud for hexes, the heal
 	// pillar after the sprout, a shockwave after the sun, flames after the trail.
@@ -2207,5 +2217,253 @@ void ASpellCinematic::TickMeshDragon()
 			Spark(Tg.Chest, FLinearColor(1.f, 0.35f, 0.05f), true, 2.6f);
 		}
 		Shake(14.f);
+	}
+}
+
+// ---- Paragon effects (Epic's free Paragon packs on Fab) ----------------------
+// Per card: Cast at the spell's source, Travel flying to each target, AtTarget
+// on the target's feet just before the hit, Impact on its chest at the hit, and
+// Linger on its feet for a few seconds after. Missing assets are skipped.
+namespace
+{
+#define PFX(Pack, Path, Name) TEXT("/Game/Paragon" Pack "/FX/Particles/" Path "/" Name "." Name)
+const TCHAR* FxMuzzle = PFX("Minions", "Minions/Dragon/FX", "P_Dragon_Fireball_MuzzleFlash");
+const TCHAR* FxFireball = PFX("Minions", "Minions/Dragon/FX", "P_Dragon_Fireball_Projectile");
+const TCHAR* FxFireHit = PFX("Minions", "Minions/Dragon/FX", "P_Dragon_FireBall_CharacterImpact");
+const TCHAR* FxFireBlast = PFX("Minions", "Minions/Dragon/FX", "P_Dragon_Fireball_WorldImpact");
+const TCHAR* FxLava = PFX("Minions", "Buffs/Buff_Red/FX", "P_Buff_Red_AttackLava");
+const TCHAR* FxFlames = PFX("Grux", "Abilities/Stampede/FX", "P_Stampede_Intro_Flames");
+const TCHAR* FxEmbers = PFX("Kwang", "Abilities/Ultimate/FX", "P_Kwang_Ult_Embers");
+const TCHAR* FxAuraEmbers = PFX("Rampage", "Abilities/JungleKing/FX", "P_Rampage_E_embers");
+const TCHAR* FxShieldOn = PFX("Minions", "SharedGameplay/States/Shield", "P_Shield_Activated");
+const TCHAR* FxShieldLoop = PFX("Minions", "SharedGameplay/States/Shield", "p_ShieldLoop");
+const TCHAR* FxDeflect = PFX("Greystone", "Greystone/Abilities/Deflect/FX", "P_Greystone_Deflect_Looping");
+const TCHAR* FxFocus = PFX("Sparrow", "Sparrow/Abilities/Ultimate/FX", "P_SparrowBuff");
+const TCHAR* FxHeal = PFX("Minions", "PlayerBuffs", "P_DroppedBuff_HealthRegen");
+const TCHAR* FxRockThrow = PFX("Rampage", "Abilities/RipNToss/FX", "P_Rampge_Rock_Throw");
+const TCHAR* FxRock = PFX("Rampage", "Abilities/RipNToss/FX", "P_Rampage_Rock_Flying");
+const TCHAR* FxRockHit = PFX("Rampage", "Abilities/RipNToss/FX", "P_Rampage_Rock_HitCharacter");
+const TCHAR* FxSmash = PFX("Greystone", "Greystone/Abilities/LeapAOE/FX", "P_Greystone_LeapAOE_GroundSmash");
+const TCHAR* FxShockwave = PFX("Grux", "Abilities/Primary/FX", "P_Grux_Melee_ShockwaveImpact");
+const TCHAR* FxRoarWave = PFX("Grux", "Abilities/Ultimate/FX", "P_Execute_Roar_Shockwave");
+const TCHAR* FxPowerLoop = PFX("Grux", "Abilities/Ultimate/FX", "P_ExecuteBuff_Loop");
+const TCHAR* FxLightning = PFX("Kwang", "Abilities/Ultimate/FX", "P_Kwang_Ult_Lightning");
+const TCHAR* FxZap = PFX("Kwang", "Abilities/LightStrike/FX", "P_LightStrikeImpact");
+const TCHAR* FxCharge = PFX("Kwang", "Abilities/Ultimate/FX", "P_Kwang_Ult_ArmCharge");
+const TCHAR* FxZapBurst = PFX("Kwang", "Abilities/LightStrike/FX", "P_Kwang_LightStrike_Burst");
+#undef PFX
+
+struct FCardFx
+{
+	const char* Id;
+	const TCHAR* Cast;
+	const TCHAR* Travel;
+	const TCHAR* AtTarget;
+	const TCHAR* Impact;
+	const TCHAR* Linger;
+	float Scale;
+};
+const FCardFx CardFx[] = {
+	// Fire
+	{ "ember_bolt", FxMuzzle, FxFireball, nullptr, FxFireHit, nullptr, 1.f },
+	{ "cinder_flick", FxMuzzle, FxFireball, nullptr, FxFireHit, nullptr, 0.6f },
+	{ "flame_lance", FxMuzzle, FxFireball, nullptr, FxFireBlast, FxFlames, 1.4f },
+	{ "kindle", nullptr, nullptr, nullptr, FxLava, FxFlames, 1.f },
+	{ "scorch", nullptr, nullptr, nullptr, FxFireHit, FxAuraEmbers, 0.8f },
+	{ "stoke", nullptr, nullptr, nullptr, nullptr, FxEmbers, 1.f },
+	{ "smolder", nullptr, nullptr, nullptr, nullptr, FxAuraEmbers, 1.f },
+	{ "heat_wave", nullptr, nullptr, nullptr, nullptr, FxEmbers, 1.3f },
+	{ "wildfire", nullptr, nullptr, nullptr, FxFireBlast, FxFlames, 1.2f },
+	{ "inferno", nullptr, nullptr, nullptr, FxFireBlast, FxFlames, 1.3f },
+	{ "sunfall", nullptr, nullptr, nullptr, FxFireBlast, FxFlames, 1.5f },
+	{ "fire_demon", nullptr, nullptr, nullptr, FxFireBlast, FxFlames, 1.5f },
+	{ "ash_ward", nullptr, nullptr, nullptr, FxShieldOn, FxShieldLoop, 1.f },
+	// Neutral
+	{ "meditate", nullptr, nullptr, nullptr, nullptr, FxFocus, 1.f },
+	{ "mend", nullptr, nullptr, nullptr, nullptr, FxHeal, 1.2f },
+	// Stone
+	{ "pebble", FxRockThrow, FxRock, nullptr, FxRockHit, nullptr, 0.6f },
+	{ "boulder_toss", FxRockThrow, FxRock, nullptr, FxRockHit, nullptr, 1.f },
+	{ "crush", nullptr, nullptr, nullptr, FxSmash, nullptr, 1.3f },
+	{ "quake", nullptr, nullptr, FxShockwave, FxRoarWave, nullptr, 1.f },
+	{ "bulwark", nullptr, nullptr, nullptr, FxShieldOn, FxDeflect, 1.f },
+	{ "grit", nullptr, nullptr, nullptr, nullptr, FxPowerLoop, 1.f },
+	// Storm
+	{ "spark", nullptr, nullptr, FxLightning, FxZap, nullptr, 1.f },
+	{ "static_pop", nullptr, nullptr, nullptr, FxZap, nullptr, 0.7f },
+	{ "chain_lightning", nullptr, nullptr, FxLightning, FxZap, nullptr, 1.2f },
+	{ "thunderstorm", nullptr, nullptr, FxLightning, nullptr, nullptr, 1.4f },
+	{ "static_field", nullptr, nullptr, nullptr, FxZapBurst, nullptr, 1.f },
+	{ "static_charge", nullptr, nullptr, nullptr, nullptr, FxCharge, 1.f },
+};
+
+UFXSystemAsset* LoadFx(const TCHAR* Path)
+{
+	if (!Path)
+	{
+		return nullptr;
+	}
+	static TMap<FString, TWeakObjectPtr<UFXSystemAsset>> Cache;
+	if (TWeakObjectPtr<UFXSystemAsset>* Found = Cache.Find(Path))
+	{
+		if (Found->IsValid())
+		{
+			return Found->Get();
+		}
+	}
+	UFXSystemAsset* Asset = LoadObject<UFXSystemAsset>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	Cache.Add(Path, Asset);
+	return Asset;
+}
+
+UFXSystemComponent* SpawnFx(UWorld* World, UFXSystemAsset* Asset, const FVector& Where, const FRotator& Rot, float Scale)
+{
+	if (!World || !Asset)
+	{
+		return nullptr;
+	}
+	if (UParticleSystem* PS = Cast<UParticleSystem>(Asset))
+	{
+		return UGameplayStatics::SpawnEmitterAtLocation(World, PS, Where, Rot, FVector(Scale), true);
+	}
+	if (UNiagaraSystem* NS = Cast<UNiagaraSystem>(Asset))
+	{
+		return UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, NS, Where, Rot, FVector(Scale));
+	}
+	return nullptr;
+}
+
+// Runs Fn after Seconds of real time (spell timings are in slowed spell time).
+void After(UWorld* World, float Seconds, TFunction<void(UWorld*)> Fn)
+{
+	if (Seconds <= 0.01f)
+	{
+		Fn(World);
+		return;
+	}
+	TWeakObjectPtr<UWorld> Weak(World);
+	FTimerHandle Handle;
+	World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([Weak, Fn]()
+	{
+		if (Weak.IsValid())
+		{
+			Fn(Weak.Get());
+		}
+	}), Seconds, false);
+}
+
+void SpawnFor(UWorld* World, UFXSystemAsset* Asset, const FVector& Where, const FRotator& Rot, float Scale, float Life)
+{
+	if (UFXSystemComponent* C = SpawnFx(World, Asset, Where, Rot, Scale))
+	{
+		TWeakObjectPtr<UFXSystemComponent> WeakC(C);
+		After(World, Life, [WeakC](UWorld*) { if (WeakC.IsValid()) WeakC->Deactivate(); });
+	}
+}
+}
+
+namespace SpellFx
+{
+bool PlayParagonFx(UWorld* World, const CardDef& Card, const FPlan& Plan, const FVector& Src, const TArray<FTarget>& Targets, float Power)
+{
+	const FCardFx* Fx = nullptr;
+	for (const FCardFx& E : CardFx)
+	{
+		if (Card.Id == E.Id)
+		{
+			Fx = &E;
+			break;
+		}
+	}
+	if (!World || !Fx)
+	{
+		return false;
+	}
+	UFXSystemAsset* CastFx = LoadFx(Fx->Cast);
+	UFXSystemAsset* Travel = LoadFx(Fx->Travel);
+	UFXSystemAsset* AtTarget = LoadFx(Fx->AtTarget);
+	UFXSystemAsset* Impact = LoadFx(Fx->Impact);
+	UFXSystemAsset* Linger = LoadFx(Fx->Linger);
+	const float Scale = Fx->Scale * Power;
+	const float HitAt = Plan.ImpactAt / SpellSpeed;
+	if (CastFx)
+	{
+		SpawnFor(World, CastFx, Src, FRotator::ZeroRotator, Scale, 1.5f);
+	}
+	for (const FTarget& T : Targets)
+	{
+		if (Travel)
+		{
+			const float Start = HitAt * 0.35f;
+			const FVector To = T.Chest;
+			After(World, Start, [Travel, Src, To, Scale, Dur = HitAt - Start](UWorld* W)
+			{
+				FActorSpawnParameters P;
+				P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				if (AFxAssetBolt* Bolt = W->SpawnActor<AFxAssetBolt>(Src, (To - Src).Rotation(), P))
+				{
+					Bolt->Launch(Travel, Src, To, Dur, Scale);
+				}
+			});
+		}
+		if (AtTarget)
+		{
+			const FVector Feet = T.Feet;
+			After(World, FMath::Max(0.f, HitAt - 0.15f), [AtTarget, Feet, Scale](UWorld* W) { SpawnFor(W, AtTarget, Feet, FRotator::ZeroRotator, Scale, 1.5f); });
+		}
+		if (Impact)
+		{
+			const FVector Chest = T.Chest;
+			const FRotator Rot = (T.Chest - Src).Rotation();
+			After(World, HitAt, [Impact, Chest, Rot, Scale](UWorld* W) { SpawnFor(W, Impact, Chest, Rot, Scale, 2.f); });
+		}
+		if (Linger)
+		{
+			const FVector Feet = T.Feet;
+			After(World, HitAt, [Linger, Feet, Scale](UWorld* W) { SpawnFor(W, Linger, Feet, FRotator::ZeroRotator, Scale, 2.5f); });
+		}
+	}
+	// A real bolt and its impact replace the shape version; the rest add to it.
+	return Travel && Impact;
+}
+}
+
+AFxAssetBolt::AFxAssetBolt()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void AFxAssetBolt::Launch(UFXSystemAsset* InTravel, const FVector& InFrom, const FVector& InTo, float InDuration, float InScale)
+{
+	From = InFrom;
+	To = InTo;
+	Duration = FMath::Max(0.15f, InDuration);
+	if (UParticleSystem* PS = Cast<UParticleSystem>(InTravel))
+	{
+		Trail = UGameplayStatics::SpawnEmitterAttached(PS, RootComponent, NAME_None, FVector::ZeroVector, FRotator::ZeroRotator, FVector(InScale));
+	}
+	else if (UNiagaraSystem* NS = Cast<UNiagaraSystem>(InTravel))
+	{
+		Trail = UNiagaraFunctionLibrary::SpawnSystemAttached(NS, RootComponent, NAME_None, FVector::ZeroVector, FRotator::ZeroRotator, FVector(InScale), EAttachLocation::KeepRelativeOffset, true, ENCPoolMethod::None);
+	}
+}
+
+void AFxAssetBolt::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Age += DeltaSeconds;
+	const float T = FMath::Clamp(Age / Duration, 0.f, 1.f);
+	// A shallow arc so it reads as thrown, not slid.
+	const FVector Loc = FMath::Lerp(From, To, T) + FVector(0.f, 0.f, 120.f * FMath::Sin(PI * T));
+	SetActorLocationAndRotation(Loc, (To - From).Rotation());
+	if (T >= 1.f && !bArrived)
+	{
+		bArrived = true;
+		if (Trail)
+		{
+			Trail->Deactivate();
+		}
+		SetLifeSpan(1.5f);
 	}
 }

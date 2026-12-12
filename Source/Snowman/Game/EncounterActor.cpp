@@ -76,8 +76,16 @@ void AEncounterActor::BeginPlay()
 	}
 
 	// Rampage (a hulking stone beast) as the brute, a Paragon minion as the stormcaller.
+	// Underground (the cavern) the stormcaller is the Countess, a pale vampire witch.
 	SnowmanVisuals::ApplyBody(BruteBody, SnowmanVisuals::EBody::Rampage, 0.75f, 0.f);
-	SnowmanVisuals::ApplyBody(CallerBody, SnowmanVisuals::EBody::Minion, 1.1f, 0.f);
+	if (IsUnderground())
+	{
+		SnowmanVisuals::ApplyBody(CallerBody, SnowmanVisuals::EBody::Countess, 1.f, 0.f);
+	}
+	else
+	{
+		SnowmanVisuals::ApplyBody(CallerBody, SnowmanVisuals::EBody::Minion, 1.1f, 0.f);
+	}
 	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
 	{
 		if (Body) Body->SetRelativeScale3D(Body->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale);

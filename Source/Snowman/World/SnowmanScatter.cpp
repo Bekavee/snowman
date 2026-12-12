@@ -161,7 +161,7 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 			Layer->SetCastShadow(true);
 			Layer->RegisterComponent();
 			Layer->AddInstances(PerMesh[M], false, true);
-			Layers.Add(Layer);
+			ScatterLayers.Add(Layer);
 		}
 		UE_LOG(LogSnowmanWorld, Log, TEXT("Scatter: %d %s from %d models"), Placed, Rule.Kind, Meshes->Num());
 		Total += Placed;
