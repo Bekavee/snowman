@@ -22,10 +22,10 @@ struct Params
 struct Rgb { float R, G, B; }; // sRGB, 0..1
 
 // Distinct regions of the map.
-enum class Zone { Wilds, Haunted, Bright, Peak, City };
+enum class Zone { Wilds, Haunted, Bright, Peak, City, Desert };
 
 // How strongly each zone applies at a point, 0..1 (soft borders).
-struct ZoneWeights { double Haunted = 0, Bright = 0, Peak = 0, City = 0; };
+struct ZoneWeights { double Haunted = 0, Bright = 0, Peak = 0, City = 0, Desert = 0; };
 
 // Zone centers in meters (map is centered on the start camp at 0,0).
 struct ZoneLayout
@@ -36,6 +36,39 @@ struct ZoneLayout
 	static constexpr double PeakHeight = 1900;                                    // extra height at the summit
 	static constexpr double CityX = 1400, CityY = 1700, CityR = 330;              // city hub plateau, north-east
 	static constexpr double CityGround = 40;                                      // plateau height
+	static constexpr double DesertX = -2100, DesertY = -2850, DesertR = 950;      // dune desert, south-west
+	static constexpr double DesertGround = 20;                                    // base height of the dunes
+};
+
+// The sunken temple in the middle of the desert. Its own frame: origin at the
+// temple's center on the flattened ground (height TempleLayout::Ground), +X
+// points out of the front door toward the start camp, +Y to the left, meters.
+// A ramp leaves a hole in the back of the hall floor and runs down along -X
+// to a secret lair under the sand.
+struct TempleLayout
+{
+	static constexpr double X = ZoneLayout::DesertX, Y = ZoneLayout::DesertY;
+	static constexpr double Ground = ZoneLayout::DesertGround;
+	static constexpr double FlatR = 80, FlatBlend = 150;   // flattened ground around it
+	static constexpr double BaseHalf = 44, BaseTop = 6;    // stone platform under the hall
+	static constexpr double HallHalf = 28, HallWall = 3, HallHeight = 16;
+	static constexpr double HoleX0 = -21, HoleX1 = -11, HoleHalfW = 5; // ramp opening in the hall floor
+	static constexpr double RampSlope = 0.5, RampHalfW = 4, RampHeight = 5;
+	static constexpr double LairFloor = -60;               // relative to Ground
+	static constexpr double LairHalf = 30, LairHeight = 16, LairWall = 3;
+
+	// Facing yaw (radians) of the front door: toward the start camp.
+	static double Yaw();
+	static void ToLocal(double WX, double WY, double& LX, double& LY);
+	static void ToWorld(double LX, double LY, double& WX, double& WY);
+	// Ramp floor height (relative to Ground) at local X, for X between the hole and the lair.
+	static double RampFloor(double LX) { return BaseTop + RampSlope * (LX - HoleX1); }
+	// Local X where the ramp reaches the lair floor (the lair's front wall).
+	static double RampEndX() { return HoleX1 + LairFloor / RampSlope - BaseTop / RampSlope; }
+	static double LairCenterX() { return RampEndX() - LairWall - LairHalf; }
+	// Where the ground mesh must be cut so the ramp can pass under the surface
+	// (all of it inside the platform's footprint, so the hole never shows).
+	static bool CutsGround(double WX, double WY, double Margin);
 };
 
 class Generator

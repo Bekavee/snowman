@@ -82,6 +82,8 @@ void ASnowmanLamps::Build(const ASnowmanTerrain& Terrain, const ASnowmanCity* Ci
 		FVector2D(terrain::ZoneLayout::BrightX, terrain::ZoneLayout::BrightY),
 		FVector2D(terrain::ZoneLayout::HauntedX, terrain::ZoneLayout::HauntedY),
 		FVector2D(terrain::ZoneLayout::PeakX * 0.7, terrain::ZoneLayout::PeakY * 0.7),
+		// Up to the foot of the desert temple's front stairs.
+		FVector2D(terrain::TempleLayout::X, terrain::TempleLayout::Y) * (1.0 - 75.0 / FVector2D(terrain::TempleLayout::X, terrain::TempleLayout::Y).Size()),
 	};
 	if (const terrain::CaveLayout* Cave = Terrain.GetCave())
 	{
@@ -148,7 +150,7 @@ void ASnowmanLamps::AddLantern(const FVector& Ground, bool bGhost)
 	Light->SetAttenuationRadius(1800.f);
 	Light->SetCastShadows(false);
 	Light->SetVolumetricScatteringIntensity(3.f);
-	Lamps.Add({ Light, bGhost ? 10.f : 14.f, false, 0.f });
+	Lamps.Add({ Light, bGhost ? 6.f : 8.f, false, 0.f });
 }
 
 void ASnowmanLamps::AddCampfire(const FVector& Ground, float Size)
@@ -177,7 +179,7 @@ void ASnowmanLamps::AddCampfire(const FVector& Ground, float Size)
 	Light->SetAttenuationRadius(2600.f * Size);
 	Light->SetCastShadows(false);
 	Light->SetVolumetricScatteringIntensity(4.f);
-	Lamps.Add({ Light, 45.f * Size, true, static_cast<float>(Lamps.Num()) * 1.7f });
+	Lamps.Add({ Light, 28.f * Size, true, static_cast<float>(Lamps.Num()) * 1.7f });
 }
 
 void ASnowmanLamps::Tick(float DeltaSeconds)

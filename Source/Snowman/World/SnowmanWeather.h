@@ -68,6 +68,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Root;
+	// Unbound post process: fixed exposure that opens up at night and underground,
+	// like eyes adjusting, so nights are dark in mood but still easy to read.
+	UPROPERTY()
+	TObjectPtr<class UPostProcessComponent> Exposure;
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> RainStreaks;
 	UPROPERTY()
@@ -82,6 +86,19 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> FireflyMat;
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> Stars;
+	// Bright stars, and a violet-pink star cloud band across the night sky.
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> BrightStars;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> NebulaViolet;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> NebulaPink;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BrightStarMat;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> NebulaVioletMat;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> NebulaPinkMat;
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> BigMoon;
 	UPROPERTY()
@@ -114,6 +131,8 @@ private:
 
 	bool bEmbers = false;
 	float NightAmount = 0.f;
+	float NightExposure = 2.6f;   // extra stops at full night (-NightExposure=)
+	float ExposureNow = 0.f;
 	float Hour = 20.f;
 	float DayMinutes = 20.f; // Branden: 20 minute days
 };

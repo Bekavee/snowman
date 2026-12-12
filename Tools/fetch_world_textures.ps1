@@ -19,9 +19,10 @@ $slots = [ordered]@{
   "roof"      = @("roof_tiles_14", "clay_roof_tiles", "roof_09", "red_slate_roof_tiles_01")
   "wood"      = @("wood_planks", "brown_planks_03", "old_planks_02", "weathered_planks")
   "cobble"    = @("cobblestone_floor_01", "cobblestone_05", "cobblestone_floor_08", "cobblestone_pavement")
+  "sandstone" = @("sandstone_blocks_08", "sandstone_brick_wall_01", "sandstone_blocks_04", "sandstone_cracks")
 }
 # Keyword fallback: if none of the named slugs exist, take the first texture whose name matches.
-$keywords = @{ "grass" = "forest|ground"; "rock" = "rock|cliff"; "snow" = "snow"; "ash" = "burn|ash|dry"; "stonewall" = "castle|stone_wall|blocks"; "plaster" = "plaster"; "roof" = "roof"; "wood" = "plank"; "cobble" = "cobble" }
+$keywords = @{ "grass" = "forest|ground"; "rock" = "rock|cliff"; "snow" = "snow"; "ash" = "burn|ash|dry"; "stonewall" = "castle|stone_wall|blocks"; "plaster" = "plaster"; "roof" = "roof"; "wood" = "plank"; "cobble" = "cobble"; "sandstone" = "sandstone" }
 try { $allTex = Invoke-RestMethod -Headers @{ "User-Agent" = "snowman-prototype-asset-fetch" } -Uri "https://api.polyhaven.com/assets?t=textures" } catch { $allTex = $null }
 
 $credits = @("World ground textures - all from Poly Haven (https://polyhaven.com), license CC0 1.0.", "")

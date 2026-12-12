@@ -8,6 +8,7 @@
 #include "SnowmanCity.h"
 #include "SnowmanLamps.h"
 #include "SnowmanZoneLife.h"
+#include "SnowmanTemple.h"
 #include "CaveLayout.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -90,6 +91,14 @@ void ASnowmanWorldGameMode::StartPlay()
 			Lamps->Build(*Terrain, City, Weather);
 		}
 	}
+	// The desert temple, its hall boss and the secret lair below it.
+	if (Terrain)
+	{
+		if (ASnowmanTemple* Temple = GetWorld()->SpawnActor<ASnowmanTemple>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Temple->Build(*Terrain);
+		}
+	}
 	// Themed encounters in each zone and the drake on Wyvern Peak.
 	if (Terrain)
 	{
@@ -144,6 +153,10 @@ void ASnowmanWorldGameMode::SetupNavigation()
 		Places.Add({ TEXT("City"), At(ZL::CityX, ZL::CityY, 20.0), FLinearColor(1.f, 0.85f, 0.45f), false });
 		Places.Add({ TEXT("Wyvern Peak"), At(ZL::PeakX, ZL::PeakY, 10.0), FLinearColor(1.f, 0.4f, 0.3f), false });
 		Places.Add({ TEXT("Haunted Forest"), At(ZL::HauntedX, ZL::HauntedY, 10.0), FLinearColor(0.6f, 1.f, 0.75f), false });
+		{
+			using TL = terrain::TempleLayout;
+			Places.Add({ TEXT("Desert Temple"), At(TL::X, TL::Y, TL::Ground + 30.0), FLinearColor(1.f, 0.78f, 0.45f), false });
+		}
 		Places.Add({ TEXT("Sunmeadow"), At(ZL::BrightX, ZL::BrightY, 10.0), FLinearColor(1.f, 0.95f, 0.5f), false });
 	}
 	Places.Add({ TEXT("Start camp"), FVector(0.f, 0.f, 200.f), FLinearColor(0.95f, 0.95f, 0.85f), false });
@@ -287,6 +300,18 @@ void ASnowmanWorldGameMode::PlacePlayers()
 				const terrain::V3 End = Cave->Path().back();
 				At = FVector(End.X, End.Y, End.Z + 2.0) * 100.0;
 				It->Get()->SetControlRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Cave->DirY(), Cave->DirX())), 0.f));
+			}
+			else if (Start.Equals(TEXT("Temple"), ESearchCase::IgnoreCase) || Start.Equals(TEXT("Lair"), ESearchCase::IgnoreCase))
+			{
+				// -Start=Temple: at the foot of the front stairs. -Start=Lair: inside the lair door.
+				using TL = terrain::TempleLayout;
+				const bool bLair = Start.Equals(TEXT("Lair"), ESearchCase::IgnoreCase);
+				const double LX = bLair ? TL::RampEndX() - TL::LairWall - 4.0 : TL::BaseHalf + 20.0;
+				const double LZ = bLair ? TL::LairFloor + 1.5 : 1.5;
+				double WX, WY;
+				TL::ToWorld(LX, 0.0, WX, WY);
+				At = FVector(WX * 100.0, WY * 100.0, (bLair ? (TL::Ground + LZ) * 100.0 : Terrain->GroundZ(WX * 100.0, WY * 100.0) + 150.0));
+				It->Get()->SetControlRotation(FRotator(0.f, FMath::RadiansToDegrees(TL::Yaw()) + 180.f, 0.f));
 			}
 			else if (Start.Equals(TEXT("Island"), ESearchCase::IgnoreCase))
 			{

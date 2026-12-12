@@ -6,6 +6,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
@@ -200,6 +201,12 @@ ASnowmanWeather::ASnowmanWeather()
 	Fireflies = MakePrecip(TEXT("Fireflies"), Sphere.Object);
 	Stars = MakePrecip(TEXT("Stars"), Sphere.Object);
 	Stars->SetBoundsScale(1.f);
+	BrightStars = MakePrecip(TEXT("BrightStars"), Sphere.Object);
+	BrightStars->SetBoundsScale(1.f);
+	NebulaViolet = MakePrecip(TEXT("NebulaViolet"), Sphere.Object);
+	NebulaViolet->SetBoundsScale(1.f);
+	NebulaPink = MakePrecip(TEXT("NebulaPink"), Sphere.Object);
+	NebulaPink->SetBoundsScale(1.f);
 
 	auto MakeMoon = [this](const TCHAR* Name, UStaticMesh* Mesh)
 	{
@@ -233,9 +240,30 @@ void ASnowmanWeather::FillBox(UInstancedStaticMeshComponent* Comp, int32 Count, 
 void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 {
 	Terrain = InTerrain;
+	FParse::Value(FCommandLine::Get(), TEXT("NightExposure="), NightExposure);
+	Exposure = NewObject<UPostProcessComponent>(this, TEXT("Exposure"));
+	Exposure->SetupAttachment(Root);
+	Exposure->bUnbound = true;
+	Exposure->Priority = 1.f;
+	{
+		FPostProcessSettings& S = Exposure->Settings;
+		S.bOverride_AutoExposureMethod = true;
+		S.AutoExposureMethod = EAutoExposureMethod::AEM_Manual;
+		S.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+		S.AutoExposureApplyPhysicalCameraExposure = false;
+		S.bOverride_AutoExposureBias = true;
+		S.AutoExposureBias = 0.f;
+	}
+	Exposure->RegisterComponent();
 	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It) { SunActor = *It; break; }
 	for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It) { SkyActor = *It; break; }
 	for (TActorIterator<AExponentialHeightFog> It(GetWorld()); It; ++It) { FogActor = *It; break; }
+	if (FogActor.IsValid())
+	{
+		// No fog past 10 km, so the stars, star clouds and moons (12-15 km out)
+		// aren't hidden behind it. The map itself is only 8 km across.
+		FogActor->GetComponent()->SetFogCutoffDistance(1000000.f);
+	}
 	if (SunActor.IsValid())
 	{
 		SunColor = SunActor->GetLightComponent()->GetLightColor();
@@ -310,20 +338,65 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 		BigMoon->SetMaterial(0, BigMoonMat);
 		SmallMoonMat = StillGlow(FLinearColor(1.6f, 0.9f, 2.6f));
 		SmallMoon->SetMaterial(0, SmallMoonMat);
+		BrightStarMat = StillGlow(FLinearColor(6.f, 6.f, 7.f));
+		BrightStars->SetMaterial(0, BrightStarMat);
+		NebulaVioletMat = StillGlow(FLinearColor(0.35f, 0.22f, 0.9f));
+		NebulaViolet->SetMaterial(0, NebulaVioletMat);
+		NebulaPinkMat = StillGlow(FLinearColor(1.1f, 0.35f, 0.6f));
+		NebulaPink->SetMaterial(0, NebulaPinkMat);
 	}
 	{
 		TArray<FTransform> Xf;
-		for (int32 I = 0; I < 2500; ++I)
+		// Dense starfield. At 15 km a star needs about 25 m to cover a pixel or two.
+		FRandomStream Rng(31337);
+		// The star cloud band: a tilted great circle across the sky.
+		const FVector BandN = FVector(0.35f, -0.55f, 0.76f).GetSafeNormal();
+		const FVector BandA = FVector::CrossProduct(BandN, FVector::UpVector).GetSafeNormal();
+		const FVector BandB = FVector::CrossProduct(BandN, BandA);
+		auto UpperDir = [](FVector Dir)
 		{
-			FVector Dir = FMath::VRand();
-			Dir.Z = FMath::Abs(Dir.Z) * 0.95f + 0.05f;
-			Dir.Normalize();
-			Xf.Add(FTransform(FRotator::ZeroRotator, Dir * StarDistance, FVector(FMath::FRandRange(6.f, 16.f))));
+			Dir.Z = FMath::Abs(Dir.Z) * 0.95f + 0.04f;
+			return Dir.GetSafeNormal();
+		};
+		auto BandDir = [&](float Spread)
+		{
+			const float T = Rng.FRandRange(0.f, 2.f * PI);
+			const float Off = (Rng.FRand() + Rng.FRand() + Rng.FRand() - 1.5f) * Spread;
+			return UpperDir((BandA * FMath::Cos(T) + BandB * FMath::Sin(T) + BandN * Off).GetSafeNormal());
+		};
+		for (int32 I = 0; I < 9000; ++I)
+		{
+			// A third of the stars crowd into the band, like the reference sky.
+			const FVector Dir = (I % 3 == 0) ? BandDir(0.35f) : UpperDir(Rng.GetUnitVector());
+			Xf.Add(FTransform(FRotator::ZeroRotator, Dir * StarDistance, FVector(Rng.FRandRange(18.f, 45.f))));
 		}
 		Stars->AddInstances(Xf, false);
+		TArray<FTransform> Bright;
+		for (int32 I = 0; I < 700; ++I)
+		{
+			Bright.Add(FTransform(FRotator::ZeroRotator, UpperDir(Rng.GetUnitVector()) * StarDistance, FVector(Rng.FRandRange(50.f, 110.f))));
+		}
+		BrightStars->AddInstances(Bright, false);
+		// Soft glowing clouds along the band (many faint overlapping puffs), with a
+		// pink-violet core where it's densest.
+		TArray<FTransform> Violet, Pink;
+		const float NebulaDist = StarDistance * 1.02f;
+		for (int32 I = 0; I < 520; ++I)
+		{
+			Violet.Add(FTransform(FRotator::ZeroRotator, BandDir(0.22f) * NebulaDist, FVector(Rng.FRandRange(500.f, 1500.f))));
+		}
+		const float CoreT = 0.9f;
+		const FVector Core = UpperDir((BandA * FMath::Cos(CoreT) + BandB * FMath::Sin(CoreT)).GetSafeNormal());
+		for (int32 I = 0; I < 160; ++I)
+		{
+			const FVector Dir = (Core + Rng.GetUnitVector() * Rng.FRandRange(0.f, 0.22f)).GetSafeNormal();
+			Pink.Add(FTransform(FRotator::ZeroRotator, Dir * NebulaDist, FVector(Rng.FRandRange(400.f, 1200.f))));
+		}
+		NebulaViolet->AddInstances(Violet, false);
+		NebulaPink->AddInstances(Pink, false);
 	}
-	BigMoon->SetRelativeScale3D(FVector(MoonDistance * 0.11f / 100.f));
-	SmallMoon->SetRelativeScale3D(FVector(MoonDistance * 0.045f / 100.f));
+	BigMoon->SetRelativeScale3D(FVector(MoonDistance * 0.15f / 100.f));
+	SmallMoon->SetRelativeScale3D(FVector(MoonDistance * 0.07f / 100.f));
 
 	float StartHour = 20.f;
 	if (FParse::Value(FCommandLine::Get(), TEXT("Time="), StartHour))
@@ -467,20 +540,25 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	const float Open = bUnderground ? 0.f : 1.f;
 
 	// Which zone the camera is in (soft weights).
-	float Haunted = 0.f, Bright = 0.f;
-	if (Terrain.IsValid() && Terrain->GetGenerator() && !bUnderground)
+	float Haunted = 0.f, Bright = 0.f, Desert = 0.f;
+	if (Terrain.IsValid() && Terrain->GetGenerator())
 	{
 		const FVector Local = (Cam - Terrain->GetActorLocation()) / 100.0;
 		const terrain::ZoneWeights ZW = Terrain->GetGenerator()->Zones(Local.X, Local.Y);
-		Haunted = static_cast<float>(ZW.Haunted);
-		Bright = static_cast<float>(ZW.Bright);
+		Haunted = bUnderground ? 0.f : static_cast<float>(ZW.Haunted);
+		Bright = bUnderground ? 0.f : static_cast<float>(ZW.Bright);
+		Desert = static_cast<float>(ZW.Desert);
 	}
-	const float RainAmt = L.Rain * (1.f - SnowFrac) * Open;
+	// The desert's secret lair is underground too, but it isn't the hellish cavern.
+	const bool bHell = bUnderground && Desert < 0.5f;
+	// It almost never rains or snows over the dunes.
+	const float Dry = 1.f - Desert;
+	const float RainAmt = L.Rain * (1.f - SnowFrac) * Open * Dry;
 	// Underground the snow flakes become drifting ash and embers.
-	const float SnowAmt = bUnderground ? 0.7f : L.Rain * SnowFrac;
-	if (SnowMat && bUnderground != bEmbers)
+	const float SnowAmt = bHell ? 0.7f : L.Rain * SnowFrac * Open * Dry;
+	if (SnowMat && bHell != bEmbers)
 	{
-		bEmbers = bUnderground;
+		bEmbers = bHell;
 		SnowMat->SetVectorParameterValue(TEXT("Color"), bEmbers ? FLinearColor(4.f, 0.8f, 0.1f) : FLinearColor(0.9f, 0.93f, 1.f));
 		SnowMat->SetScalarParameterValue(TEXT("FallSpeed"), bEmbers ? 45.f : 110.f);
 	}
@@ -537,14 +615,14 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		if (SunElev > -3.f)
 		{
 			LightFrom = SkyDir(FMath::Max(SunElev, 1.f), SunAz);
-			Intensity = L.Sun * Day * (1.f - 0.5f * Haunted) * (1.f + 0.45f * Bright);
+			Intensity = L.Sun * Day * (1.f - 0.5f * Haunted) * (1.f + 0.45f * Bright) * (1.f + 0.3f * Desert);
 			Color = FMath::Lerp(SunColor, FLinearColor(1.f, 0.94f, 0.86f), SunUp);
 		}
 		else
 		{
 			LightFrom = SkyDir(FMath::Max(BigElev, 2.f), BigAz);
-			Intensity = 1.6f * Night * FMath::Max(FMath::SmoothStep(0.f, 10.f, BigElev), 0.35f) * (1.f - 0.6f * Clouds);
-			Color = FLinearColor(0.62f, 0.72f, 1.f);
+			Intensity = 2.6f * Night * FMath::Max(FMath::SmoothStep(0.f, 10.f, BigElev), 0.5f) * (1.f - 0.45f * Clouds);
+			Color = FLinearColor(0.58f, 0.58f, 1.f); // blue-violet starlight
 		}
 		Sun->SetActorRotation((-LightFrom).Rotation());
 		Light->SetIntensity(Intensity + Flash * 25.f);
@@ -553,7 +631,18 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	if (ASkyLight* Sky = SkyActor.Get())
 	{
 		// The sky light isn't blocked by rock, so turn it almost off underground.
-		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(0.45f, 1.f, Day) * (1.f - 0.35f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
+		// Starlight: a cool blue-violet fill over the whole land at night.
+		Sky->GetLightComponent()->SetLightColor(FMath::Lerp(FLinearColor(0.7f, 0.78f, 1.f), FLinearColor(0.62f, 0.56f, 1.f), Night));
+		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(1.1f, 1.f, Day) * (1.f - 0.35f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
+	}
+
+	// Eyes adjust: open the exposure up at night and underground. Eased so a
+	// walk into a cave doesn't snap.
+	if (Exposure)
+	{
+		const float Target = NightExposure * Night * (1.f - 0.25f * Haunted) + (bUnderground ? 1.5f : 0.f);
+		ExposureNow = FMath::FInterpTo(ExposureNow, Target, DeltaSeconds, 1.5f);
+		Exposure->Settings.AutoExposureBias = ExposureNow;
 	}
 
 	// Zone motes follow the camera.
@@ -569,8 +658,14 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	// Stars and moons sit far out around the camera.
 	const float SkyClear = (1.f - Clouds) * Night;
 	if (StarMat) { StarMat->SetScalarParameterValue(TEXT("Opacity"), SkyClear); }
-	Stars->SetVisibility(SkyClear > 0.01f);
-	Stars->SetWorldLocation(Cam);
+	if (BrightStarMat) { BrightStarMat->SetScalarParameterValue(TEXT("Opacity"), SkyClear); }
+	if (NebulaVioletMat) { NebulaVioletMat->SetScalarParameterValue(TEXT("Opacity"), 0.09f * SkyClear); }
+	if (NebulaPinkMat) { NebulaPinkMat->SetScalarParameterValue(TEXT("Opacity"), 0.11f * SkyClear); }
+	for (UInstancedStaticMeshComponent* SkyPart : { Stars.Get(), BrightStars.Get(), NebulaViolet.Get(), NebulaPink.Get() })
+	{
+		SkyPart->SetVisibility(SkyClear > 0.01f);
+		SkyPart->SetWorldLocation(Cam);
+	}
 	const float MoonShow = Night * (1.f - 0.85f * Clouds);
 	BigMoon->SetWorldLocation(Cam + SkyDir(BigElev, BigAz) * MoonDistance);
 	SmallMoon->SetWorldLocation(Cam + SkyDir(SmallElev, SmallAz) * MoonDistance);
@@ -587,7 +682,13 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		Fog->SetVolumetricFog(true);
 		Fog->SetVolumetricFogScatteringDistribution(0.4f);
 		Fog->SetVolumetricFogExtinctionScale(1.2f);
-		if (bUnderground)
+		if (bUnderground && !bHell)
+		{
+			// Dusty, still air in the sealed lair.
+			Fog->SetFogDensity(0.004f);
+			Fog->SetFogInscatteringColor(FLinearColor(0.025f, 0.018f, 0.010f));
+		}
+		else if (bUnderground)
 		{
 			// Thin smoky red haze (height fog gets very dense this far down).
 			Fog->SetFogDensity(0.005f);
@@ -596,10 +697,13 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		else
 		{
 			// Haunted forest: thick grey-violet fog. Bright meadows: thin golden haze.
-			Fog->SetFogDensity(L.Fog * FMath::Lerp(1.f, 1.4f, Night) * (1.f + 2.2f * Haunted) * (1.f - 0.5f * Bright));
-			FLinearColor FogC = FMath::Lerp(L.FogColor, FLinearColor(0.04f, 0.06f, 0.11f), Night);
+			Fog->SetFogDensity(L.Fog * FMath::Lerp(1.f, 1.4f, Night) * (1.f + 2.2f * Haunted) * (1.f - 0.5f * Bright) * (1.f + 0.6f * Desert));
+			// Night: a luminous blue-violet starlit haze, so the land stays readable.
+			FLinearColor FogC = FMath::Lerp(L.FogColor, FLinearColor(0.07f, 0.065f, 0.17f), Night);
 			FogC = FMath::Lerp(FogC, FLinearColor(0.06f, 0.05f, 0.075f), Haunted);
 			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.30f, 0.26f, 0.16f), FLinearColor(0.05f, 0.07f, 0.12f), Night), Bright);
+			// Desert: warm dust haze by day, cold blue at night.
+			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.34f, 0.25f, 0.14f), FLinearColor(0.04f, 0.05f, 0.09f), Night), Desert);
 			Fog->SetFogInscatteringColor(FogC);
 		}
 	}
