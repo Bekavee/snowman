@@ -83,4 +83,12 @@ private:
 	TSharedPtr<FInteractor> Interactor;
 	float ShakeAmount = 0.f;
 	FVector CameraBase = FVector::ZeroVector;
+	// Cast push-in: the camera eases a little toward the circle while a spell plays.
+	FVector CameraFocus = FVector::ZeroVector;
+	float PushAmount = 0.f;
+	float PushTarget = 0.f;
+	double PushUntil = 0.0;
+	// One slow-motion beat per Legendary card, on its first hit.
+	bool bLegendarySlowmoArmed = false;
+	void LegendaryImpact();
 };

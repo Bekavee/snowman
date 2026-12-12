@@ -188,8 +188,8 @@ void Play(UWorld* World, const CardDef& Card, EWeapon Weapon, const FLinearColor
 			Fx->Init(ESpell::Sigil, Weapon, Color, RingMid, RingMid, {}, 0.f, true, Power);
 		}
 	}
-	// Paragon effects for this card (real fire, lightning, rocks, shields). A card
-	// whose bolt and impact both exist plays only those; otherwise they join the shapes.
+	// Paragon effects for this card (real fire, lightning, rocks, shields). When
+	// they exist they are the spell; the shape-built version is only a fallback.
 	if (PlayParagonFx(World, Card, Plan, FromCenter(Plan.Kind) ? RingMid + FVector(0.f, 0.f, 110.f) : CastFrom, Targets, Power))
 	{
 		return;
@@ -2522,8 +2522,11 @@ bool PlayParagonFx(UWorld* World, const CardDef& Card, const FPlan& Plan, const 
 			After(World, HitAt, [Linger, Feet, Scale, LingerTime](UWorld* W) { SpawnFor(W, Linger, Feet, FRotator::ZeroRotator, Scale, LingerTime); });
 		}
 	}
-	// A real bolt and its impact replace the shape version; the rest add to it.
-	return Travel && Impact;
+	// Any real effect replaces the shape-built version (shapes stay only as the
+	// fallback when a card's assets are missing). The dragon and the demon are
+	// creatures, not shapes, so their cinematics keep playing alongside.
+	const bool bAny = CastFx || Travel || AtTarget || Impact || Linger;
+	return bAny && Plan.Kind != ESpell::Dragon && Plan.Kind != ESpell::Demon;
 }
 }
 

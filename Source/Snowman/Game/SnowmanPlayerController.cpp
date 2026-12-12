@@ -21,6 +21,7 @@
 #include "Camera/CameraActor.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "TimerManager.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
@@ -109,17 +110,43 @@ void ASnowmanPlayerController::PlayerTick(float DeltaTime)
 	}
 	if (ACameraActor* Cam = DuelCamera.Get())
 	{
+		// Ease toward the circle during a cast, back out after it.
+		if (PushTarget > 0.f && GetWorld()->GetTimeSeconds() > PushUntil)
+		{
+			PushTarget = 0.f;
+		}
+		PushAmount = FMath::FInterpTo(PushAmount, PushTarget, DeltaTime, PushTarget > PushAmount ? 1.6f : 2.2f);
+		FVector Pos = CameraBase + (CameraFocus - CameraBase) * PushAmount;
 		if (ShakeAmount > 0.2f)
 		{
-			Cam->SetActorLocation(CameraBase + FMath::VRand() * ShakeAmount);
+			Pos += FMath::VRand() * ShakeAmount;
 			ShakeAmount = FMath::FInterpTo(ShakeAmount, 0.f, DeltaTime, 7.f);
 		}
-		else if (ShakeAmount > 0.f)
+		else
 		{
 			ShakeAmount = 0.f;
-			Cam->SetActorLocation(CameraBase);
 		}
+		Cam->SetActorLocation(Pos);
 	}
+}
+
+void ASnowmanPlayerController::LegendaryImpact()
+{
+	// A heavy shake and a short slow-motion beat (0.4x for 0.15 s of real time).
+	bLegendarySlowmoArmed = false;
+	ShakeAmount = FMath::Max(ShakeAmount, 32.f);
+	UWorld* World = GetWorld();
+	UGameplayStatics::SetGlobalTimeDilation(World, 0.4f);
+	TWeakObjectPtr<UWorld> WeakWorld(World);
+	FTimerHandle Handle;
+	// Timers run in dilated time: 0.06 s at 0.4x is 0.15 s on the clock.
+	World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([WeakWorld]()
+	{
+		if (WeakWorld.IsValid())
+		{
+			UGameplayStatics::SetGlobalTimeDilation(WeakWorld.Get(), 1.f);
+		}
+	}), 0.06f, false);
 }
 
 void ASnowmanPlayerController::AddShake(float Amount)
@@ -136,6 +163,8 @@ void ASnowmanPlayerController::FleeDuel()
 
 void ASnowmanPlayerController::LeaveDuel()
 {
+	// Never leave the world in slow motion.
+	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.f);
 	if (!Session.IsValid())
 	{
 		return;
@@ -422,7 +451,9 @@ void ASnowmanPlayerController::StageDuel(AEncounterActor* Encounter)
 	{
 		DuelCamera = Cam;
 		CameraBase = CamPos;
+		CameraFocus = Center;
 		ShakeAmount = 0.f;
+		PushAmount = PushTarget = 0.f;
 		SetViewTargetWithBlend(Cam, 0.8f, VTBlend_Cubic);
 	}
 }
@@ -471,6 +502,13 @@ void ASnowmanPlayerController::OnDuelEvent(const SnowmanDuel::DuelEvent& E)
 		// the spell plays out on the field.
 		const bool bBig = Card && (Card->Rank >= 5 || Card->Legendary);
 		PlayCast(FigureFor(E.Source), WeaponFor(E.Source), bBig);
+		// A slow push-in while the spell plays (further for big spells).
+		if (Card)
+		{
+			PushTarget = bBig ? 0.12f : 0.06f;
+			PushUntil = World->GetTimeSeconds() + SpellFx::LeadTime(*Card, 1.f) + 0.3f;
+			bLegendarySlowmoArmed = Card->Legendary;
+		}
 		Burst(World, CastPointOf(E.Source), Color, false);
 		if (Card && Session.IsValid())
 		{
@@ -510,6 +548,10 @@ void ASnowmanPlayerController::OnDuelEvent(const SnowmanDuel::DuelEvent& E)
 		}
 		Burst(World, ChestOf(E.Target), Color, true, FString::Printf(TEXT("-%d"), E.Value));
 		SyncAura(E.Target);
+		if (Card && Card->Legendary && bLegendarySlowmoArmed)
+		{
+			LegendaryImpact();
+		}
 		break;
 	case EventKind::Heal:
 		Burst(World, ChestOf(E.Target), ElementColor(Element::Nature), false, FString::Printf(TEXT("+%d"), E.Value));

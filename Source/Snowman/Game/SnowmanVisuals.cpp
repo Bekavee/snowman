@@ -219,7 +219,7 @@ void PlayClip(USkeletalMeshComponent* Mesh, UAnimSequenceBase* Clip, float Rate,
 	}
 	// Ability clips carry root motion; ignore it so fighters stay on their spot.
 	Anims->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-	if (UAnimMontage* Montage = Anims->PlaySlotAnimationAsDynamicMontage(Clip, SlotFor(Anims), 0.2f, bHold ? 0.f : 0.3f, Rate))
+	if (UAnimMontage* Montage = Anims->PlaySlotAnimationAsDynamicMontage(Clip, SlotFor(Anims), 0.2f, bHold ? 0.f : 0.25f, Rate))
 	{
 		Montage->bEnableAutoBlendOut = !bHold;
 	}
@@ -438,7 +438,7 @@ void ResetToLocomotion(USkeletalMeshComponent* Mesh)
 		// Release held deaths and any one-off, blending back into idle.
 		if (UAnimInstance* Anims = Mesh->GetAnimInstance())
 		{
-			Anims->StopAllMontages(0.3f);
+			Anims->StopAllMontages(0.25f);
 		}
 		return;
 	}
