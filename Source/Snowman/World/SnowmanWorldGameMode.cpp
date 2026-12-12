@@ -7,6 +7,7 @@
 #include "SnowmanScatter.h"
 #include "SnowmanCity.h"
 #include "SnowmanLamps.h"
+#include "SnowmanZoneLife.h"
 #include "CaveLayout.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -87,6 +88,14 @@ void ASnowmanWorldGameMode::StartPlay()
 		if (ASnowmanLamps* Lamps = GetWorld()->SpawnActor<ASnowmanLamps>(FVector::ZeroVector, FRotator::ZeroRotator))
 		{
 			Lamps->Build(*Terrain, City, Weather);
+		}
+	}
+	// Themed encounters in each zone and the drake on Wyvern Peak.
+	if (Terrain)
+	{
+		if (ASnowmanZoneLife* Life = GetWorld()->SpawnActor<ASnowmanZoneLife>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Life->Build(*Terrain);
 		}
 	}
 	Super::StartPlay();
