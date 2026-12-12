@@ -64,11 +64,8 @@ int32 CityPieceKey(ECityShape Shape, ECitySurface Surf, ECityKind Kind)
 }
 
 // City plan (meters). Angles are relative to the main gate's direction.
-constexpr double OuterWallR = 620.0, OuterWallThick = 5.0, OuterWallH = 16.0;
-constexpr double InnerWallR = 260.0, InnerWallThick = 4.0, InnerWallH = 12.0;
-constexpr double PlazaR = 112.0;
+constexpr double OuterWallThick = 5.0, OuterWallH = 16.0;
 constexpr double ArenaFloorR = 30.0, ArenaOuterR = 52.0;
-constexpr double AvenueHalf = 13.0, StreetHalf = 6.5, AlleyHalf = 4.0;
 } // namespace
 
 ASnowmanCity::ASnowmanCity()
@@ -144,12 +141,6 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 	const FVector Center(L::CityX * 100.0, L::CityY * 100.0, 0.0);
 	const double GateYaw = FMath::RadiansToDegrees(FMath::Atan2(-L::CityY, -L::CityX)); // main gate faces the start camp
 	auto Grd = [&Terrain](const FVector& P) { return static_cast<double>(Terrain.GroundZ(P.X, P.Y)); };
-	// Ground point at RM meters from the city center, RelDeg degrees from the main gate's direction.
-	auto Polar = [&Center, GateYaw](double RM, double RelDeg)
-	{
-		const double A = FMath::DegreesToRadians(GateYaw + RelDeg);
-		return FVector(Center.X + FMath::Cos(A) * RM * 100.0, Center.Y + FMath::Sin(A) * RM * 100.0, 0.0);
-	};
 	// A point in a local frame (meters) at Origin turned by Yaw.
 	auto Local = [](const FVector& Origin, double Yaw, double LX, double LY)
 	{
@@ -182,9 +173,9 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 	};
 	// Round tower with a machicolation ring, a pointed roof and a few lit slits.
 	FRandomStream Rng(1701);
-	auto Tower = [&](const FVector& P, double Dia, double H, ECitySurface RoofSurf)
+	auto Tower = [&](const FVector& P, double Dia, double H, ECitySurface RoofSurf, double BaseZ = -1.0e9)
 	{
-		const double Z0 = Grd(P) - 80.0;
+		const double Z0 = BaseZ > -1.0e8 ? BaseZ - 80.0 : Grd(P) - 80.0;
 		const double Top = Z0 + (H + 0.8) * 100.0;
 		Cyl(ECitySurface::Stone, P, Dia, H + 0.8, Z0);
 		Cyl(ECitySurface::Stone, P, Dia + 1.4, 1.6, Top - 160.0);
@@ -228,170 +219,319 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		}
 		return false;
 	};
-	// Streets: 8 radial streets (the main avenue toward the gate is wide), plus
-	// alleys halfway between them in the lower town.
-	auto OnStreet = [](double RM, double RelDeg, double PadM)
+	// City plan frame (meters): U runs from the palace out toward the main gate, V to its left.
+	auto UV = [&Local, &Center, GateYaw](double U, double V) { return Local(Center, GateYaw, U, V); };
+	// Point RM meters from Origin at RelDeg degrees from the main gate's direction.
+	auto PolarAt = [GateYaw](const FVector& Origin, double RM, double RelDeg)
 	{
-		for (int32 K = 0; K < 16; ++K)
-		{
-			const bool bAlley = (K & 1) != 0;
-			if (bAlley && RM < InnerWallR + 6.0)
-			{
-				continue;
-			}
-			const double Half = K == 0 ? AvenueHalf : (bAlley ? AlleyHalf : StreetHalf);
-			const double Off = FMath::DegreesToRadians(FMath::UnwindDegrees(RelDeg - K * 22.5));
-			if (FMath::Abs(FMath::Sin(Off) * RM) < Half + PadM && FMath::Cos(Off) > 0.0)
-			{
-				return true;
-			}
-		}
-		return false;
+		const double A = FMath::DegreesToRadians(GateYaw + RelDeg);
+		return FVector(Origin.X + FMath::Cos(A) * RM * 100.0, Origin.Y + FMath::Sin(A) * RM * 100.0, 0.0);
 	};
 
-	// ---- Outer wall with four gatehouses -------------------------------------------------
+	// ---- Outer wall: an uneven twelve-sided ring of straight walls ---------------------------
+	// Corners sit between the four gate axes, so each gate is in the middle of a straight run.
+	constexpr int32 WallCorners = 12;
+	double CornerRel[WallCorners], CornerR[WallCorners];
+	{
+		FRandomStream WallRng(77);
+		for (int32 K = 0; K < WallCorners; ++K)
+		{
+			CornerRel[K] = 15.0 + K * 30.0 + WallRng.FRandRange(-6.f, 6.f);
+			CornerR[K] = WallRng.FRandRange(565.f, 628.f);
+		}
+	}
+	// Distance (m) from the center to the wall along a direction (degrees from the gate axis).
+	auto WallRadiusAt = [&CornerRel, &CornerR](double RelDeg)
+	{
+		const double Rel = FMath::UnwindDegrees(RelDeg - CornerRel[0]) + CornerRel[0] + (FMath::UnwindDegrees(RelDeg - CornerRel[0]) < 0.0 ? 360.0 : 0.0);
+		int32 K = 0;
+		for (int32 I = 0; I < WallCorners; ++I)
+		{
+			const double A0 = CornerRel[I], A1 = I + 1 < WallCorners ? CornerRel[I + 1] : CornerRel[0] + 360.0;
+			if (Rel >= A0 && Rel < A1)
+			{
+				K = I;
+				break;
+			}
+		}
+		const int32 K1 = (K + 1) % WallCorners;
+		const double AX = FMath::Cos(FMath::DegreesToRadians(CornerRel[K])) * CornerR[K], AY = FMath::Sin(FMath::DegreesToRadians(CornerRel[K])) * CornerR[K];
+		const double BX = FMath::Cos(FMath::DegreesToRadians(CornerRel[K1])) * CornerR[K1], BY = FMath::Sin(FMath::DegreesToRadians(CornerRel[K1])) * CornerR[K1];
+		const double DX = FMath::Cos(FMath::DegreesToRadians(RelDeg)), DY = FMath::Sin(FMath::DegreesToRadians(RelDeg));
+		const double EX = BX - AX, EY = BY - AY;
+		const double Den = DX * EY - DY * EX;
+		return FMath::Abs(Den) < 1e-6 ? CornerR[K] : (AX * EY - AY * EX) / Den;
+	};
+	auto InsideWalls = [&WallRadiusAt](double U, double V, double MarginM)
+	{
+		return FMath::Sqrt(U * U + V * V) < WallRadiusAt(FMath::RadiansToDegrees(FMath::Atan2(V, U))) - MarginM;
+	};
 	const double GateRel[4] = { 0.0, 90.0, 180.0, 270.0 };
-	const double GateHalf[4] = { 16.0, 10.0, 10.0, 10.0 };
-	auto NearGate = [&](double RM, double RelDeg, double PadM)
+	const double GateHalf[4] = { 14.0, 10.0, 10.0, 10.0 };
+	FVector GateAt[4];
+	for (int32 G = 0; G < 4; ++G)
+	{
+		GateAt[G] = PolarAt(Center, WallRadiusAt(GateRel[G]), GateRel[G]);
+	}
+	auto NearGate = [&GateAt, &GateHalf](const FVector& P, double PadM)
 	{
 		for (int32 G = 0; G < 4; ++G)
 		{
-			const double Off = FMath::DegreesToRadians(FMath::UnwindDegrees(RelDeg - GateRel[G]));
-			if (FMath::Abs(FMath::Sin(Off) * RM) < GateHalf[G] + PadM && FMath::Cos(Off) > 0.0)
+			if (FVector::Dist2D(P, GateAt[G]) < (GateHalf[G] + PadM) * 100.0)
 			{
 				return true;
 			}
 		}
 		return false;
 	};
+	for (int32 K = 0; K < WallCorners; ++K)
 	{
-		const int32 NumSegs = FMath::RoundToInt(2.0 * PI * OuterWallR / 8.0);
-		const double Len = 2.0 * PI * OuterWallR / NumSegs;
+		const int32 K1 = (K + 1) % WallCorners;
+		const FVector A = PolarAt(Center, CornerR[K], CornerRel[K]);
+		const FVector B = PolarAt(Center, CornerR[K1], CornerRel[K1]);
+		const FVector Edge = B - A;
+		const double LenM = Edge.Size() / 100.0;
+		const FVector Dir = Edge.GetSafeNormal2D();
+		FVector Out(Dir.Y, -Dir.X, 0.0);
+		if ((((A + B) * 0.5) - Center).X * Out.X + (((A + B) * 0.5) - Center).Y * Out.Y < 0.0)
+		{
+			Out = -Out;
+		}
+		const double NormalYaw = FMath::RadiansToDegrees(FMath::Atan2(Out.Y, Out.X));
+		const int32 NumSegs = FMath::Max(1, FMath::CeilToInt32(LenM / 8.0));
+		const double SegLen = LenM / NumSegs;
 		for (int32 I = 0; I < NumSegs; ++I)
 		{
-			const double Rel = 360.0 * I / NumSegs;
-			if (NearGate(OuterWallR, Rel, Len * 0.5))
+			const FVector P = A + Dir * (I + 0.5) * SegLen * 100.0;
+			if (NearGate(P, SegLen * 0.5))
 			{
 				continue;
 			}
-			const FVector P = Polar(OuterWallR, Rel);
-			GBox(ECitySurface::Stone, P, OuterWallThick, Len * 1.04, OuterWallH, GateYaw + Rel);
+			GBox(ECitySurface::Stone, P, OuterWallThick, SegLen * 1.04, OuterWallH, NormalYaw);
 			const double TopZ = Grd(P) + OuterWallH * 100.0;
-			BoxP(ECitySurface::Stone, Polar(OuterWallR + OuterWallThick * 0.5 - 0.5, Rel), 1.0, Len * 0.45, 1.8, GateYaw + Rel, TopZ);
-			BoxP(ECitySurface::Stone, Polar(OuterWallR - OuterWallThick * 0.5 + 0.4, Rel), 0.8, Len * 1.04, 1.0, GateYaw + Rel, TopZ, ECityKind::Loose);
+			BoxP(ECitySurface::Stone, P + Out * (OuterWallThick * 50.0 - 50.0), 1.0, SegLen * 0.45, 1.8, NormalYaw, TopZ);
+			BoxP(ECitySurface::Stone, P - Out * (OuterWallThick * 50.0 - 40.0), 0.8, SegLen * 1.04, 1.0, NormalYaw, TopZ, ECityKind::Loose);
 		}
-		for (int32 I = 0; I < 36; ++I)
+		if (!NearGate(A, 12.0))
 		{
-			const double Rel = 5.0 + I * 10.0;
-			if (!NearGate(OuterWallR, Rel, 14.0))
-			{
-				Tower(Polar(OuterWallR, Rel), 12.0, 26.0, ECitySurface::Slate);
-			}
+			Tower(A, 15.0, 30.0, ECitySurface::Slate);
 		}
-		for (int32 G = 0; G < 4; ++G)
+		for (int32 T = 1; T <= 2; ++T)
 		{
-			const double Yaw = GateYaw + GateRel[G];
-			const FVector Mid = Polar(OuterWallR, GateRel[G]);
-			const FVector Tan = FRotator(0.0, Yaw + 90.0, 0.0).Vector();
-			const FVector Out = FRotator(0.0, Yaw, 0.0).Vector();
-			const double TowerDia = G == 0 ? 17.0 : 14.0, TowerH = G == 0 ? 36.0 : 30.0;
-			for (int32 S = -1; S <= 1; S += 2)
+			const FVector P = A + Edge * (T / 3.0);
+			if (!NearGate(P, 12.0))
 			{
-				const FVector TP = Mid + Tan * S * (GateHalf[G] + TowerDia * 0.5 - 1.0) * 100.0;
-				Tower(TP, TowerDia, TowerH, ECitySurface::Slate);
-				Banner(TP + Out * (TowerDia * 50.0 + 15.0), Yaw, Grd(TP) + (TowerH - 4.0) * 100.0, G == 0 ? ECitySurface::ClothRed : ECitySurface::ClothBlue, 9.0);
-			}
-			const double G0 = Grd(Mid);
-			// Gate arch: lintel block, a raised portcullis and a parapet over it.
-			BoxP(ECitySurface::Stone, Mid, OuterWallThick + 3.0, GateHalf[G] * 2.0 + 4.0, 7.0, Yaw, G0 + 1300.0);
-			BoxP(ECitySurface::Iron, Mid + Out * 120.0, 0.4, GateHalf[G] * 2.0, 3.0, Yaw, G0 + 1000.0, ECityKind::Loose);
-			BoxP(ECitySurface::Stone, Mid, OuterWallThick + 3.0, GateHalf[G] * 2.0 + 4.0, 1.8, Yaw, G0 + 2000.0);
-			// Braziers just inside the gate.
-			for (int32 S = -1; S <= 1; S += 2)
-			{
-				Brazier(Polar(OuterWallR - 14.0, GateRel[G]) + Tan * S * (GateHalf[G] - 2.0) * 100.0, 0.0);
+				Tower(P, 11.0, 24.0, ECitySurface::Slate);
 			}
 		}
 	}
-
-	// ---- Castle at the back of the upper town ------------------------------------------
+	// Gatehouses where the four avenues meet the wall.
+	for (int32 G = 0; G < 4; ++G)
 	{
-		const double Rel = 180.0, Yaw = GateYaw + Rel; // local +X points away from the plaza
-		const FVector O = Polar(205.0, Rel);
-		KeepOut(O, 82.0);
-		constexpr double Half = 52.0, WallH = 18.0;
-		for (int32 Side = 0; Side < 4; ++Side)
-		{
-			const double SideYaw = Yaw + Side * 90.0;
-			const int32 N = 13;
-			for (int32 I = 0; I < N; ++I)
-			{
-				const double T = -Half + (I + 0.5) * (2.0 * Half / N);
-				if (Side == 2 && FMath::Abs(T) < 7.0)
-				{
-					continue; // gate toward the plaza
-				}
-				const FVector P = Local(O, SideYaw, Half, T);
-				GBox(ECitySurface::Stone, P, 4.0, 2.0 * Half / N * 1.04, WallH, SideYaw);
-				BoxP(ECitySurface::Stone, Local(O, SideYaw, Half + 1.5, T), 1.0, 3.6, 1.8, SideYaw, Grd(P) + WallH * 100.0);
-			}
-			Tower(Local(O, SideYaw, Half, Half), 15.0, 34.0, ECitySurface::Slate);
-		}
-		const FVector GateAt = Local(O, Yaw, -Half, 0.0);
-		BoxP(ECitySurface::Stone, GateAt, 7.0, 18.0, 6.0, Yaw, Grd(GateAt) + 1000.0);
+		const FVector Mid = GateAt[G];
+		const double Yaw = GateYaw + GateRel[G];
+		const FVector Out = FRotator(0.0, Yaw, 0.0).Vector();
+		const FVector Tan = FRotator(0.0, Yaw + 90.0, 0.0).Vector();
+		const double TowerDia = G == 0 ? 17.0 : 14.0, TowerH = G == 0 ? 36.0 : 30.0;
 		for (int32 S = -1; S <= 1; S += 2)
 		{
-			Tower(Local(O, Yaw, -Half - 2.0, S * 10.5), 10.0, 26.0, ECitySurface::Slate);
-			Brazier(Local(O, Yaw, -Half - 9.0, S * 8.0), 0.0);
-			Banner(Local(O, Yaw, -Half - 2.2, S * 4.0), Yaw + 180.0, Grd(GateAt) + 1650.0, ECitySurface::ClothRed, 6.0);
+			const FVector TP = Mid + Tan * S * (GateHalf[G] + TowerDia * 0.5 - 1.0) * 100.0;
+			Tower(TP, TowerDia, TowerH, ECitySurface::Slate);
+			Banner(TP + Out * (TowerDia * 50.0 + 15.0), Yaw, Grd(TP) + (TowerH - 4.0) * 100.0, G == 0 ? ECitySurface::ClothRed : ECitySurface::ClothBlue, 9.0);
+			// Short wall stubs join the towers to the wall runs on either side.
+			GBox(ECitySurface::Stone, Mid + Tan * S * (GateHalf[G] + TowerDia + 2.0) * 100.0, OuterWallThick, 8.0, OuterWallH, Yaw);
 		}
-		// Great hall with a steep slate roof and lit windows.
-		const FVector Hall = Local(O, Yaw, 8.0, 0.0);
-		GBox(ECitySurface::Stone, Hall, 40.0, 30.0, 24.0, Yaw);
-		Roof(ECitySurface::Slate, Hall, 42.0, 32.0, Grd(Hall) + 2400.0, Yaw);
-		for (int32 I = 0; I < 6; ++I)
+		const double G0 = Grd(Mid);
+		BoxP(ECitySurface::Stone, Mid, OuterWallThick + 3.0, GateHalf[G] * 2.0 + 4.0, 7.0, Yaw, G0 + 1300.0);
+		BoxP(ECitySurface::Iron, Mid + Out * 120.0, 0.4, GateHalf[G] * 2.0, 3.0, Yaw, G0 + 1000.0, ECityKind::Loose);
+		BoxP(ECitySurface::Stone, Mid, OuterWallThick + 3.0, GateHalf[G] * 2.0 + 4.0, 1.8, Yaw, G0 + 2000.0);
+		for (int32 S = -1; S <= 1; S += 2)
+		{
+			Brazier(Mid - Out * 1400.0 + Tan * S * (GateHalf[G] - 2.0) * 100.0, 0.0);
+		}
+	}
+
+	// ---- The palace on its terrace in the middle of the city ---------------------------------
+	constexpr double SquareHalf = 100.0;   // palace square, bounded by the first ring of streets
+	constexpr double TerraceHalf = 62.0, TerraceH = 4.5;
+	{
+		const double G0 = Grd(Center);
+		const double Top = G0 + TerraceH * 100.0;
+		BoxP(ECitySurface::Cobble, Center, SquareHalf * 2.0 + 8.0, SquareHalf * 2.0 + 8.0, 0.9, GateYaw, G0 - 70.0);
+		GBox(ECitySurface::Stone, Center, TerraceHalf * 2.0, TerraceHalf * 2.0, TerraceH, GateYaw);
+		BoxP(ECitySurface::Cobble, Center, TerraceHalf * 2.0 - 0.4, TerraceHalf * 2.0 - 0.4, 0.1, GateYaw, Top);
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			const double SideYaw = GateYaw + Side * 90.0;
+			// Broad stairs up the middle of each side.
+			for (int32 I = 0; I < 9; ++I)
+			{
+				const double D = TerraceHalf + (8 - I) * 1.2 + 0.6;
+				GBox(ECitySurface::Stone, Local(Center, SideYaw, D, 0.0), 1.2, 24.0, TerraceH * (I + 1) / 9.0, SideYaw);
+			}
+			// Parapet along the edge, open at the stairs.
+			for (double T = -TerraceHalf + 3.0; T < TerraceHalf; T += 6.0)
+			{
+				if (FMath::Abs(T) < 14.0)
+				{
+					continue;
+				}
+				BoxP(ECitySurface::Stone, Local(Center, SideYaw, TerraceHalf - 0.5, T), 1.0, 6.0, 1.2, SideYaw, Top);
+			}
+			if (Side == 0 || Side == 2)
+			{
+				for (int32 S = -1; S <= 1; S += 2)
+				{
+					Brazier(Local(Center, SideYaw, TerraceHalf - 2.0, S * 14.5), TerraceH);
+				}
+			}
+			// Statues on plinths at the square's corners.
+			const FVector St = Local(Center, SideYaw + 45.0, (SquareHalf - 18.0) * 1.414, 0.0);
+			GBox(ECitySurface::Stone, St, 3.0, 3.0, 3.0, SideYaw);
+			Cyl(ECitySurface::Marble, St, 1.4, 3.4, Grd(St) + 300.0);
+			Put(ECityShape::Sphere, ECitySurface::Marble, St + FVector(0, 0, Grd(St) + 720.0), FRotator::ZeroRotator, FVector(1.0, 1.0, 1.0), ECityKind::Solid);
+		}
+		// Great hall with a steep slate roof and tall lit windows.
+		const FVector Hall = UV(-6.0, 0.0);
+		BoxP(ECitySurface::Stone, Hall, 56.0, 40.0, 26.0, GateYaw, Top);
+		Roof(ECitySurface::Slate, Hall, 58.0, 42.0, Top + 2600.0, GateYaw);
+		for (int32 I = 0; I < 7; ++I)
 		{
 			for (int32 S = -1; S <= 1; S += 2)
 			{
-				BoxP(ECitySurface::GlowWindow, Local(O, Yaw, -10.0 + I * 7.0, S * 15.08), 1.3, 0.15, 5.0, Yaw, Grd(Hall) + 1200.0);
+				BoxP(ECitySurface::GlowWindow, Local(Hall, GateYaw, -24.0 + I * 8.0, S * 20.08), 1.4, 0.15, 7.0, GateYaw, Top + 1200.0);
 			}
 		}
-		// Great tower behind the hall: the tallest thing in the city.
-		const FVector GreatT = Local(O, Yaw, 36.0, 0.0);
-		Tower(GreatT, 24.0, 78.0, ECitySurface::Slate);
-		for (int32 H = 0; H < 4; ++H)
+		// Front wing facing the main avenue, with a great door and banners.
+		const FVector Wing = UV(30.0, 0.0);
+		BoxP(ECitySurface::Stone, Wing, 14.0, 32.0, 18.0, GateYaw, Top);
+		Roof(ECitySurface::Slate, Wing, 33.0, 15.0, Top + 1800.0, GateYaw + 90.0);
+		BoxP(ECitySurface::Wood, UV(37.1, 0.0), 0.3, 6.0, 9.0, GateYaw, Top, ECityKind::Loose);
+		Put(ECityShape::Cylinder, ECitySurface::GlowWindow, UV(37.1, 0.0) + FVector(0, 0, Top + 1350.0), FRotator(90.0, GateYaw, 0.0), FVector(5.0, 5.0, 0.2), ECityKind::Loose);
+		for (int32 S = -1; S <= 1; S += 2)
+		{
+			Banner(UV(37.2, S * 9.0), GateYaw, Top + 1650.0, ECitySurface::ClothRed, 10.0);
+			Tower(UV(26.0, S * 22.0), 10.0, 46.0, ECitySurface::Slate, Top);
+		}
+		// Corner towers and the great tower at the back: the tallest thing in the city.
+		for (int32 C = 0; C < 4; ++C)
+		{
+			Tower(UV((C & 1) ? 54.0 : -54.0, (C & 2) ? 54.0 : -54.0), 12.0, 30.0, ECitySurface::Slate, Top);
+		}
+		const FVector GreatT = UV(-42.0, 0.0);
+		Tower(GreatT, 26.0, 84.0, ECitySurface::Slate, Top);
+		for (int32 H = 0; H < 5; ++H)
 		{
 			for (int32 I = 0; I < 8; ++I)
 			{
 				const double A = I * 45.0 + H * 22.5;
-				BoxP(ECitySurface::GlowWindow, GreatT + FRotator(0.0, A, 0.0).RotateVector(FVector(1203.0, 0.0, 0.0)), 0.15, 1.0, 2.6, A, Grd(GreatT) + (30.0 + H * 12.0) * 100.0);
+				BoxP(ECitySurface::GlowWindow, GreatT + FRotator(0.0, A, 0.0).RotateVector(FVector(1303.0, 0.0, 0.0)), 0.15, 1.0, 2.6, A, Top + (30.0 + H * 11.0) * 100.0);
 			}
 		}
+		// Small fountains in the square, either side of the main avenue.
 		for (int32 S = -1; S <= 1; S += 2)
 		{
-			Tower(Local(O, Yaw, -12.0, S * 17.0), 9.0, 46.0, ECitySurface::Slate);
-			Tower(Local(O, Yaw, 28.0, S * 17.0), 9.0, 40.0, ECitySurface::Slate);
+			const FVector F = UV(82.0, S * 40.0);
+			const double FZ = Grd(F);
+			Cyl(ECitySurface::Stone, F, 9.0, 1.3, FZ - 80.0);
+			Cyl(ECitySurface::GlowWater, F, 8.0, 0.06, FZ + 50.0);
+			Cyl(ECitySurface::Marble, F, 1.0, 3.6, FZ);
+			Cyl(ECitySurface::Marble, F, 3.0, 0.5, FZ + 260.0);
 		}
 	}
 
-	// ---- Cathedral ------------------------------------------------------------------------
+	// ---- The Grand Arena and the sparring rings, in their own district -----------------------
 	{
-		const double Rel = 112.5;
-		const FVector O = Polar(188.0, Rel);
-		const double Yaw = GateYaw + Rel + 180.0; // local +X faces the plaza (the front)
+		const FVector AO = UV(-250.0, 250.0);
+		KeepOut(AO, 104.0);
+		const double G0 = Grd(AO);
+		ArenaCenter = FVector(AO.X, AO.Y, G0 + 40.0);
+		Cyl(ECitySurface::Cobble, AO, 204.0, 0.9, G0 - 80.0);
+		Cyl(ECitySurface::Sandstone, AO, ArenaFloorR * 2.0, 0.3, G0 + 10.0);
+		auto ArenaRing = [&](double RM, double Thick, double H, double BottomZ, int32 NumSegs, bool bEntranceGaps, ECitySurface Surf, ECityKind Kind)
+		{
+			const double Len = 2.0 * PI * RM / NumSegs;
+			for (int32 I = 0; I < NumSegs; ++I)
+			{
+				const double Rel = 360.0 * I / NumSegs;
+				if (bEntranceGaps && FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Rel)) * RM) < 4.5 + Len * 0.5)
+				{
+					continue; // two entrances, on the gate side and the far side
+				}
+				BoxP(Surf, PolarAt(AO, RM, Rel), Thick, Len * 1.05, H, GateYaw + Rel, BottomZ, Kind);
+			}
+		};
+		ArenaRing(ArenaFloorR + 1.0, 1.4, 3.2 + 0.8, G0 - 80.0, 64, true, ECitySurface::Stone, ECityKind::Solid);
+		for (int32 T = 0; T < 8; ++T)
+		{
+			ArenaRing(ArenaFloorR + 3.0 + T * 2.1, 2.3, 3.2 + (T + 1) * 1.5 + 0.8, G0 - 80.0, 64, true, ECitySurface::Stone, ECityKind::Solid);
+		}
+		ArenaRing(ArenaOuterR - 1.4, 1.0, 16.3, G0 - 80.0, 72, true, ECitySurface::Stone, ECityKind::Solid);
+		constexpr int32 Piers = 56;
+		for (int32 I = 0; I < Piers; ++I)
+		{
+			const double Rel = 360.0 * (I + 0.5) / Piers;
+			if (FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Rel)) * ArenaOuterR) < 4.5)
+			{
+				continue; // the two grand entrances
+			}
+			GBox(ECitySurface::Stone, PolarAt(AO, ArenaOuterR, Rel), 2.4, 2.6, 22.0, GateYaw + Rel);
+		}
+		ArenaRing(ArenaOuterR, 2.6, 1.3, G0 + 750.0, Piers, false, ECitySurface::Stone, ECityKind::Solid);
+		ArenaRing(ArenaOuterR, 2.6, 1.3, G0 + 1500.0, Piers, false, ECitySurface::Stone, ECityKind::Solid);
+		ArenaRing(ArenaOuterR, 3.4, 1.6, G0 + 2200.0, Piers, false, ECitySurface::Stone, ECityKind::Solid);
+		for (int32 I = 0; I < 12; ++I)
+		{
+			const double Rel = 15.0 + I * 30.0;
+			const FVector P = PolarAt(AO, ArenaOuterR + 0.6, Rel);
+			Cyl(ECitySurface::Iron, P, 0.3, 9.0, G0 + 2380.0, ECityKind::Detail);
+			BoxP(I % 2 ? ECitySurface::ClothBlue : ECitySurface::ClothRed, P + FRotator(0.0, GateYaw + Rel + 90.0, 0.0).Vector() * 130.0, 2.4, 0.1, 4.0, GateYaw + Rel + 90.0, G0 + 2850.0, ECityKind::Loose);
+		}
+		for (int32 I = 0; I < 6; ++I)
+		{
+			Brazier(PolarAt(AO, ArenaFloorR + 1.0, 30.0 + I * 60.0), 3.2);
+		}
+		for (int32 S = 0; S < 2; ++S)
+		{
+			for (int32 T = -1; T <= 1; T += 2)
+			{
+				Brazier(PolarAt(AO, ArenaOuterR + 5.0, S * 180.0 + T * 8.0), 0.0);
+			}
+		}
+		// Open sparring rings for player duels around the arena.
+		for (int32 I = 0; I < 6; ++I)
+		{
+			const double Rel = 30.0 + I * 60.0;
+			const FVector P = PolarAt(AO, 86.0, Rel);
+			const double Z = Grd(P);
+			Cyl(ECitySurface::Sandstone, P, 18.0, 1.2, Z - 80.0);
+			Cyl(ECitySurface::Stone, P, 19.0, 1.1, Z - 80.0);
+			SparringRings.Add(FVector(P.X, P.Y, Z + 40.0));
+			for (int32 K = 1; K < 12; ++K)
+			{
+				const double A = GateYaw + Rel + 180.0 + K * 30.0;
+				GBox(ECitySurface::Stone, P + FRotator(0.0, A, 0.0).RotateVector(FVector(980.0, 0.0, 0.0)), 0.7, 0.7, 1.3, A);
+			}
+			Brazier(PolarAt(AO, 98.0, Rel), 0.0);
+		}
+	}
+
+	// ---- Cathedral ------------------------------------------------------------------------------
+	{
+		const FVector O = UV(190.0, -270.0);
+		const double Yaw = GateYaw + 90.0; // local +X (the front) faces the main avenue
 		KeepOut(O, 50.0);
 		const double G0 = Grd(O);
-		GBox(ECitySurface::Stone, O, 64.0, 36.0, 14.0, Yaw);                     // aisles
+		GBox(ECitySurface::Stone, O, 64.0, 36.0, 14.0, Yaw);
 		Roof(ECitySurface::Slate, O, 64.0, 38.0, G0 + 1400.0, Yaw);
-		GBox(ECitySurface::Stone, O, 70.0, 22.0, 28.0, Yaw);                     // nave
+		GBox(ECitySurface::Stone, O, 70.0, 22.0, 28.0, Yaw);
 		Roof(ECitySurface::Slate, O, 71.0, 24.0, G0 + 2800.0, Yaw);
-		const FVector Tr = Local(O, Yaw, -12.0, 0.0);                        // transept
+		const FVector Tr = Local(O, Yaw, -12.0, 0.0);
 		GBox(ECitySurface::Stone, Tr, 20.0, 54.0, 25.0, Yaw);
 		Roof(ECitySurface::Slate, Tr, 55.0, 21.0, G0 + 2500.0, Yaw + 90.0);
 		const FVector Apse = Local(O, Yaw, -35.0, 0.0);
 		Cyl(ECitySurface::Stone, Apse, 22.0, 24.0, G0 - 80.0);
 		Cone(ECitySurface::Slate, Apse, 24.0, 12.0, G0 + 2320.0);
-		// Twin spires on the front.
 		for (int32 S = -1; S <= 1; S += 2)
 		{
 			const FVector Sp = Local(O, Yaw, 32.0, S * 13.0);
@@ -399,10 +539,8 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 			Cone(ECitySurface::Slate, Sp, 13.0, 28.0, G0 + 5000.0);
 			BoxP(ECitySurface::GlowWindow, Local(O, Yaw, 37.6, S * 13.0), 0.2, 1.6, 6.0, Yaw, G0 + 3400.0);
 		}
-		// Rose window and front door.
 		Put(ECityShape::Cylinder, ECitySurface::GlowWindow, Local(O, Yaw, 35.1, 0.0) + FVector(0, 0, G0 + 1900.0), FRotator(90.0, Yaw, 0.0), FVector(8.0, 8.0, 0.25), ECityKind::Loose);
 		BoxP(ECitySurface::Wood, Local(O, Yaw, 35.1, 0.0), 0.4, 5.0, 8.0, Yaw, G0, ECityKind::Loose);
-		// Tall clerestory windows and buttresses down both sides.
 		for (int32 I = 0; I < 8; ++I)
 		{
 			const double X = -27.0 + I * 7.5;
@@ -415,10 +553,9 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		}
 	}
 
-	// ---- Mage tower -----------------------------------------------------------------------
+	// ---- Mage tower -----------------------------------------------------------------------------
 	{
-		const double Rel = 247.5;
-		const FVector O = Polar(182.0, Rel);
+		const FVector O = UV(-300.0, -250.0);
 		KeepOut(O, 26.0);
 		const double G0 = Grd(O);
 		Cyl(ECitySurface::Stone, O, 26.0, 1.6, G0 - 80.0);
@@ -444,98 +581,11 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		}
 	}
 
-	// ---- Central plaza, the Grand Arena and the sparring rings -----------------------------
+	// ---- Market square on the main avenue -----------------------------------------------------
 	{
-		KeepOut(Center, PlazaR);
-		const double G0 = Grd(Center);
-		ArenaCenter = FVector(Center.X, Center.Y, G0 + 40.0);
-		Cyl(ECitySurface::Cobble, Center, PlazaR * 2.0, 0.9, G0 - 80.0);
-		Cyl(ECitySurface::Sandstone, Center, ArenaFloorR * 2.0, 0.3, G0 + 10.0);
-		auto ArenaRing = [&](double RM, double Thick, double H, double BottomZ, int32 NumSegs, bool bEntranceGaps, ECitySurface Surf, ECityKind Kind)
-		{
-			const double Len = 2.0 * PI * RM / NumSegs;
-			for (int32 I = 0; I < NumSegs; ++I)
-			{
-				const double Rel = 360.0 * I / NumSegs;
-				if (bEntranceGaps)
-				{
-					const double Off = FMath::DegreesToRadians(Rel);
-					if (FMath::Abs(FMath::Sin(Off) * RM) < 4.5 + Len * 0.5)
-					{
-						continue; // entrances on the gate side and the castle side
-					}
-				}
-				BoxP(Surf, Polar(RM, Rel), Thick, Len * 1.05, H, GateYaw + Rel, BottomZ, Kind);
-			}
-		};
-		// Podium wall, eight tiers of stone seating, the back wall, then the arcade.
-		ArenaRing(ArenaFloorR + 1.0, 1.4, 3.2 + 0.8, G0 - 80.0, 64, true, ECitySurface::Stone, ECityKind::Solid);
-		for (int32 T = 0; T < 8; ++T)
-		{
-			ArenaRing(ArenaFloorR + 3.0 + T * 2.1, 2.3, 3.2 + (T + 1) * 1.5 + 0.8, G0 - 80.0, 64, true, ECitySurface::Stone, ECityKind::Solid);
-		}
-		ArenaRing(ArenaOuterR - 1.4, 1.0, 16.3, G0 - 80.0, 72, true, ECitySurface::Stone, ECityKind::Solid);
-		{
-			const int32 Piers = 56;
-			for (int32 I = 0; I < Piers; ++I)
-			{
-				const double Rel = 360.0 * (I + 0.5) / Piers;
-				if (FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Rel)) * ArenaOuterR) < 4.5)
-				{
-					continue; // the two grand entrances
-				}
-				GBox(ECitySurface::Stone, Polar(ArenaOuterR, Rel), 2.4, 2.6, 22.0, GateYaw + Rel);
-			}
-			ArenaRing(ArenaOuterR, 2.6, 1.3, G0 + 750.0, Piers, false, ECitySurface::Stone, ECityKind::Solid);
-			ArenaRing(ArenaOuterR, 2.6, 1.3, G0 + 1500.0, Piers, false, ECitySurface::Stone, ECityKind::Solid);
-			ArenaRing(ArenaOuterR, 3.4, 1.6, G0 + 2200.0, Piers, false, ECitySurface::Stone, ECityKind::Solid);
-			for (int32 I = 0; I < 12; ++I)
-			{
-				const double Rel = 15.0 + I * 30.0;
-				const FVector P = Polar(ArenaOuterR + 0.6, Rel);
-				Cyl(ECitySurface::Iron, P, 0.3, 9.0, G0 + 2380.0, ECityKind::Detail);
-				BoxP(I % 2 ? ECitySurface::ClothBlue : ECitySurface::ClothRed, Polar(ArenaOuterR + 0.6, Rel) + FRotator(0.0, GateYaw + Rel + 90.0, 0.0).Vector() * 130.0, 2.4, 0.1, 4.0, GateYaw + Rel + 90.0, G0 + 2850.0, ECityKind::Loose);
-			}
-		}
-		for (int32 I = 0; I < 6; ++I)
-		{
-			Brazier(Polar(ArenaFloorR + 1.0, 30.0 + I * 60.0), 3.2);
-		}
-		for (int32 S = 0; S < 2; ++S)
-		{
-			for (int32 T = -1; T <= 1; T += 2)
-			{
-				Brazier(Polar(ArenaOuterR + 5.0, S * 180.0 + T * 8.0), 0.0);
-			}
-		}
-		// Open sparring rings for player duels around the plaza.
-		for (int32 I = 0; I < 6; ++I)
-		{
-			const double Rel = 30.0 + I * 60.0;
-			const FVector P = Polar(88.0, Rel);
-			const double Z = Grd(P);
-			Cyl(ECitySurface::Sandstone, P, 18.0, 1.2, Z - 80.0);
-			Cyl(ECitySurface::Stone, P, 19.0, 1.1, Z - 80.0);
-			SparringRings.Add(FVector(P.X, P.Y, Z + 40.0));
-			for (int32 K = 0; K < 12; ++K)
-			{
-				if (K == 0)
-				{
-					continue; // way in, facing the arena
-				}
-				const double A = GateYaw + Rel + 180.0 + K * 30.0;
-				GBox(ECitySurface::Stone, P + FRotator(0.0, A, 0.0).RotateVector(FVector(980.0, 0.0, 0.0)), 0.7, 0.7, 1.3, A);
-			}
-			Brazier(Polar(100.0, Rel), 0.0);
-		}
-	}
-
-	// ---- Market square on the main avenue ---------------------------------------------------
-	{
-		const FVector O = Polar(385.0, 0.0);
+		const FVector O = UV(330.0, 0.0);
 		const double Yaw = GateYaw; // local X runs along the avenue, out toward the gate
-		KeepOut(O, 60.0);
-		KeepOut(Local(O, Yaw, -58.0, 30.0), 18.0);
+		KeepOut(O, 52.0);
 		const double G0 = Grd(O);
 		BoxP(ECitySurface::Cobble, O, 92.0, 74.0, 0.9, Yaw, G0 - 70.0);
 		const ECitySurface Cloths[3] = { ECitySurface::ClothRed, ECitySurface::ClothBlue, ECitySurface::ClothGreen };
@@ -544,26 +594,26 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 			for (int32 IY = 0; IY < 4; ++IY)
 			{
 				const double LX = -36.0 + IX * 12.0;
-				const double LY = (IY < 2 ? -1.0 : 1.0) * (IY % 2 == 0 ? 19.0 : 30.0);
+				const double LY = (IY < 2 ? -1.0 : 1.0) * (IY % 2 == 0 ? 17.0 : 28.0);
 				const double Face = LY < 0.0 ? 1.0 : -1.0; // counters face the avenue
 				const FVector P = Local(O, Yaw, LX, LY);
 				const double Z = Grd(P);
 				for (int32 C = 0; C < 4; ++C)
 				{
-					const FVector Post = Local(O, Yaw, LX + ((C & 1) ? 1.8 : -1.8), LY + ((C & 2) ? 1.3 : -1.3));
-					BoxP(ECitySurface::Timber, Post, 0.22, 0.22, 2.9, Yaw, Z - 30.0, ECityKind::Detail);
+					BoxP(ECitySurface::Timber, Local(O, Yaw, LX + ((C & 1) ? 1.8 : -1.8), LY + ((C & 2) ? 1.3 : -1.3)), 0.22, 0.22, 2.9, Yaw, Z - 30.0, ECityKind::Detail);
 				}
 				BoxP(ECitySurface::Wood, Local(O, Yaw, LX, LY + Face * 0.9), 3.4, 1.0, 1.05, Yaw, Z - 20.0);
-				Put(ECityShape::Cube, Cloths[Rng.RandRange(0, 2)], Local(O, Yaw, LX, LY) + FVector(0, 0, Z + 280.0), FRotator(0.0, Yaw, 10.0 * Face), FVector(4.2, 3.4, 0.12), ECityKind::Loose);
+				Put(ECityShape::Cube, Cloths[Rng.RandRange(0, 2)], P + FVector(0, 0, Z + 280.0), FRotator(0.0, Yaw, 10.0 * Face), FVector(4.2, 3.4, 0.12), ECityKind::Loose);
 				for (int32 K = 0; K < 3; ++K)
 				{
+					const FVector G = Local(O, Yaw, LX + Rng.FRandRange(-1.5f, 1.5f), LY - Face * Rng.FRandRange(0.f, 1.f));
 					if (Rng.FRand() < 0.5f)
 					{
-						BoxP(ECitySurface::Wood, Local(O, Yaw, LX + Rng.FRandRange(-1.5f, 1.5f), LY - Face * Rng.FRandRange(0.f, 1.f)), 0.7, 0.7, 0.6, Yaw + Rng.FRandRange(0.f, 40.f), Z - 10.0, ECityKind::Detail);
+						BoxP(ECitySurface::Wood, G, 0.7, 0.7, 0.6, Yaw + Rng.FRandRange(0.f, 40.f), Z - 10.0, ECityKind::Detail);
 					}
 					else
 					{
-						Cyl(ECitySurface::Wood, Local(O, Yaw, LX + Rng.FRandRange(-1.5f, 1.5f), LY - Face * Rng.FRandRange(0.f, 1.f)), 0.7, 1.0, Z - 10.0, ECityKind::Detail);
+						Cyl(ECitySurface::Wood, G, 0.7, 1.0, Z - 10.0, ECityKind::Detail);
 					}
 				}
 			}
@@ -572,15 +622,11 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		{
 			Brazier(Local(O, Yaw, (C & 1) ? 43.0 : -43.0, (C & 2) ? 34.0 : -34.0), 0.0);
 		}
-		// Covered market hall at the inner end.
-		const FVector HallAt = Local(O, Yaw, -58.0, 30.0);
-		GBox(ECitySurface::Stone, HallAt, 18.0, 26.0, 10.0, Yaw);
-		Roof(ECitySurface::Roof, HallAt, 27.0, 19.0, Grd(HallAt) + 1000.0, Yaw + 90.0);
 	}
 
-	// ---- Fountain park -----------------------------------------------------------------------
+	// ---- Fountain park -------------------------------------------------------------------------
 	{
-		const FVector O = Polar(410.0, 67.5);
+		const FVector O = UV(250.0, 270.0);
 		KeepOut(O, 34.0);
 		const double G0 = Grd(O);
 		Cyl(ECitySurface::Cobble, O, 64.0, 0.9, G0 - 70.0);
@@ -599,58 +645,20 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 			const double A = I * 45.0 + 22.5;
 			GBox(ECitySurface::Wood, O + FRotator(0.0, A, 0.0).RotateVector(FVector(1500.0, 0.0, 0.0)), 0.7, 3.0, 0.5, A);
 		}
-		for (int32 I = 0; I < 4; ++I)
-		{
-			const double A = I * 90.0;
-			const FVector P = O + FRotator(0.0, A, 0.0).RotateVector(FVector(2300.0, 0.0, 0.0));
-			GBox(ECitySurface::Stone, P, 2.2, 2.2, 2.4, A);
-			Cyl(ECitySurface::Marble, P, 1.2, 2.6, Grd(P) + 240.0);
-			Put(ECityShape::Sphere, ECitySurface::Marble, P + FVector(0, 0, Grd(P) + 560.0), FRotator::ZeroRotator, FVector(0.9, 0.9, 0.9), ECityKind::Solid);
-		}
 	}
 
-	// ---- Inner wall around the upper town ---------------------------------------------------
-	{
-		const int32 NumSegs = FMath::RoundToInt(2.0 * PI * InnerWallR / 7.0);
-		const double Len = 2.0 * PI * InnerWallR / NumSegs;
-		for (int32 I = 0; I < NumSegs; ++I)
-		{
-			const double Rel = 360.0 * I / NumSegs;
-			const FVector P = Polar(InnerWallR, Rel);
-			if (OnStreet(InnerWallR, Rel, 1.5 + Len * 0.5) || IsKeptOut(P, 0.0))
-			{
-				continue;
-			}
-			GBox(ECitySurface::Stone, P, InnerWallThick, Len * 1.04, InnerWallH, GateYaw + Rel);
-			BoxP(ECitySurface::Stone, Polar(InnerWallR + InnerWallThick * 0.5 - 0.5, Rel), 1.0, Len * 0.45, 1.6, GateYaw + Rel, Grd(P) + InnerWallH * 100.0);
-		}
-		for (int32 K = 0; K < 8; ++K)
-		{
-			for (int32 S = -1; S <= 1; S += 2)
-			{
-				// A tower each side of every street gate.
-				const double Half = K == 0 ? AvenueHalf : StreetHalf;
-				const double Rel = K * 45.0 + S * FMath::RadiansToDegrees((Half + 6.0) / InnerWallR);
-				const FVector P = Polar(InnerWallR, Rel);
-				if (!IsKeptOut(P, 4.0))
-				{
-					Tower(P, 9.0, 19.0, ECitySurface::Slate);
-				}
-			}
-		}
-	}
-
-	// ---- Houses ------------------------------------------------------------------------------
-	// One house: a stone ground floor, timber-framed plaster upper floors that
-	// jut out a little, a steep gable roof, a door and windows on the street
-	// side (+Y or -Y in its own frame), some lit at night.
-	auto House = [&](const FVector& P, double Yaw, double W, double D, int32 Floors, double StreetSide, bool bUpperTown)
+	// ---- Houses and shops ------------------------------------------------------------------------
+	// One building: a stone ground floor, timber-framed plaster upper floors that
+	// jut out a little, a steep gable roof, a door and windows on the street side
+	// (+Y or -Y in its own frame), some lit at night. Shops add an awning, a
+	// hanging sign, a lit shop window and goods out front.
+	auto House = [&](const FVector& P, double Yaw, double W, double D, int32 Floors, double StreetSide, bool bStoneTown, bool bShop)
 	{
 		const double Z0 = Grd(P);
 		constexpr double GroundH = 3.6, FloorH = 3.2;
 		const double UpperH = (Floors - 1) * FloorH;
 		const double TopZ = Z0 + (GroundH + UpperH) * 100.0;
-		const bool bStone = bUpperTown ? Rng.FRand() < 0.6f : Rng.FRand() < 0.15f;
+		const bool bStone = bStoneTown ? Rng.FRand() < 0.55f : Rng.FRand() < 0.15f;
 		GBox(ECitySurface::Stone, P, W, D, GroundH, Yaw);
 		const double UW = W + 0.7, UD = D + 0.7;
 		if (Floors > 1)
@@ -658,7 +666,6 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 			BoxP(bStone ? ECitySurface::Stone : ECitySurface::Plaster, P, UW, UD, UpperH, Yaw, Z0 + GroundH * 100.0);
 			if (!bStone)
 			{
-				// Timber frame: floor beams, corner posts and studs on the street face.
 				for (int32 F = 0; F < Floors - 1; ++F)
 				{
 					BoxP(ECitySurface::Timber, P, UW + 0.2, UD + 0.2, 0.3, Yaw, Z0 + (GroundH + F * FloorH) * 100.0 - 10.0, ECityKind::Loose);
@@ -673,18 +680,40 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 				}
 			}
 		}
-		const ECitySurface RoofSurf = bUpperTown ? ECitySurface::Slate : (Rng.FRand() < 0.55f ? ECitySurface::Roof : ECitySurface::Slate);
+		const ECitySurface RoofSurf = bStoneTown ? ECitySurface::Slate : (Rng.FRand() < 0.55f ? ECitySurface::Roof : ECitySurface::Slate);
 		Roof(RoofSurf, P, UW + 0.8, UD + 0.8, TopZ, Yaw);
 		if (Rng.FRand() < 0.4f)
 		{
-			const double CX = Rng.FRandRange(-0.35f, 0.35f) * W;
-			BoxP(ECitySurface::Stone, Local(P, Yaw, CX, -StreetSide * D * 0.2), 1.1, 1.1, D * 0.5 + 1.8, Yaw, TopZ - 50.0);
+			BoxP(ECitySurface::Stone, Local(P, Yaw, Rng.FRandRange(-0.35f, 0.35f) * W, -StreetSide * D * 0.2), 1.1, 1.1, D * 0.5 + 1.8, Yaw, TopZ - 50.0);
 		}
-		// Door and windows on the street face.
 		const double FaceY = StreetSide * (D * 0.5 + 0.08);
-		const double DoorX = Rng.FRandRange(-0.3f, 0.3f) * W;
+		const double DoorX = bShop ? -W * 0.3 : Rng.FRandRange(-0.3f, 0.3f) * W;
 		BoxP(ECitySurface::Wood, Local(P, Yaw, DoorX, FaceY), 1.4, 0.2, 2.5, Yaw, Z0, ECityKind::Detail);
-		for (int32 F = 0; F < Floors; ++F)
+		if (bShop)
+		{
+			// Wide shop window, striped awning, hanging sign and goods by the door.
+			const double WinX = W * 0.15;
+			BoxP(ECitySurface::Timber, Local(P, Yaw, WinX, FaceY), W * 0.45 + 0.3, 0.16, 2.0, Yaw, Z0 + 75.0, ECityKind::Detail);
+			BoxP(ECitySurface::GlowWindow, Local(P, Yaw, WinX, FaceY + StreetSide * 0.05), W * 0.45, 0.12, 1.7, Yaw, Z0 + 90.0);
+			const ECitySurface Cloth = Rng.FRand() < 0.4f ? ECitySurface::ClothRed : (Rng.FRand() < 0.5f ? ECitySurface::ClothBlue : ECitySurface::ClothGreen);
+			Put(ECityShape::Cube, Cloth, Local(P, Yaw, 0.0, FaceY + StreetSide * 1.0) + FVector(0, 0, Z0 + 320.0), FRotator(0.0, Yaw, -StreetSide * 18.0), FVector(W - 0.6, 2.2, 0.1), ECityKind::Loose);
+			const FVector Sign = Local(P, Yaw, W * 0.5 - 0.6, FaceY + StreetSide * 1.1);
+			BoxP(ECitySurface::Iron, Sign, 0.1, 1.5, 0.1, Yaw + 90.0, Z0 + 440.0, ECityKind::Detail);
+			BoxP(ECitySurface::Wood, Local(P, Yaw, W * 0.5 - 0.6, FaceY + StreetSide * 1.5), 0.1, 1.1, 0.75, Yaw + 90.0, Z0 + 355.0, ECityKind::Detail);
+			for (int32 K = 0; K < 2; ++K)
+			{
+				const FVector G = Local(P, Yaw, DoorX + (K == 0 ? -1.6 : 1.6), FaceY + StreetSide * 0.8);
+				if (Rng.FRand() < 0.5f)
+				{
+					BoxP(ECitySurface::Wood, G, 0.8, 0.8, 0.7, Yaw + Rng.FRandRange(0.f, 30.f), Z0 - 10.0, ECityKind::Detail);
+				}
+				else
+				{
+					Cyl(ECitySurface::Wood, G, 0.75, 1.05, Z0 - 10.0, ECityKind::Detail);
+				}
+			}
+		}
+		for (int32 F = bShop ? 1 : 0; F < Floors; ++F)
 		{
 			const double FaceF = F == 0 ? FaceY : StreetSide * (UD * 0.5 + 0.08);
 			const double BaseZ = Z0 + (F == 0 ? 1.0 : GroundH + (F - 1) * FloorH + 0.9) * 100.0;
@@ -695,7 +724,7 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 					continue;
 				}
 				BoxP(ECitySurface::Timber, Local(P, Yaw, X, FaceF), 1.1, 0.14, 1.5, Yaw, BaseZ - 5.0, ECityKind::Detail);
-				if (Rng.FRand() < 0.32f)
+				if (Rng.FRand() < (bShop ? 0.45f : 0.32f))
 				{
 					BoxP(ECitySurface::GlowWindow, Local(P, Yaw, X, FaceF + StreetSide * 0.04), 0.8, 0.12, 1.2, Yaw, BaseZ + 10.0);
 				}
@@ -703,42 +732,67 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		}
 	};
 
-	struct FBand { double R0, R1; };
-	const FBand Bands[] = {
-		{ PlazaR + 6.0, 168.0 }, { 168.0, 218.0 }, { 218.0, InnerWallR - 4.0 },
-		{ InnerWallR + 6.0, 314.0 }, { 314.0, 362.0 }, { 362.0, 410.0 }, { 410.0, 458.0 },
-		{ 458.0, 506.0 }, { 506.0, 554.0 }, { 554.0, OuterWallR - 8.0 },
-	};
-	int32 Houses = 0;
-	for (const FBand& B : Bands)
+	// Streets on a grid every 50 m (the two avenues through the palace square are wider).
+	// Each block between them is ringed with buildings facing its four streets, with a
+	// yard in the middle. Buildings facing an avenue or the palace square are shops.
+	constexpr double Grid = 50.0;
+	auto StreetHalfAt = [](double Line) { return FMath::Abs(Line) < 1.0 ? 9.0 : 5.0; };
+	int32 Houses = 0, Shops = 0;
+	for (int32 IU = -13; IU < 13; ++IU)
 	{
-		const bool bUpperTown = B.R1 <= InnerWallR;
-		const double Avail = B.R1 - B.R0 - 8.0; // a 4 m lane along each ring street
-		const int32 Rows = Avail >= 20.0 ? 2 : 1;
-		for (int32 Row = 0; Row < Rows; ++Row)
+		for (int32 IV = -13; IV < 13; ++IV)
 		{
-			const double MaxD = FMath::Min(12.0, Rows == 2 ? Avail * 0.5 - 2.0 : Avail);
-			// Row 0 lines the inner street (front faces the center, +Y); row 1 the outer one.
-			const double StreetSide = Row == 0 ? 1.0 : -1.0;
-			const double RowR = Row == 0 ? B.R0 + 4.0 + MaxD * 0.5 : B.R1 - 4.0 - MaxD * 0.5;
-			double Arc = Rng.FRandRange(0.f, 10.f);
-			const double Circ = 2.0 * PI * RowR;
-			while (Arc < Circ - 6.0)
+			const double LU0 = IU * Grid, LU1 = LU0 + Grid, LV0 = IV * Grid, LV1 = LV0 + Grid;
+			const double CU = (LU0 + LU1) * 0.5, CV = (LV0 + LV1) * 0.5;
+			if (FMath::Abs(CU) < SquareHalf && FMath::Abs(CV) < SquareHalf)
 			{
-				const double W = Rng.FRandRange(8.f, 13.f);
-				const double Gap = Rng.FRandRange(0.5f, 2.5f);
-				const double Rel = (Arc + W * 0.5) / RowR * 180.0 / PI;
-				Arc += W + Gap;
-				const double D = FMath::Max(7.0, MaxD - Rng.FRandRange(0.f, 3.f));
-				const double R = RowR + (Row == 0 ? (D - MaxD) * 0.5 : (MaxD - D) * 0.5) + Rng.FRandRange(-0.8f, 0.8f);
-				const FVector P = Polar(R, Rel);
-				if (OnStreet(R, Rel, W * 0.5 + 1.0) || NearGate(R, Rel, W * 0.5 + 6.0) || IsKeptOut(P, FMath::Max(W, D) * 0.6) || Rng.FRand() < 0.05f)
+				continue; // the palace square
+			}
+			if (!InsideWalls(CU, CV, -10.0) || Rng.FRand() < 0.05f)
+			{
+				continue; // outside, or a little open square
+			}
+			// Block edges (inside the street and a 2 m walk).
+			const double U0 = LU0 + StreetHalfAt(LU0) + 2.0, U1 = LU1 - StreetHalfAt(LU1) - 2.0;
+			const double V0 = LV0 + StreetHalfAt(LV0) + 2.0, V1 = LV1 - StreetHalfAt(LV1) - 2.0;
+			const double D = FMath::Min(11.0, (FMath::Min(U1 - U0, V1 - V0)) * 0.5 - 3.0);
+			const double DistC = FMath::Sqrt(CU * CU + CV * CV);
+			const bool bStoneTown = DistC < 260.0;
+			// The four sides: street line, whether it runs along U, and which way is out.
+			struct FSide { double Line; bool bAlongU; double OutSign; };
+			const FSide Sides[4] = { { LV0, true, -1.0 }, { LV1, true, 1.0 }, { LU0, false, -1.0 }, { LU1, false, 1.0 } };
+			for (const FSide& Side : Sides)
+			{
+				const bool bAvenue = FMath::Abs(Side.Line) < 1.0;
+				// Faces the palace square across the street?
+				const double Across = Side.Line + Side.OutSign * Grid * 0.5;
+				const bool bFacesSquare = FMath::Abs(Side.Line) < SquareHalf + 1.0 && FMath::Abs(Side.Line) > SquareHalf - 1.0
+					&& (Side.bAlongU ? (FMath::Abs(CU) < SquareHalf && FMath::Abs(Across) < SquareHalf) : (FMath::Abs(CV) < SquareHalf && FMath::Abs(Across) < SquareHalf));
+				// Run from Start to End along the side, inset at the ends so corners don't overlap.
+				const double Start = Side.bAlongU ? U0 : V0 + D;
+				const double End = Side.bAlongU ? U1 : V1 - D;
+				const double Row = Side.bAlongU ? (Side.OutSign < 0.0 ? V0 + D * 0.5 : V1 - D * 0.5) : (Side.OutSign < 0.0 ? U0 + D * 0.5 : U1 - D * 0.5);
+				// Building frame: local X along the run; StreetSide says whether +Y or -Y is the street.
+				const double RunYaw = GateYaw + (Side.bAlongU ? 0.0 : 90.0);
+				const double StreetSide = Side.bAlongU ? Side.OutSign : -Side.OutSign;
+				double At = Start;
+				while (At < End - 6.0)
 				{
-					continue;
+					const double W = FMath::Min(static_cast<double>(Rng.FRandRange(7.f, 12.f)), End - At);
+					const double Mid = At + W * 0.5;
+					At += W + Rng.FRandRange(0.f, 1.2f);
+					const double HU = Side.bAlongU ? Mid : Row, HV = Side.bAlongU ? Row : Mid;
+					const FVector P = UV(HU, HV);
+					if (!InsideWalls(HU, HV, OuterWallThick + 8.0 + D * 0.7) || IsKeptOut(P, D * 0.7) || NearGate(P, 20.0))
+					{
+						continue;
+					}
+					const bool bShop = bAvenue || bFacesSquare || Rng.FRand() < 0.15f;
+					const int32 Floors = bStoneTown ? Rng.RandRange(3, 4) : Rng.RandRange(2, 3);
+					House(P, RunYaw + Rng.FRandRange(-1.f, 1.f), W - 0.2, D, Floors, StreetSide, bStoneTown, bShop);
+					++Houses;
+					Shops += bShop ? 1 : 0;
 				}
-				const int32 Floors = bUpperTown ? Rng.RandRange(3, 4) : (R > 540.0 ? Rng.RandRange(2, 3) : Rng.RandRange(2, 4));
-				House(P, GateYaw + Rel + 90.0 + Rng.FRandRange(-2.5f, 2.5f), W, D, Floors, StreetSide, bUpperTown);
-				++Houses;
 			}
 		}
 	}
@@ -775,7 +829,7 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		ISM->AddInstances(It.Value, false, true);
 		Parts.Add(ISM);
 	}
-	UE_LOG(LogSnowmanWorld, Log, TEXT("City built: %d houses, %d braziers, %d sparring rings, %d mesh groups"), Houses, BrazierSpots.Num(), SparringRings.Num(), Parts.Num());
+	UE_LOG(LogSnowmanWorld, Log, TEXT("City built: %d buildings (%d shops), %d braziers, %d sparring rings, %d mesh groups"), Houses, Shops, BrazierSpots.Num(), SparringRings.Num(), Parts.Num());
 }
 
 void ASnowmanCity::UpdateGlow(float Night)

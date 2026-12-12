@@ -120,6 +120,13 @@ private:
 	// Second, shadowless light: the red moon's warm fill from the other side of the sky.
 	UPROPERTY()
 	TObjectPtr<class UDirectionalLightComponent> RedMoonLight;
+	// City lightning: a jagged bolt of glowing segments and a flash of light where it hits.
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Bolt;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BoltMat;
+	UPROPERTY()
+	TObjectPtr<class UPointLightComponent> StrikeLight;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> StarMat;
 	UPROPERTY()
@@ -158,6 +165,15 @@ private:
 	bool bCloudsShown = true;
 	float LastFaeTint = -1.f;
 	TArray<TWeakObjectPtr<AActor>> CloudActors; // the template's volumetric cloud layer
+	void UpdateCityStorm(float DeltaSeconds, const FVector& Cam, float Night, float& InOutFlash);
+	void BuildBolt(const FVector& Top, const FVector& Hit);
+	// The rain city's weather runs on its own day-by-day cycle: rainy days and
+	// thunderstorm days take turns (-CityDay=Rain|Storm forces one).
+	bool IsCityStormDay() const;
+	int32 DayCount = 0;
+	int32 ForcedCityDay = -1; // -1 alternate, 0 rain, 1 storm
+	float UntilStrike = 5.f;
+	float StrikeTime = -1.f;
 	float Hour = 20.f;
 	float DayMinutes = 20.f; // Branden: 20 minute days
 };
