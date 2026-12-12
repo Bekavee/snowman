@@ -93,9 +93,17 @@ private:
 	TObjectPtr<UPointLightComponent> ArenaLight;
 
 	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UPointLightComponent> FillLight;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<class UPostProcessComponent> DuelLook;
+
+	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UTextRenderComponent> Label;
 
 	void BuildCircle();
+	void DrapeOnGround(UStaticMeshComponent* M, float HalfLength);
+	bool bFlatCircle = true;
 	UStaticMeshComponent* CirclePart(USceneComponent* Parent, const FVector& Loc, float Yaw, const FVector& Scale, const FLinearColor& Color, float Strength);
 
 	UPROPERTY()

@@ -1,6 +1,7 @@
 #include "EncounterActor.h"
 
 #include "Components/PointLightComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -72,6 +73,28 @@ AEncounterActor::AEncounterActor()
 	ArenaLight->SetSourceRadius(300.f);
 	ArenaLight->SetLightColor(FLinearColor(1.f, 0.93f, 0.82f));
 	ArenaLight->SetCastShadows(false);
+
+	// Fill light from the camera side, so the enemies' faces (they face the
+	// center, toward the camera) are lit and not silhouettes.
+	FillLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("FillLight"));
+	FillLight->SetupAttachment(Ring);
+	FillLight->SetRelativeLocation(FVector(-800.f, 0.f, 700.f));
+	FillLight->SetIntensityUnits(ELightUnits::Candelas);
+	FillLight->SetIntensity(0.f);
+	FillLight->SetAttenuationRadius(3200.f);
+	FillLight->SetSourceRadius(200.f);
+	FillLight->SetLightColor(FLinearColor(0.85f, 0.9f, 1.f));
+	FillLight->SetCastShadows(false);
+
+	// While this circle's duel runs, brighten the whole picture (exposure +2
+	// stops) so night fights stay readable whatever the world's lighting does.
+	DuelLook = CreateDefaultSubobject<UPostProcessComponent>(TEXT("DuelLook"));
+	DuelLook->SetupAttachment(Ring);
+	DuelLook->bUnbound = true;
+	DuelLook->bEnabled = false;
+	DuelLook->Priority = 100.f;
+	DuelLook->Settings.bOverride_AutoExposureBias = true;
+	DuelLook->Settings.AutoExposureBias = 2.f;
 
 	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
 	Label->SetupAttachment(Ring);
@@ -206,13 +229,42 @@ UStaticMeshComponent* AEncounterActor::CirclePart(USceneComponent* Parent, const
 	UMaterialInstanceDynamic* Mat = SnowmanVisuals::MakeGlow(this, Color, Strength * CircleGlow);
 	M->SetMaterial(0, Mat);
 	M->RegisterComponent();
+	DrapeOnGround(M, Scale.X * 50.f);
 	CircleMats.Add(Mat);
 	CircleBaseStrength.Add(Strength);
 	return M;
 }
 
+void AEncounterActor::DrapeOnGround(UStaticMeshComponent* M, float HalfLength)
+{
+	// Lay one glowing bar on the ground under it, tilted along the slope, so the
+	// circle follows hills instead of half of it disappearing into the terrain.
+	UWorld* World = GetWorld();
+	if (!World || !M) return;
+	const FVector W = M->GetComponentLocation();
+	const FVector Dir = M->GetForwardVector().GetSafeNormal2D();
+	FCollisionQueryParams Params(TEXT("CircleDrape"), false, this);
+	auto FloorZ = [&](const FVector& P) -> float
+	{
+		FHitResult Hit;
+		if (World->LineTraceSingleByChannel(Hit, P + FVector(0.f, 0.f, 900.f), P - FVector(0.f, 0.f, 900.f), ECC_WorldStatic, Params))
+		{
+			return Hit.ImpactPoint.Z;
+		}
+		return P.Z;
+	};
+	const float Z0 = FloorZ(W - Dir * HalfLength);
+	const float Z1 = FloorZ(W + Dir * HalfLength);
+	const float ZC = FloorZ(W);
+	const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(Z1 - Z0, FMath::Max(2.f * HalfLength, 1.f)));
+	M->SetWorldLocationAndRotation(FVector(W.X, W.Y, FMath::Max(ZC, 0.5f * (Z0 + Z1)) + 5.f),
+		FRotator(Pitch, M->GetComponentRotation().Yaw, 0.f));
+}
+
 void AEncounterActor::BuildCircle()
 {
+	// Runes turn only on flat ground; on a slope they stay laid on the hill.
+	bFlatCircle = Unevenness(GetWorld(), GetActorLocation(), GetActorForwardVector()) < 40.f;
 	// The duel circle: two rings, a slowly turning band of runes, a star in the
 	// middle and a small ring under each fighter's spot. All flat glowing bars.
 	const float CenterX = 0.f;
@@ -280,13 +332,19 @@ void AEncounterActor::BuildCircle()
 void AEncounterActor::SetDueling(bool bOn)
 {
 	CircleTarget = bOn ? 1.6f : 0.5f;
-	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 800.f : 0.f);
+	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 6000.f : 0.f);
+	if (FillLight) FillLight->SetIntensity(bOn ? 3500.f : 0.f);
+	if (DuelLook) DuelLook->bEnabled = bOn;
+	for (UPointLightComponent* Glow : { BruteGlow.Get(), CallerGlow.Get() })
+	{
+		if (Glow) { Glow->SetIntensity(bOn ? 9000.f : 2500.f); Glow->SetAttenuationRadius(bOn ? 450.f : 260.f); }
+	}
 }
 
 void AEncounterActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (RuneRing)
+	if (RuneRing && bFlatCircle)
 	{
 		RuneRing->AddRelativeRotation(FRotator(0.f, (CircleTarget > 1.f ? 14.f : 5.f) * DeltaSeconds, 0.f));
 	}
