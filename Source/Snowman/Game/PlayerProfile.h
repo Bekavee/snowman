@@ -1,0 +1,55 @@
+// What the player owns and has equipped: card collection, deck, wand and Relic
+// chest. The backpack edits it; each duel builds the player's fighter from it.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "DuelCore.h"
+#include "SnowmanVisuals.h"
+
+enum class EGearSlot : uint8 { Hat, Arms, Chest, Legs };
+enum class EGearTier : uint8 { Common, Legendary, Relic };
+
+struct FGearItem
+{
+	FString Id;
+	FString Name;
+	EGearSlot Slot;
+	EGearTier Tier;
+	FString RelicEffect; // Relic pieces only: the duel effect id (see RelicArmorName)
+};
+
+// Every armor piece in the game so far.
+const TArray<FGearItem>& GearCatalog();
+const FGearItem* FindGear(const FString& Id);
+const TCHAR* GearSlotName(EGearSlot Slot);
+const TCHAR* GearTierName(EGearTier Tier);
+
+struct FPlayerProfile
+{
+	static constexpr int32 MaxDeck = 20;
+	static constexpr int32 MinDeck = 10;
+	static constexpr int32 MaxCopies = 3;
+
+	TMap<FString, int32> Collection;      // card id -> copies owned
+	TArray<FString> Deck;                 // card ids, repeats allowed
+	TArray<SnowmanVisuals::EWeapon> Wands;
+	SnowmanVisuals::EWeapon Wand = SnowmanVisuals::EWeapon::Relic;
+	TArray<FString> Gear;                 // armor pieces owned
+	TMap<EGearSlot, FString> Equipped;    // slot -> item id
+
+	// Equips a piece (only one Relic armor piece at a time) or unequips it.
+	bool ToggleGear(const FString& Id, FString& OutWhy);
+	FString RelicArmorEffect() const;
+
+	FPlayerProfile();
+
+	int32 CountInDeck(const FString& Id) const;
+	// Returns false and a reason when the card can't go in.
+	bool AddToDeck(const FString& Id, FString& OutWhy);
+	bool RemoveFromDeck(const FString& Id, FString& OutWhy);
+
+	// Only a Relic wand grants its Legendary card.
+	FString RelicCardForWand() const;
+
+	SnowmanDuel::Combatant MakeCombatant() const;
+};

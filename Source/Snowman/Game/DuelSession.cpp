@@ -10,10 +10,10 @@ constexpr float SpotlightSeconds = 1.4f;
 constexpr int32 MaxLogLines = 9;
 }
 
-FDuelSession::FDuelSession(const TArray<Combatant>& Enemies, uint32 Seed)
+FDuelSession::FDuelSession(const Combatant& Player, const TArray<Combatant>& Enemies, uint32 Seed)
 	: Duel(Seed)
 {
-	PlayerIndex = Duel.AddCombatant(MakeFireWarden());
+	PlayerIndex = Duel.AddCombatant(Player);
 	for (const Combatant& Enemy : Enemies)
 	{
 		Duel.AddCombatant(Enemy);

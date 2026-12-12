@@ -16,7 +16,7 @@ class UStaticMeshComponent;
 
 namespace SpellFx
 {
-enum class ESpell : uint8 { None, Bolt, Dragon, Comet, Lightning, Storm, Quake, Bloom, Sigil, Rock, Lance, Flames, Swirl, Brand, Barrier, Hex, Wave };
+enum class ESpell : uint8 { None, Bolt, Dragon, Comet, Lightning, Storm, Quake, Bloom, Sigil, Rock, Lance, Flames, Swirl, Brand, Barrier, Hex, Wave, Debris, Cloud, Campfire, Imp, Totem, Walls, Sprout, Lotus, Sun, FireTrail };
 
 struct FPlan
 {
@@ -51,7 +51,7 @@ class ASpellCinematic : public AActor
 public:
 	ASpellCinematic();
 	void Init(SpellFx::ESpell InKind, SnowmanVisuals::EWeapon InWeapon, const FLinearColor& InColor, const FVector& InFrom,
-		const FVector& InCasterFeet, const TArray<SpellFx::FTarget>& InTargets, float InImpactAt, bool bInBig);
+		const FVector& InCasterFeet, const TArray<SpellFx::FTarget>& InTargets, float InImpactAt, bool bInBig, float InPower = 1.f);
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
@@ -106,6 +106,29 @@ private:
 	void SetupWave();
 	void TickWave();
 	FVector DragonHead(float T, FVector& OutFwd) const;
+	void SetupDebris();
+	void TickDebris();
+	void SetupCloud();
+	void TickCloud();
+	void SetupCampfire();
+	void TickCampfire();
+	void SetupImp();
+	void TickImp();
+	void SetupTotem();
+	void TickTotem();
+	void SetupWalls();
+	void TickWalls();
+	void SetupSprout();
+	void TickSprout();
+	void SetupLotus();
+	void TickLotus();
+	void SetupSun();
+	void TickSun();
+	void SetupFireTrail();
+	void TickFireTrail();
+	// Spawns rocks and dust flying out of the ground at a spot.
+	void Debris(const FVector& Where, const FLinearColor& C, float Amount);
+	FVector FightDir() const;
 
 	FVector Bez(float T) const;
 	FVector Center() const;
@@ -130,6 +153,7 @@ private:
 	TArray<SpellFx::FTarget> Targets;
 	float ImpactAt = 1.f;
 	bool bBig = false;
+	float Power = 1.f; // grows with card cost
 
 	float Age = 0.f;
 	float Duration = 2.f;

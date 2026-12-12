@@ -178,11 +178,10 @@ Combatant MakeFireWarden()
 	C.Name = "Warden";
 	C.Side = Team::Players;
 	C.Class = Element::Fire;
-	C.Hp = C.MaxHp = 800;
+	C.Hp = C.MaxHp = 1100;
 	C.Deck = Repeat({{"cinder_flick", 2}, {"meditate", 1}, {"ember_bolt", 2}, {"kindle", 2}, {"scorch", 1}, {"stoke", 1}, {"flame_lance", 1},
 		{"inferno", 1}, {"smolder", 1}, {"wildfire", 1}, {"ash_ward", 1}, {"mend", 1}}); // 15 cards
 	C.RelicCard = "sunfall";
-	C.RelicArmor = "cinderheart";
 	return C;
 }
 

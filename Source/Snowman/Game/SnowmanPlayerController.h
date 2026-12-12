@@ -7,6 +7,7 @@
 
 class ACameraActor;
 class AStatusAura;
+struct FPlayerProfile;
 class AEncounterActor;
 class FDuelSession;
 class USkeletalMeshComponent;
@@ -52,6 +53,9 @@ private:
 	void UpdateHover();
 	void SyncAura(int32 CombatantIndex);
 	void ClearAuras();
+	void ToggleBackpack();
+	// Puts the profile's wand and armor on the player's body.
+	void ApplyLoadout();
 	void SpawnFirstEncounter();
 	void ShowRacePicker();
 	void HideRacePicker();
@@ -63,6 +67,8 @@ private:
 	TWeakObjectPtr<ACameraActor> DuelCamera;
 	uint32 DuelCount = 0;
 	TArray<TWeakObjectPtr<AStatusAura>> Auras;
+	TSharedPtr<FPlayerProfile> Profile;
+	TSharedPtr<SWidget> Backpack;
 	float ShakeAmount = 0.f;
 	FVector CameraBase = FVector::ZeroVector;
 };

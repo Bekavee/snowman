@@ -85,22 +85,25 @@ FPlan PlanFor(const CardDef& Card)
 	if (Id == "flame_lance") return { ESpell::Lance, 0.85f, true };
 	if (Id == "boulder_toss") return { ESpell::Rock, 0.9f, true };
 	if (Id == "pebble") return { ESpell::Rock, 0.7f, false };
-	if (Id == "kindle" || Id == "wildfire") return { ESpell::Flames, 0.8f, Id == "wildfire" };
+	if (Id == "kindle") return { ESpell::Campfire, 1.4f, false };
+	if (Id == "wildfire") return { ESpell::FireTrail, 1.2f, true };
+	if (Id == "ember_bolt") return { ESpell::Imp, 1.2f, false };
+	if (Id == "meditate") return { ESpell::Lotus, 0.8f, false };
 	if (Id == "thunderstorm") return { ESpell::Storm, 1.2f, true };
-	if (Id == "heat_wave") return { ESpell::Wave, 0.9f, true };
+	if (Id == "heat_wave") return { ESpell::Sun, 1.1f, true };
 	if (Id == "quake") return { ESpell::Quake, 0.8f, true };
 	if (Card.Elem == Element::Storm && HasEffect(Card, EffectKind::Damage))
 	{
 		return { ESpell::Lightning, 0.75f, Card.Rank >= 5 };
 	}
-	if (HasEffect(Card, EffectKind::Heal)) return { ESpell::Bloom, 0.8f, Card.Rank >= 4 };
+	if (HasEffect(Card, EffectKind::Heal)) return { ESpell::Sprout, 1.0f, Card.Rank >= 4 };
 	switch (Card.Type)
 	{
-	case CardType::Buff: return { ESpell::Swirl, 0.6f, false };
+	case CardType::Buff: return { ESpell::Totem, 0.9f, false };
 	case CardType::Weakness: return { ESpell::Brand, 0.7f, false };
-	case CardType::Shield: return { ESpell::Barrier, 0.6f, false };
+	case CardType::Shield: return { ESpell::Walls, 0.8f, false };
 	case CardType::Aura: return { ESpell::Hex, 0.7f, false };
-	case CardType::Global: return { ESpell::Wave, 0.9f, true };
+	case CardType::Global: return { ESpell::Sun, 1.1f, true };
 	default: break;
 	}
 	for (const Effect& E : Card.Effects)
@@ -126,13 +129,15 @@ void Play(UWorld* World, const CardDef& Card, EWeapon Weapon, const FLinearColor
 	{
 		return;
 	}
+	// Bigger cards look bigger: rank 0 is 0.75x, rank 7 is about 1.3x.
+	const float Power = 0.75f + 0.08f * Card.Rank;
 	auto Spawn = [&](ESpell Kind, const TArray<FTarget>& Hit, float ImpactAt, bool bBig)
 	{
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		if (ASpellCinematic* Fx = World->SpawnActor<ASpellCinematic>(CasterFeet, FRotator::ZeroRotator, Params))
 		{
-			Fx->Init(Kind, Weapon, Color, CastFrom, CasterFeet, Hit, ImpactAt, bBig);
+			Fx->Init(Kind, Weapon, Color, CastFrom, CasterFeet, Hit, ImpactAt, bBig, Power);
 		}
 	};
 
@@ -144,6 +149,25 @@ void Play(UWorld* World, const CardDef& Card, EWeapon Weapon, const FLinearColor
 	{
 		return;
 	}
+	// Companion pieces: clouds over lightning, a dark cloud for hexes, the heal
+	// pillar after the sprout, a shockwave after the sun, flames after the trail.
+	if (Plan.Kind == ESpell::Lightning || Plan.Kind == ESpell::Hex)
+	{
+		for (const FTarget& T : Targets)
+		{
+			Spawn(ESpell::Cloud, { T }, Plan.ImpactAt, Plan.Kind == ESpell::Hex);
+		}
+	}
+	if (Plan.Kind == ESpell::Storm)
+	{
+		FTarget Over;
+		Over.Feet = Over.Chest = (CasterFeet + Targets[0].Feet) * 0.5f;
+		Spawn(ESpell::Cloud, { Over }, Plan.ImpactAt + 0.6f, false);
+	}
+	if (Plan.Kind == ESpell::Sprout) Spawn(ESpell::Bloom, Targets, Plan.ImpactAt, Plan.bBig);
+	if (Plan.Kind == ESpell::Sun) Spawn(ESpell::Wave, Targets, Plan.ImpactAt, true);
+	if (Plan.Kind == ESpell::FireTrail) Spawn(ESpell::Flames, Targets, Plan.ImpactAt, true);
+	if (Plan.Kind == ESpell::Walls) Spawn(ESpell::Barrier, Targets, Plan.ImpactAt, false);
 	if (Card.Id == "inferno")
 	{
 		// A rain of fireballs: several per target, a beat apart, around ImpactAt.
@@ -199,8 +223,9 @@ ASpellCinematic::ASpellCinematic()
 }
 
 void ASpellCinematic::Init(ESpell InKind, EWeapon InWeapon, const FLinearColor& InColor, const FVector& InFrom, const FVector& InCasterFeet,
-	const TArray<SpellFx::FTarget>& InTargets, float InImpactAt, bool bInBig)
+	const TArray<SpellFx::FTarget>& InTargets, float InImpactAt, bool bInBig, float InPower)
 {
+	Power = InPower;
 	Kind = InKind;
 	Weapon = InWeapon;
 	Color = InColor;
@@ -230,6 +255,16 @@ void ASpellCinematic::Init(ESpell InKind, EWeapon InWeapon, const FLinearColor& 
 	case ESpell::Barrier: SetupBarrier(); break;
 	case ESpell::Hex: SetupHex(); break;
 	case ESpell::Wave: SetupWave(); break;
+	case ESpell::Debris: SetupDebris(); break;
+	case ESpell::Cloud: SetupCloud(); break;
+	case ESpell::Campfire: SetupCampfire(); break;
+	case ESpell::Imp: SetupImp(); break;
+	case ESpell::Totem: SetupTotem(); break;
+	case ESpell::Walls: SetupWalls(); break;
+	case ESpell::Sprout: SetupSprout(); break;
+	case ESpell::Lotus: SetupLotus(); break;
+	case ESpell::Sun: SetupSun(); break;
+	case ESpell::FireTrail: SetupFireTrail(); break;
 	default: Duration = 0.f; break;
 	}
 	SetLifeSpan(Duration + 0.5f);
@@ -258,6 +293,16 @@ void ASpellCinematic::Tick(float DeltaSeconds)
 	case ESpell::Barrier: TickBarrier(); break;
 	case ESpell::Hex: TickHex(); break;
 	case ESpell::Wave: TickWave(); break;
+	case ESpell::Debris: TickDebris(); break;
+	case ESpell::Cloud: TickCloud(); break;
+	case ESpell::Campfire: TickCampfire(); break;
+	case ESpell::Imp: TickImp(); break;
+	case ESpell::Totem: TickTotem(); break;
+	case ESpell::Walls: TickWalls(); break;
+	case ESpell::Sprout: TickSprout(); break;
+	case ESpell::Lotus: TickLotus(); break;
+	case ESpell::Sun: TickSun(); break;
+	case ESpell::FireTrail: TickFireTrail(); break;
 	default: break;
 	}
 	if (Age >= Duration)
@@ -323,7 +368,7 @@ void ASpellCinematic::Shake(float Amount)
 {
 	if (ASnowmanPlayerController* PC = Cast<ASnowmanPlayerController>(GetWorld()->GetFirstPlayerController()))
 	{
-		PC->AddShake(Amount);
+		PC->AddShake(Amount * Power);
 	}
 }
 
@@ -1437,5 +1482,503 @@ void AStatusAura::Tick(float DeltaSeconds)
 		const float A = Age * 5.f + i * (2.f * PI / 3.f);
 		Parts[Stars[i]]->SetRelativeLocation(FVector(FMath::Cos(A) * 35.f, FMath::Sin(A) * 35.f, Height + 25.f));
 		Parts[Stars[i]]->SetRelativeScale3D(FVector(0.08f));
+	}
+}
+
+// ==== Summons: things that burst out of the circle and act ====
+
+FVector ASpellCinematic::FightDir() const
+{
+	const FVector D = (Center() - CasterFeet).GetSafeNormal2D();
+	return D.IsNearlyZero() ? FVector::ForwardVector : D;
+}
+
+void ASpellCinematic::Debris(const FVector& Where, const FLinearColor& C, float Amount)
+{
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ASpellCinematic* Fx = GetWorld()->SpawnActor<ASpellCinematic>(Where, FRotator::ZeroRotator, Params))
+	{
+		Fx->Init(ESpell::Debris, Weapon, C, Where, Where, {}, 0.f, false, Amount);
+	}
+}
+
+// ---- Debris: rocks and dirt thrown out of the ground, falling back with gravity ----
+
+void ASpellCinematic::SetupDebris()
+{
+	Duration = 1.2f;
+	const int32 Count = FMath::RoundToInt(8.f + 6.f * Power);
+	const FLinearColor Dirt(0.28f, 0.22f, 0.16f);
+	for (int32 i = 0; i < Count; ++i)
+	{
+		Group.Add(AddPart(EShape::Cube, i % 3 == 0 ? FMath::Lerp(Dirt, Color, 0.4f) : Dirt, 0.f, true));
+		const float A = Rng.FRandRange(0.f, 2.f * PI);
+		const float Out = Rng.FRandRange(120.f, 380.f) * Power;
+		Offsets.Add(FVector(FMath::Cos(A) * Out, FMath::Sin(A) * Out, Rng.FRandRange(450.f, 950.f) * FMath::Sqrt(Power)));
+	}
+	PartA = AddPart(EShape::Cylinder, FLinearColor(0.7f, 0.6f, 0.45f), 2.5f); // dust ring
+	PartB = AddPart(EShape::Cylinder, FLinearColor(0.08f, 0.06f, 0.05f), 0.f, true); // crack in the ground
+	Spark(CasterFeet + FVector(0.f, 0.f, 30.f), FLinearColor(0.7f, 0.6f, 0.45f), true, 0.9f * Power);
+}
+
+void ASpellCinematic::TickDebris()
+{
+	const float G = -2200.f;
+	for (int32 i = 0; i < Group.Num(); ++i)
+	{
+		const FVector V = Offsets[i];
+		FVector P = CasterFeet + FVector(V.X * Age, V.Y * Age, V.Z * Age + 0.5f * G * Age * Age);
+		P.Z = FMath::Max(P.Z, CasterFeet.Z + 5.f);
+		const float Shrink = FMath::Clamp((Duration - Age) / 0.35f, 0.f, 1.f);
+		const float Size = (0.12f + 0.1f * ((i * 7) % 5) / 4.f) * Power * Shrink;
+		Place(Group[i], P, FRotator(Age * (300.f + i * 40.f), Age * (200.f + i * 25.f), 0.f), FVector(Size));
+	}
+	const float T = FMath::Clamp(Age / 0.6f, 0.f, 1.f);
+	const float R = FMath::Lerp(30.f, 260.f * Power, FMath::Sqrt(T));
+	Place(PartA, CasterFeet + FVector(0.f, 0.f, 4.f), FRotator::ZeroRotator, FVector(R / 50.f, R / 50.f, 0.05f));
+	Glow(PartA, 2.5f * (1.f - T));
+	const float CrackFade = FMath::Clamp((Duration - Age) / 0.4f, 0.f, 1.f);
+	Place(PartB, CasterFeet + FVector(0.f, 0.f, 1.f), FRotator::ZeroRotator, FVector(1.6f * Power, 1.6f * Power, 0.01f) * CrackFade);
+}
+
+// ---- Cloud: a churning cloud gathers over the target (storms, hexes) ----
+
+void ASpellCinematic::SetupCloud()
+{
+	Duration = ImpactAt + 0.9f;
+	const FLinearColor Grey = bBig ? FLinearColor(0.12f, 0.04f, 0.16f) : FLinearColor(0.16f, 0.17f, 0.2f);
+	for (int32 i = 0; i < 10; ++i)
+	{
+		Group.Add(AddPart(EShape::Sphere, Grey * (0.8f + 0.1f * (i % 3)), 0.f, true));
+		Offsets.Add(FVector(Rng.FRandRange(-130.f, 130.f), Rng.FRandRange(-130.f, 130.f), Rng.FRandRange(-25.f, 35.f)));
+	}
+	PartA = AddPart(EShape::Sphere, bBig ? FLinearColor(0.6f, 0.1f, 0.9f) : Color, 3.f); // inner flicker
+	Light->SetLightColor(bBig ? FLinearColor(0.6f, 0.1f, 0.9f) : Color);
+	Light->SetAttenuationRadius(900.f);
+}
+
+void ASpellCinematic::TickCloud()
+{
+	const SpellFx::FTarget Tg = Targets.Num() ? Targets[0] : SpellFx::FTarget{ CasterFeet, From };
+	const FVector C = Tg.Feet + FVector(0.f, 0.f, bBig ? 330.f : 520.f);
+	const float In = FMath::Clamp(Age / 0.35f, 0.f, 1.f);
+	const float Out = FMath::Clamp((Duration - Age) / 0.45f, 0.f, 1.f);
+	for (int32 i = 0; i < Group.Num(); ++i)
+	{
+		const FVector Churn(FMath::Sin(Age * 1.7f + i) * 18.f, FMath::Cos(Age * 1.3f + i * 2.f) * 18.f, FMath::Sin(Age * 2.1f + i * 0.5f) * 10.f);
+		const float S = (1.1f + 0.4f * ((i * 3) % 4) / 3.f) * In * Out * (bBig ? 0.9f : 1.f);
+		Place(Group[i], C + Offsets[i] + Churn, FRotator::ZeroRotator, FVector(S, S, S * 0.6f));
+	}
+	const float Flick = FMath::FRand() > 0.85f ? 1.f : 0.15f;
+	Place(PartA, C, FRotator::ZeroRotator, FVector(1.5f, 1.5f, 0.7f) * In * Out);
+	Glow(PartA, 6.f * Flick * In * Out);
+	Light->SetWorldLocation(C);
+	Light->SetIntensity(30000.f * Flick * In * Out);
+}
+
+// ---- Campfire (Kindle): bursts out of the ground, flares, leaps and slams the enemy ----
+
+void ASpellCinematic::SetupCampfire()
+{
+	Duration = ImpactAt + 0.9f;
+	const SpellFx::FTarget Tg = Targets.Num() ? Targets[0] : SpellFx::FTarget{ From, From };
+	P0 = CasterFeet + FightDir() * 230.f;
+	P3 = Tg.Feet;
+	const FLinearColor Wood(0.22f, 0.12f, 0.05f);
+	for (int32 i = 0; i < 4; ++i) Group.Add(AddPart(EShape::Cylinder, Wood, 0.f, true));          // logs 0-3
+	for (int32 i = 0; i < 6; ++i) Group.Add(AddPart(EShape::Sphere, FLinearColor(0.3f, 0.3f, 0.32f), 0.f, true)); // stones 4-9
+	for (int32 i = 0; i < 7; ++i) Group.Add(AddPart(EShape::Cone, i % 2 ? FLinearColor(1.f, 0.6f, 0.1f) : FLinearColor(1.f, 0.25f, 0.03f), 9.f)); // flames 10-16
+	for (int32 i = 0; i < 6; ++i) Group.Add(AddPart(EShape::Sphere, FLinearColor(1.f, 0.7f, 0.2f), 20.f)); // embers 17-22
+	Light->SetLightColor(FLinearColor(1.f, 0.45f, 0.1f));
+	Light->SetAttenuationRadius(1200.f);
+	Debris(P0, FLinearColor(1.f, 0.4f, 0.05f), Power);
+}
+
+void ASpellCinematic::TickCampfire()
+{
+	const float S = Power * 1.2f;
+	const float Leap = 0.75f;
+	FVector Base;
+	float Tilt = 0.f;
+	if (Age < 0.3f)
+	{
+		Base = P0 + FVector(0.f, 0.f, FMath::Lerp(-80.f, 0.f, Age / 0.3f));
+	}
+	else if (Age < Leap)
+	{
+		Base = P0;
+	}
+	else if (Age < ImpactAt)
+	{
+		const float T = (Age - Leap) / (ImpactAt - Leap);
+		Base = FMath::Lerp(P0, P3, T) + FVector(0.f, 0.f, 380.f * S * FMath::Sin(T * PI));
+		Tilt = T * 360.f;
+	}
+	else
+	{
+		Base = P3 - FVector(0.f, 0.f, FMath::Clamp((Age - ImpactAt - 0.4f) / 0.4f, 0.f, 1.f) * 80.f);
+	}
+	const FRotator Spin(0.f, Tilt, 0.f);
+	const float Flare = (Age > 0.3f && Age < Leap) ? 1.f + 0.6f * FMath::Sin((Age - 0.3f) / (Leap - 0.3f) * PI) : 1.f;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const float Yaw = i * 45.f + Tilt;
+		const FVector Axis = FRotator(55.f, Yaw, 0.f).Vector();
+		Place(Group[i], Base + FVector(0.f, 0.f, 25.f * S), FromZ(Axis), FVector(0.13f, 0.13f, 0.9f) * S);
+	}
+	for (int32 i = 0; i < 6; ++i)
+	{
+		const float A = 2.f * PI * i / 6.f + FMath::DegreesToRadians(Tilt);
+		Place(Group[4 + i], Base + FVector(FMath::Cos(A), FMath::Sin(A), 0.05f) * 55.f * S, FRotator::ZeroRotator, FVector(0.28f, 0.28f, 0.2f) * S);
+	}
+	for (int32 i = 0; i < 7; ++i)
+	{
+		const float A = 2.f * PI * i / 7.f;
+		const float R = (i == 0) ? 0.f : 18.f * S;
+		const float H = (i == 0 ? 1.6f : 1.0f) * Flare * S * (0.8f + 0.3f * FMath::Sin(Age * 21.f + i * 1.9f));
+		Place(Group[10 + i], Base + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 30.f * S + H * 45.f), FRotator(FMath::Sin(Age * 11.f + i) * 8.f, 0.f, 0.f), FVector(0.35f * S, 0.35f * S, H));
+	}
+	for (int32 i = 0; i < 6; ++i)
+	{
+		const float Z = FMath::Fmod(Age * 220.f + i * 45.f, 260.f);
+		const float A = Age * 2.f + i;
+		Place(Group[17 + i], Base + FVector(FMath::Cos(A) * 30.f, FMath::Sin(A) * 30.f, 60.f + Z) * FVector(S, S, 1.f), FRotator::ZeroRotator, FVector(0.05f * S));
+	}
+	Light->SetWorldLocation(Base + FVector(0.f, 0.f, 120.f));
+	Light->SetIntensity(60000.f * Flare * S);
+	if (Age >= Leap && Age < ImpactAt && Age >= NextTrail)
+	{
+		NextTrail = Age + 0.05f;
+		Spark(Base + FVector(0.f, 0.f, 40.f), FLinearColor(1.f, 0.45f, 0.08f), false, 0.9f * S);
+	}
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		Spark(P3 + FVector(0.f, 0.f, 60.f), FLinearColor(1.f, 0.4f, 0.05f), true, 2.4f * S);
+		Spark(Targets.Num() ? Targets[0].Chest : P3, FLinearColor(1.f, 0.7f, 0.25f), true, 1.4f * S);
+		Debris(P3, FLinearColor(1.f, 0.4f, 0.05f), Power);
+		Shake(16.f);
+	}
+}
+
+// ---- Fire imp (Ember Bolt): crawls out of the ground, loops, dives into the enemy ----
+
+void ASpellCinematic::SetupImp()
+{
+	Duration = ImpactAt + 0.3f;
+	const SpellFx::FTarget Tg = Targets.Num() ? Targets[0] : SpellFx::FTarget{ From, From };
+	P0 = CasterFeet + FightDir() * 200.f;
+	P3 = Tg.Chest;
+	PartA = AddPart(EShape::Sphere, FLinearColor(1.f, 0.4f, 0.05f), 7.f);     // body
+	AddPart(EShape::Sphere, FLinearColor(1.f, 0.55f, 0.1f), 7.f);             // +1 head
+	AddPart(EShape::Cone, FLinearColor(0.1f, 0.03f, 0.02f), 0.f, true);       // +2 horn
+	AddPart(EShape::Cone, FLinearColor(0.1f, 0.03f, 0.02f), 0.f, true);       // +3 horn
+	AddPart(EShape::Sphere, FLinearColor(1.f, 1.f, 0.5f), 50.f);              // +4 eye
+	AddPart(EShape::Sphere, FLinearColor(1.f, 1.f, 0.5f), 50.f);              // +5 eye
+	AddPart(EShape::Cube, FLinearColor(0.35f, 0.05f, 0.02f), 0.f, true);      // +6 wing
+	AddPart(EShape::Cube, FLinearColor(0.35f, 0.05f, 0.02f), 0.f, true);      // +7 wing
+	AddPart(EShape::Cone, FLinearColor(1.f, 0.3f, 0.03f), 6.f);               // +8 tail flame
+	Light->SetLightColor(FLinearColor(1.f, 0.45f, 0.1f));
+	Light->SetAttenuationRadius(700.f);
+	Debris(P0, FLinearColor(1.f, 0.4f, 0.05f), 0.7f * Power);
+}
+
+void ASpellCinematic::TickImp()
+{
+	const float S = 0.9f * Power;
+	const float Loop = 0.35f, Dive = 0.8f;
+	FVector Pos, Fwd;
+	if (Age < Loop)
+	{
+		Pos = P0 + FVector(0.f, 0.f, FMath::Lerp(-40.f, 160.f, Age / Loop));
+		Fwd = FightDir();
+	}
+	else if (Age < Dive)
+	{
+		const float A = (Age - Loop) / (Dive - Loop) * 2.f * PI;
+		const FVector Side = FVector::CrossProduct(Up(), FightDir());
+		Pos = P0 + FVector(0.f, 0.f, 160.f + 60.f * FMath::Sin(A)) + Side * 90.f * FMath::Sin(A) - FightDir() * 60.f * (1.f - FMath::Cos(A));
+		Fwd = (Side * FMath::Cos(A) + FightDir() * FMath::Sin(A) + FVector(0.f, 0.f, 0.3f * FMath::Cos(A))).GetSafeNormal();
+	}
+	else
+	{
+		const float T = FMath::Clamp((Age - Dive) / (ImpactAt - Dive), 0.f, 1.f);
+		const FVector Start = P0 + FVector(0.f, 0.f, 160.f);
+		Pos = FMath::Lerp(Start, P3, T * T) + FVector(0.f, 0.f, 120.f * FMath::Sin(T * PI));
+		Fwd = (P3 - Start).GetSafeNormal();
+	}
+	FVector T, Side, U;
+	Frame(Fwd, T, Side, U);
+	const bool bAlive = !bImpacted;
+	for (int32 i = 0; i <= 8; ++i) Show(PartA + i, bAlive);
+	Place(PartA, Pos, FRotationMatrix::MakeFromXZ(T, U).Rotator(), FVector(0.45f, 0.35f, 0.4f) * S);
+	const FVector Head = Pos + (T * 30.f + U * 18.f) * S;
+	Place(PartA + 1, Head, FRotator::ZeroRotator, FVector(0.3f) * S);
+	Place(PartA + 2, Head + (U * 14.f + Side * 9.f) * S, FromZ(U - T * 0.4f), FVector(0.06f, 0.06f, 0.22f) * S);
+	Place(PartA + 3, Head + (U * 14.f - Side * 9.f) * S, FromZ(U - T * 0.4f), FVector(0.06f, 0.06f, 0.22f) * S);
+	Place(PartA + 4, Head + (T * 12.f + U * 3.f + Side * 7.f) * S, FRotator::ZeroRotator, FVector(0.05f) * S);
+	Place(PartA + 5, Head + (T * 12.f + U * 3.f - Side * 7.f) * S, FRotator::ZeroRotator, FVector(0.05f) * S);
+	const float Flap = FMath::Sin(Age * 30.f) * 0.8f;
+	const FVector YL = Side * FMath::Cos(Flap) + U * FMath::Sin(Flap);
+	const FVector YR = -Side * FMath::Cos(Flap) + U * FMath::Sin(Flap);
+	Place(PartA + 6, Pos + YL * 35.f * S, FRotationMatrix::MakeFromXY(T, YL).Rotator(), FVector(0.35f, 0.6f, 0.03f) * S);
+	Place(PartA + 7, Pos + YR * 35.f * S, FRotationMatrix::MakeFromXY(T, YR).Rotator(), FVector(0.35f, 0.6f, 0.03f) * S);
+	Place(PartA + 8, Pos - T * 40.f * S, FromZ(-T), FVector(0.2f, 0.2f, 0.6f) * S);
+	Light->SetWorldLocation(Pos);
+	Light->SetIntensity(bAlive ? 25000.f * S : 0.f);
+	if (bAlive && Age >= NextTrail)
+	{
+		NextTrail = Age + 0.06f;
+		Spark(Pos - T * 40.f * S, FLinearColor(1.f, 0.45f, 0.08f), false, 0.5f * S);
+	}
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		Spark(P3, FLinearColor(1.f, 0.4f, 0.05f), true, 1.6f * S);
+		Shake(9.f);
+	}
+}
+
+// ---- Totem (buffs): a carved pillar rises beside the caster and pours power in ----
+
+void ASpellCinematic::SetupTotem()
+{
+	Duration = ImpactAt + 0.8f;
+	const FVector Side = FVector::CrossProduct(Up(), FightDir());
+	P0 = CasterFeet + Side * 150.f - FightDir() * 30.f;
+	PartA = AddPart(EShape::Cube, FLinearColor(0.3f, 0.27f, 0.24f), 0.f, true); // pillar
+	for (int32 i = 0; i < 3; ++i) Group.Add(AddPart(EShape::Cube, Color, 6.f));     // glowing bands
+	PartB = AddPart(EShape::Sphere, Color, 12.f);                                    // orb on top
+	PartC = AddPart(EShape::Cylinder, FMath::Lerp(Color, FLinearColor::White, 0.4f), 14.f); // beam to caster
+	Show(PartC, false);
+	Light->SetLightColor(Color);
+	Light->SetAttenuationRadius(700.f);
+	Debris(P0, Color, 0.7f * Power);
+}
+
+void ASpellCinematic::TickTotem()
+{
+	const float S = Power;
+	const float Rise = FMath::Clamp(Age / 0.35f, 0.f, 1.f);
+	const float Sink = FMath::Clamp((Age - ImpactAt - 0.25f) / 0.45f, 0.f, 1.f);
+	const float H = 220.f * S;
+	const FVector Base = P0 + FVector(0.f, 0.f, -H + H * Rise - H * Sink);
+	Place(PartA, Base + FVector(0.f, 0.f, H * 0.5f), FRotator(0.f, Age * 40.f, 0.f), FVector(0.4f, 0.4f, H / 100.f) * FVector(S, S, 1.f));
+	for (int32 i = 0; i < Group.Num(); ++i)
+	{
+		Place(Group[i], Base + FVector(0.f, 0.f, H * (0.25f + 0.25f * i)), FRotator(0.f, Age * 40.f, 0.f), FVector(0.43f * S, 0.43f * S, 0.05f));
+		Glow(Group[i], 6.f * (0.6f + 0.4f * FMath::Sin(Age * 8.f + i)));
+	}
+	const FVector Orb = Base + FVector(0.f, 0.f, H + 30.f * S);
+	Place(PartB, Orb, FRotator::ZeroRotator, FVector(0.4f * S * (1.f + 0.1f * FMath::Sin(Age * 12.f))));
+	const bool bPour = Age > 0.45f && Age < ImpactAt + 0.15f;
+	Show(PartC, bPour);
+	if (bPour)
+	{
+		Beam(PartC, Orb, From, (10.f + 5.f * FMath::Sin(Age * 40.f)) * S);
+	}
+	Light->SetWorldLocation(Orb);
+	Light->SetIntensity(30000.f * Rise * (1.f - Sink));
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		Spark(From, Color, true, 1.1f * S);
+		Shake(4.f);
+	}
+}
+
+// ---- Walls (shields): slabs of stone or ash burst up around the caster ----
+
+void ASpellCinematic::SetupWalls()
+{
+	Duration = ImpactAt + 0.7f;
+	const bool bStone = Color.R < 0.9f;
+	const FLinearColor Slab = bStone ? FLinearColor(0.35f, 0.3f, 0.25f) : FLinearColor(0.12f, 0.1f, 0.1f);
+	for (int32 i = 0; i < 4; ++i)
+	{
+		Group.Add(AddPart(EShape::Cube, Slab, 0.f, true));
+		Group.Add(AddPart(EShape::Cube, Color, 7.f)); // glowing edge
+	}
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const float A = FMath::DegreesToRadians(-60.f + i * 40.f);
+		const FVector D = FightDir().RotateAngleAxis(FMath::RadiansToDegrees(A), Up());
+		Offsets.Add(CasterFeet + D * 150.f);
+		Debris(CasterFeet + D * 150.f, Color, 0.45f * Power);
+	}
+}
+
+void ASpellCinematic::TickWalls()
+{
+	const float S = Power;
+	const float Rise = FMath::Clamp(Age / 0.3f, 0.f, 1.f);
+	const float Fold = FMath::Clamp((Age - ImpactAt) / 0.35f, 0.f, 1.f);
+	const float H = 190.f * S;
+	for (int32 i = 0; i < Offsets.Num(); ++i)
+	{
+		const FVector Out = (Offsets[i] - CasterFeet).GetSafeNormal2D();
+		const FVector Pos = FMath::Lerp(Offsets[i], CasterFeet + Out * 60.f, Fold) + FVector(0.f, 0.f, -H + H * Rise + H * 0.5f);
+		const FRotator Rot = FRotationMatrix::MakeFromXZ(Out, Up()).Rotator() + FRotator(-12.f * Fold, 0.f, 0.f);
+		const float Shrink = 1.f - Fold;
+		Place(Group[i * 2], Pos, Rot, FVector(0.25f, 1.1f, H / 100.f) * FVector(S, S, 1.f) * FMath::Max(0.01f, Shrink));
+		Place(Group[i * 2 + 1], Pos + FVector(0.f, 0.f, H * 0.5f * Shrink), Rot, FVector(0.28f, 1.12f * S, 0.06f) * FMath::Max(0.01f, Shrink));
+	}
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		Shake(6.f);
+	}
+}
+
+// ---- Sprout (heals): a little tree bursts up and blooms ----
+
+void ASpellCinematic::SetupSprout()
+{
+	Duration = ImpactAt + 1.f;
+	const SpellFx::FTarget Tg = Targets.Num() ? Targets[0] : SpellFx::FTarget{ CasterFeet, From };
+	P0 = Tg.Feet + FightDir() * 110.f;
+	PartA = AddPart(EShape::Cylinder, FLinearColor(0.25f, 0.15f, 0.07f), 0.f, true); // trunk
+	for (int32 i = 0; i < 7; ++i) Group.Add(AddPart(EShape::Sphere, FLinearColor(0.12f, 0.45f, 0.12f) * (0.8f + 0.1f * (i % 3)), 0.f, true));
+	for (int32 i = 0; i < 6; ++i) Group.Add(AddPart(EShape::Sphere, i % 2 ? FLinearColor(1.f, 0.5f, 0.8f) : FLinearColor(1.f, 0.9f, 0.4f), 16.f));
+	Debris(P0, FLinearColor(0.3f, 0.8f, 0.3f), 0.6f * Power);
+}
+
+void ASpellCinematic::TickSprout()
+{
+	const float S = Power;
+	const float Grow = FMath::Clamp(Age / 0.6f, 0.f, 1.f);
+	const float Leave = FMath::Clamp((Duration - Age) / 0.4f, 0.f, 1.f);
+	const float H = 200.f * S * FMath::SmoothStep(0.f, 1.f, Grow) * Leave;
+	Place(PartA, P0 + FVector(0.f, 0.f, H * 0.5f), FRotator(FMath::Sin(Age * 2.f) * 3.f, 0.f, 0.f), FVector(0.18f * S, 0.18f * S, FMath::Max(0.01f, H / 100.f)));
+	const float Pop = FMath::Clamp((Age - 0.45f) / 0.3f, 0.f, 1.f) * Leave;
+	for (int32 i = 0; i < 7; ++i)
+	{
+		const float A = 2.f * PI * i / 7.f;
+		const FVector Off = (i == 0) ? FVector(0.f, 0.f, 50.f) : FVector(FMath::Cos(A) * 55.f, FMath::Sin(A) * 55.f, 15.f + (i % 2) * 25.f);
+		const float B = 1.f + 0.15f * FMath::Sin(Pop * PI);
+		Place(Group[i], P0 + FVector(0.f, 0.f, H) + Off * S, FRotator::ZeroRotator, FVector(0.75f * S * Pop * B));
+	}
+	for (int32 i = 0; i < 6; ++i)
+	{
+		const float A = 2.f * PI * i / 6.f + 0.4f;
+		const FVector Off(FMath::Cos(A) * 70.f, FMath::Sin(A) * 70.f, 40.f + (i % 3) * 15.f);
+		Place(Group[7 + i], P0 + FVector(0.f, 0.f, H) + Off * S, FRotator::ZeroRotator, FVector(0.1f * S * FMath::Clamp((Age - 0.7f) / 0.2f, 0.f, 1.f) * Leave));
+	}
+}
+
+// ---- Lotus (Meditate): petals open under the caster and lift a glow into them ----
+
+void ASpellCinematic::SetupLotus()
+{
+	Duration = 1.4f;
+	for (int32 i = 0; i < 8; ++i) Group.Add(AddPart(EShape::Sphere, i % 2 ? FLinearColor(0.6f, 0.75f, 1.f) : FLinearColor(0.9f, 0.6f, 1.f), 5.f));
+	PartA = AddPart(EShape::Sphere, FLinearColor(0.7f, 0.85f, 1.f), 18.f);
+}
+
+void ASpellCinematic::TickLotus()
+{
+	const float Open = FMath::Clamp(Age / 0.5f, 0.f, 1.f);
+	const float Fade = FMath::Clamp((Duration - Age) / 0.4f, 0.f, 1.f);
+	for (int32 i = 0; i < 8; ++i)
+	{
+		const float A = 2.f * PI * i / 8.f + Age * 0.6f;
+		const FVector Out(FMath::Cos(A), FMath::Sin(A), 0.f);
+		const float Pitch = FMath::Lerp(80.f, 15.f, Open);
+		const FVector Dir = (Out * FMath::Cos(FMath::DegreesToRadians(Pitch)) + Up() * FMath::Sin(FMath::DegreesToRadians(Pitch))).GetSafeNormal();
+		Place(Group[i], CasterFeet + Dir * 45.f + FVector(0.f, 0.f, 6.f), FRotationMatrix::MakeFromX(Dir).Rotator(), FVector(0.9f, 0.35f, 0.06f) * Fade);
+		Glow(Group[i], 5.f * Fade);
+	}
+	const float Lift = FMath::Clamp((Age - 0.4f) / 0.5f, 0.f, 1.f);
+	Place(PartA, FMath::Lerp(CasterFeet + FVector(0.f, 0.f, 20.f), From, Lift), FRotator::ZeroRotator, FVector(0.25f * Fade));
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		Spark(From, FLinearColor(0.6f, 0.75f, 1.f), false, 1.f);
+	}
+}
+
+// ---- Sun (globals): a blazing sun rises over the circle before the wave rolls out ----
+
+void ASpellCinematic::SetupSun()
+{
+	Duration = ImpactAt + 0.8f;
+	PartA = AddPart(EShape::Sphere, FMath::Lerp(Color, FLinearColor(1.f, 0.9f, 0.5f), 0.5f), 10.f);
+	PartB = AddPart(EShape::Sphere, Color, 1.5f);
+	for (int32 i = 0; i < 12; ++i) Group.Add(AddPart(EShape::Cone, Color, 6.f)); // rays
+	Light->SetLightColor(Color);
+	Light->SetAttenuationRadius(3500.f);
+}
+
+void ASpellCinematic::TickSun()
+{
+	const FVector C = (CasterFeet + Center()) * 0.5f;
+	const float Rise = FMath::Clamp(Age / 0.7f, 0.f, 1.f);
+	const float Fade = FMath::Clamp((Duration - Age) / 0.4f, 0.f, 1.f);
+	const FVector Pos = C + FVector(0.f, 0.f, FMath::Lerp(-100.f, 650.f, FMath::SmoothStep(0.f, 1.f, Rise)));
+	const float S = Power * Fade * (1.f + (Age > ImpactAt - 0.15f && Age < ImpactAt + 0.1f ? 0.3f : 0.f));
+	Place(PartA, Pos, FRotator::ZeroRotator, FVector(1.6f * S));
+	Place(PartB, Pos, FRotator::ZeroRotator, FVector(2.6f * S * (1.f + 0.05f * FMath::Sin(Age * 10.f))));
+	for (int32 i = 0; i < Group.Num(); ++i)
+	{
+		const float A = 2.f * PI * i / Group.Num() + Age * 0.8f;
+		const FVector Dir(FMath::Cos(A), 0.f, FMath::Sin(A));
+		const FVector D = FRotationMatrix(FRotationMatrix::MakeFromX(FightDir()).Rotator()).TransformVector(FVector(0.f, Dir.X, Dir.Z));
+		Place(Group[i], Pos + D * 150.f * S, FromZ(D), FVector(0.25f, 0.25f, 1.2f + 0.3f * FMath::Sin(Age * 9.f + i)) * S);
+	}
+	Light->SetWorldLocation(Pos);
+	Light->SetIntensity(150000.f * Rise * Fade);
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		Spark(Pos, Color, true, 2.f * Power);
+		Shake(8.f);
+	}
+}
+
+// ---- Fire trail (Wildfire): flames race along the ground from the caster to each enemy ----
+
+void ASpellCinematic::SetupFireTrail()
+{
+	Duration = ImpactAt + 0.7f;
+	constexpr int32 Steps = 12;
+	for (const SpellFx::FTarget& Tg : Targets)
+	{
+		const FVector A = CasterFeet + FightDir() * 120.f;
+		for (int32 i = 0; i < Steps; ++i)
+		{
+			const float F = float(i + 1) / Steps;
+			const FVector Side = FVector::CrossProduct(Up(), (Tg.Feet - A).GetSafeNormal2D());
+			Offsets.Add(FMath::Lerp(A, Tg.Feet, F) + Side * FMath::Sin(F * 9.f) * 35.f);
+			Group.Add(AddPart(EShape::Cone, i % 2 ? FLinearColor(1.f, 0.55f, 0.08f) : FLinearColor(1.f, 0.25f, 0.03f), 8.f));
+		}
+	}
+	Light->SetLightColor(FLinearColor(1.f, 0.45f, 0.1f));
+	Light->SetAttenuationRadius(1500.f);
+}
+
+void ASpellCinematic::TickFireTrail()
+{
+	constexpr int32 Steps = 12;
+	const float Run = ImpactAt - 0.2f;
+	for (int32 i = 0; i < Group.Num(); ++i)
+	{
+		const float F = float(i % Steps + 1) / Steps;
+		const float Lit = 0.15f + F * Run;
+		const float Since = Age - Lit;
+		const float H = Since < 0.f ? 0.f : FMath::Clamp(Since / 0.12f, 0.f, 1.f) * FMath::Clamp(1.f - (Since - 0.5f) / 0.4f, 0.f, 1.f);
+		const float Flick = 0.8f + 0.3f * FMath::Sin(Age * 25.f + i * 2.1f);
+		Place(Group[i], Offsets[i] + FVector(0.f, 0.f, H * 45.f * Power), FRotator::ZeroRotator, FVector(0.4f, 0.4f, FMath::Max(0.01f, H * 1.2f * Flick)) * Power);
+		if (Since >= 0.f && Since < DeltaTime + 0.001f && i % 3 == 0)
+		{
+			Spark(Offsets[i], FLinearColor(1.f, 0.45f, 0.08f), false, 0.7f);
+		}
+	}
+	Light->SetWorldLocation((CasterFeet + Center()) * 0.5f + FVector(0.f, 0.f, 150.f));
+	Light->SetIntensity(60000.f * FMath::Clamp(Age / 0.3f, 0.f, 1.f) * FMath::Clamp((Duration - Age) / 0.4f, 0.f, 1.f));
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		Shake(10.f);
 	}
 }

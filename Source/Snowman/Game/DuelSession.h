@@ -8,7 +8,7 @@
 class FDuelSession
 {
 public:
-	FDuelSession(const TArray<SnowmanDuel::Combatant>& Enemies, uint32 Seed);
+	FDuelSession(const SnowmanDuel::Combatant& Player, const TArray<SnowmanDuel::Combatant>& Enemies, uint32 Seed);
 
 	void Tick(float DeltaSeconds);
 

@@ -377,6 +377,83 @@ USceneComponent* AttachWeapon(USkeletalMeshComponent* Body, EWeapon Weapon, cons
 	return Tip;
 }
 
+void AttachArmor(USkeletalMeshComponent* Body, int32 Slot, int32 Tier, const FLinearColor& Accent)
+{
+	AActor* Owner = Body ? Body->GetOwner() : nullptr;
+	if (!Owner)
+	{
+		return;
+	}
+	const FName Tag(*FString::Printf(TEXT("SnowmanArmor%d"), Slot));
+	TArray<USceneComponent*> Old;
+	Owner->GetComponents<USceneComponent>(Old);
+	for (USceneComponent* C : Old)
+	{
+		if (C->ComponentHasTag(Tag))
+		{
+			C->DestroyComponent();
+		}
+	}
+	if (Tier < 0)
+	{
+		return;
+	}
+	// Leather, steel, gold. Legendary and Relic pieces get a glowing trim.
+	const FLinearColor Base = Tier == 0 ? FLinearColor(0.25f, 0.15f, 0.08f) : Tier == 1 ? FLinearColor(0.55f, 0.58f, 0.65f) : FLinearColor(0.85f, 0.6f, 0.15f);
+	auto Piece = [&](FName Bone, EShape Shape, const FVector& Loc, const FVector& Scale, bool bTrim)
+	{
+		UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(Owner);
+		M->ComponentTags.Add(Tag);
+		M->SetStaticMesh(ShapeMesh(Shape));
+		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		M->SetCastShadow(!bTrim);
+		M->SetupAttachment(Body, Bone);
+		M->SetRelativeLocation(Loc);
+		M->SetRelativeScale3D(Scale);
+		M->SetMaterial(0, bTrim ? MakeGlow(M, Accent, Tier == 2 ? 8.f : 4.f) : MakeSolid(M, Base));
+		M->RegisterComponent();
+	};
+	const bool bTrim = Tier > 0;
+	// Unreal's mannequin bones point along +X on the left side and -X on the right.
+	switch (Slot)
+	{
+	case 0: // hat
+		Piece(TEXT("head"), EShape::Sphere, FVector(12.f, 2.f, 0.f), FVector(0.3f, 0.27f, 0.27f), false);
+		Piece(TEXT("head"), EShape::Cylinder, FVector(5.f, 2.f, 0.f), FVector(0.36f, 0.36f, 0.03f) * FVector(1.f, 1.f, 1.f), false);
+		if (bTrim) Piece(TEXT("head"), EShape::Cone, FVector(28.f, 2.f, 0.f), FVector(0.1f, 0.1f, 0.18f), true);
+		break;
+	case 1: // arms
+		Piece(TEXT("lowerarm_l"), EShape::Sphere, FVector(14.f, 0.f, 0.f), FVector(0.3f, 0.12f, 0.12f), false);
+		Piece(TEXT("lowerarm_r"), EShape::Sphere, FVector(-14.f, 0.f, 0.f), FVector(0.3f, 0.12f, 0.12f), false);
+		Piece(TEXT("upperarm_l"), EShape::Sphere, FVector(2.f, 0.f, 0.f), FVector(0.17f, 0.16f, 0.16f), false);
+		Piece(TEXT("upperarm_r"), EShape::Sphere, FVector(-2.f, 0.f, 0.f), FVector(0.17f, 0.16f, 0.16f), false);
+		if (bTrim)
+		{
+			Piece(TEXT("lowerarm_l"), EShape::Sphere, FVector(24.f, 0.f, 0.f), FVector(0.05f, 0.13f, 0.13f), true);
+			Piece(TEXT("lowerarm_r"), EShape::Sphere, FVector(-24.f, 0.f, 0.f), FVector(0.05f, 0.13f, 0.13f), true);
+		}
+		break;
+	case 2: // chest
+		Piece(TEXT("spine_03"), EShape::Sphere, FVector(4.f, 3.f, 0.f), FVector(0.36f, 0.32f, 0.38f), false);
+		Piece(TEXT("spine_01"), EShape::Sphere, FVector(0.f, 2.f, 0.f), FVector(0.3f, 0.26f, 0.33f), false);
+		if (bTrim) Piece(TEXT("spine_03"), EShape::Sphere, FVector(4.f, 18.f, 0.f), FVector(0.08f, 0.04f, 0.08f), true);
+		break;
+	default: // legs and boots
+		Piece(TEXT("calf_l"), EShape::Sphere, FVector(20.f, 0.f, 0.f), FVector(0.42f, 0.14f, 0.14f), false);
+		Piece(TEXT("calf_r"), EShape::Sphere, FVector(-20.f, 0.f, 0.f), FVector(0.42f, 0.14f, 0.14f), false);
+		Piece(TEXT("thigh_l"), EShape::Sphere, FVector(22.f, 0.f, 0.f), FVector(0.45f, 0.18f, 0.18f), false);
+		Piece(TEXT("thigh_r"), EShape::Sphere, FVector(-22.f, 0.f, 0.f), FVector(0.45f, 0.18f, 0.18f), false);
+		Piece(TEXT("foot_l"), EShape::Sphere, FVector(4.f, 0.f, 0.f), FVector(0.24f, 0.14f, 0.14f), false);
+		Piece(TEXT("foot_r"), EShape::Sphere, FVector(-4.f, 0.f, 0.f), FVector(0.24f, 0.14f, 0.14f), false);
+		if (bTrim)
+		{
+			Piece(TEXT("calf_l"), EShape::Sphere, FVector(2.f, 0.f, 0.f), FVector(0.12f, 0.15f, 0.15f), true);
+			Piece(TEXT("calf_r"), EShape::Sphere, FVector(-2.f, 0.f, 0.f), FVector(0.12f, 0.15f, 0.15f), true);
+		}
+		break;
+	}
+}
+
 void PlayCast(USkeletalMeshComponent* Mesh, EWeapon Weapon, bool bBig)
 {
 	UAnimInstance* Anims = Mesh ? Mesh->GetAnimInstance() : nullptr;

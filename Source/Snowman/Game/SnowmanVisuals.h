@@ -55,6 +55,10 @@ void SetGlow(UMaterialInstanceDynamic* Mat, float Strength);
 // earlier one. Returns the tip, where spells leave from.
 USceneComponent* AttachWeapon(USkeletalMeshComponent* Body, EWeapon Weapon, const FLinearColor& Glow);
 
+// Placeholder armor built from shapes on the body's bones. Slot: 0 hat, 1 arms,
+// 2 chest, 3 legs and boots. Tier: 0 common, 1 legendary, 2 relic. Tier < 0 removes it.
+void AttachArmor(USkeletalMeshComponent* Body, int32 Slot, int32 Tier, const FLinearColor& Accent);
+
 // Cast animation (the same for every wand). Big = rank 5 and up, or a Legendary card.
 void PlayCast(USkeletalMeshComponent* Mesh, EWeapon Weapon, bool bBig);
 

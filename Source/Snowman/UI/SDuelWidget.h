@@ -5,6 +5,10 @@
 #include "Widgets/SCompoundWidget.h"
 
 class FDuelSession;
+namespace SnowmanDuel { struct CardDef; }
+
+// One card face at any size (S = 1 is hand size, 150 x 215). Shared with the backpack.
+TSharedRef<SWidget> MakeCardFace(const SnowmanDuel::CardDef& Card, int32 Cost, const FString& Footer, float S, bool bDim);
 class SBox;
 
 class SDuelWidget : public SCompoundWidget

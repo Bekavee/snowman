@@ -15,6 +15,8 @@
 #include "SnowmanCharacter.h"
 #include "SnowmanVisuals.h"
 #include "SpellFx.h"
+#include "PlayerProfile.h"
+#include "SBackpack.h"
 #include "DuelCore.h"
 #include "Camera/CameraActor.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -24,6 +26,7 @@
 
 ASnowmanPlayerController::ASnowmanPlayerController()
 {
+	Profile = MakeShared<FPlayerProfile>();
 	PrimaryActorTick.bCanEverTick = true;
 }
 
@@ -34,7 +37,7 @@ void ASnowmanPlayerController::StartDuel(AEncounterActor* Encounter)
 		return;
 	}
 	ActiveEncounter = Encounter;
-	Session = MakeShared<FDuelSession>(Encounter->MakeEnemies(), static_cast<uint32>(FDateTime::Now().GetTicks() & 0xffffffff) + DuelCount++);
+	Session = MakeShared<FDuelSession>(Profile->MakeCombatant(), Encounter->MakeEnemies(), static_cast<uint32>(FDateTime::Now().GetTicks() & 0xffffffff) + DuelCount++);
 	TWeakObjectPtr<ASnowmanPlayerController> WeakSelf(this);
 	Session->OnEventShown = [WeakSelf](const SnowmanDuel::DuelEvent& E)
 	{
@@ -68,6 +71,11 @@ void ASnowmanPlayerController::StartDuel(AEncounterActor* Encounter)
 void ASnowmanPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	// B opens the backpack while exploring (the backpack closes itself with B or Esc).
+	if (!Session.IsValid() && !RacePicker.IsValid() && !Backpack.IsValid() && WasInputKeyJustPressed(EKeys::B))
+	{
+		ToggleBackpack();
+	}
 	if (Session.IsValid())
 	{
 		Session->Tick(DeltaTime);
@@ -236,8 +244,9 @@ void ASnowmanPlayerController::BeginPlay()
 		if (ASnowmanCharacter* Char = Cast<ASnowmanCharacter>(GetPawn()))
 		{
 			Char->SetRace(Race);
-			Char->SetWeapon(Weapon);
 		}
+		Profile->Wand = Weapon;
+		ApplyLoadout();
 		SetInputMode(FInputModeGameOnly());
 		SpawnFirstEncounter();
 		return;
@@ -260,8 +269,9 @@ void ASnowmanPlayerController::ShowRacePicker()
 				if (ASnowmanCharacter* Char = Cast<ASnowmanCharacter>(PC->GetPawn()))
 				{
 					Char->SetRace(Race);
-					Char->SetWeapon(Weapon);
 				}
+				PC->Profile->Wand = Weapon;
+				PC->ApplyLoadout();
 				PC->HideRacePicker();
 				PC->SpawnFirstEncounter();
 			}
@@ -484,6 +494,53 @@ void ASnowmanPlayerController::UpdateHover()
 		}
 	}
 	Session->SetHover(Best);
+}
+
+void ASnowmanPlayerController::ApplyLoadout()
+{
+	ASnowmanCharacter* Char = Cast<ASnowmanCharacter>(GetPawn());
+	if (!Char)
+	{
+		return;
+	}
+	Char->SetWeapon(Profile->Wand);
+	for (EGearSlot Slot : { EGearSlot::Hat, EGearSlot::Arms, EGearSlot::Chest, EGearSlot::Legs })
+	{
+		const FGearItem* Item = FindGear(Profile->Equipped.FindRef(Slot));
+		const FLinearColor Accent = (Item && Item->Tier == EGearTier::Relic) ? FLinearColor(1.f, 0.45f, 0.08f) : FLinearColor(0.75f, 0.45f, 1.f);
+		SnowmanVisuals::AttachArmor(Char->GetMesh(), (int32)Slot, Item ? (int32)Item->Tier : -1, Accent);
+	}
+}
+
+void ASnowmanPlayerController::ToggleBackpack()
+{
+	if (!GEngine || !GEngine->GameViewport)
+	{
+		return;
+	}
+	if (Backpack.IsValid())
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(Backpack.ToSharedRef());
+		Backpack.Reset();
+		ResetIgnoreMoveInput();
+		ResetIgnoreLookInput();
+		bShowMouseCursor = false;
+		SetInputMode(FInputModeGameOnly());
+		return;
+	}
+	TWeakObjectPtr<ASnowmanPlayerController> WeakThis(this);
+	Backpack = SNew(SBackpack)
+		.Profile(Profile)
+		.OnClose_Lambda([WeakThis]() { if (WeakThis.IsValid()) WeakThis->ToggleBackpack(); })
+		.OnWandChanged_Lambda([WeakThis]() { if (WeakThis.IsValid()) WeakThis->ApplyLoadout(); });
+	GEngine->GameViewport->AddViewportWidgetContent(Backpack.ToSharedRef(), 15);
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
+	bShowMouseCursor = true;
+	FInputModeUIOnly Mode;
+	Mode.SetWidgetToFocus(Backpack);
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(Mode);
 }
 
 void ASnowmanPlayerController::SpawnAuras()

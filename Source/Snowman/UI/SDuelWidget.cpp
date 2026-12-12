@@ -169,6 +169,11 @@ TSharedRef<SWidget> CardFace(const CardDef& Card, int32 Cost, const FString& Foo
 }
 }
 
+TSharedRef<SWidget> MakeCardFace(const CardDef& Card, int32 Cost, const FString& Footer, float S, bool bDim)
+{
+	return CardFace(Card, Cost, Footer, S, bDim);
+}
+
 void SDuelWidget::Construct(const FArguments& InArgs)
 {
 	Session = InArgs._Session;
