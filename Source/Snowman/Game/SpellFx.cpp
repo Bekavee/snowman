@@ -2888,7 +2888,10 @@ bool PlayParagonFx(UWorld* World, const CardDef& Card, const FPlan& Plan, const 
 	// fallback when a card's assets are missing). The dragon and the demon are
 	// creatures, not shapes, so their cinematics keep playing alongside.
 	const bool bAny = CastFx || Travel || AtTarget || Impact || Linger;
-	return bAny && Plan.Kind != ESpell::Dragon && Plan.Kind != ESpell::Demon;
+	// The brick wall / ring of flames (shields) and the lava pool (Kindle) are
+	// built pieces Branden likes, so the Paragon effect plays alongside them.
+	return bAny && Plan.Kind != ESpell::Dragon && Plan.Kind != ESpell::Demon
+		&& Plan.Kind != ESpell::Walls && Plan.Kind != ESpell::Campfire;
 }
 }
 
