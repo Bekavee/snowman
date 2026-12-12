@@ -362,11 +362,11 @@ void ASnowmanWorldGameMode::PlacePlayers()
 			}
 			else if (Start.Equals(TEXT("City"), ESearchCase::IgnoreCase) || Start.Equals(TEXT("Elves"), ESearchCase::IgnoreCase))
 			{
-				// -Start=City: on the road outside the main gate. -Start=Elves: outside the elf village gate. Facing in.
+				// -Start=City: on the main avenue just inside the main gate. -Start=Elves: outside the elf village gate. Facing in.
 				using ZL = terrain::ZoneLayout;
 				const bool bCity = Start.Equals(TEXT("City"), ESearchCase::IgnoreCase);
 				const double CX = bCity ? ZL::CityX : ZL::ElfX, CY = bCity ? ZL::CityY : ZL::ElfY;
-				const double Out = bCity ? ZL::CityR + 30.0 : ZL::ElfR + 25.0;
+				const double Out = bCity ? ZL::CityR - 120.0 : ZL::ElfR + 25.0;
 				const double Len = FMath::Max(FMath::Sqrt(CX * CX + CY * CY), 1.0);
 				const double X = (CX - CX / Len * Out) * 100.0, Y = (CY - CY / Len * Out) * 100.0;
 				At = FVector(X, Y, Terrain->GroundZ(X, Y) + 150.0);
