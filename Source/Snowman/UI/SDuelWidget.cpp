@@ -274,47 +274,6 @@ void SDuelWidget::Rebuild()
 		[
 			Enemies
 		]
-		// The turn timer, big in the middle; gone once you play your spell.
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f, 0.f, 0.f, 260.f)
-		[
-			SNew(SBox)
-			.Visibility_Lambda([Weak]()
-			{
-				TSharedPtr<FDuelSession> P = Weak.Pin();
-				return P.IsValid() && P->IsPlanning() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
-			})
-			[
-				SNew(STextBlock)
-				.Font(Font(64.f, true))
-				.ShadowOffset(FVector2D(2.f, 2.f))
-				.ShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.8f))
-				.ColorAndOpacity_Lambda([Weak]()
-				{
-					TSharedPtr<FDuelSession> P = Weak.Pin();
-					return FSlateColor((P.IsValid() && P->GetTimeLeft() <= 5.f) ? FLinearColor(1.f, 0.3f, 0.2f) : FLinearColor::White);
-				})
-				.Text_Lambda([Weak]()
-				{
-					TSharedPtr<FDuelSession> P = Weak.Pin();
-					return P.IsValid() ? FText::AsNumber(FMath::CeilToInt(P->GetTimeLeft())) : FText::GetEmpty();
-				})
-			]
-		]
-		// Top right: flee the duel.
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.f, 24.f, 24.f, 0.f)
-		[
-			SNew(SButton)
-			.ButtonColorAndOpacity(FLinearColor(0.55f, 0.15f, 0.12f))
-			.Visibility_Lambda([Weak]()
-			{
-				TSharedPtr<FDuelSession> P = Weak.Pin();
-				return P.IsValid() && !P->IsFinished() ? EVisibility::Visible : EVisibility::Collapsed;
-			})
-			.OnClicked_Lambda([this]() { OnFlee.ExecuteIfBound(); return FReply::Handled(); })
-			[
-				Label(TEXT("Flee  [X]"), 16.f, true, FLinearColor::White, false)
-			]
-		]
 		// Right: the combat log.
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0.f, 0.f, 24.f, 120.f)
 		[
@@ -325,17 +284,74 @@ void SDuelWidget::Rebuild()
 		[
 			MakeSpotlight()
 		]
-		// Hint line just above the hand.
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 320.f)
-		[
-			S->GetHint().IsEmpty() ? SNullWidget::NullWidget : Panel(Label(S->GetHint(), 15.f, true, FLinearColor(1.f, 0.85f, 0.3f), false), 0.75f, 8.f)
-		]
-		// Bottom: player bar and hand.
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 16.f)
+		// Over the middle of the circle: the timer, your hand, then Pass and Flee.
+		// The hand hides while the round's spells play out.
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f, 60.f, 0.f, 0.f)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 8.f)[SNew(SBox).ToolTipText(FText::FromString(DescribeStatus(D.Get(S->GetPlayerIndex()), true)))[MakePlayerBar()]]
+			.Visibility_Lambda([Weak]()
+			{
+				TSharedPtr<FDuelSession> P = Weak.Pin();
+				return P.IsValid() && P->IsPlanning() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed;
+			})
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				SNew(STextBlock)
+				.Font(Font(64.f, true))
+				.ShadowOffset(FVector2D(2.f, 2.f))
+				.ShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.85f))
+				.ColorAndOpacity_Lambda([Weak]()
+				{
+					TSharedPtr<FDuelSession> P = Weak.Pin();
+					return FSlateColor((P.IsValid() && P->GetTimeLeft() <= 5.f) ? FLinearColor(1.f, 0.3f, 0.2f) : FLinearColor(1.f, 0.85f, 0.3f));
+				})
+				.Text_Lambda([Weak]()
+				{
+					TSharedPtr<FDuelSession> P = Weak.Pin();
+					return P.IsValid() ? FText::AsNumber(FMath::CeilToInt(P->GetTimeLeft())) : FText::GetEmpty();
+				})
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 2.f, 0.f, 8.f)
+			[
+				S->GetHint().IsEmpty() ? Label(TEXT("Click a card to cast it"), 14.f, true, FLinearColor(0.9f, 0.9f, 0.95f), false)
+					: Label(S->GetHint(), 15.f, true, FLinearColor(1.f, 0.85f, 0.3f), false)
+			]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Hand]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 14.f, 0.f, 0.f)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 120.f, 0.f)
+				[
+					SNew(SBox).WidthOverride(170.f).HeightOverride(46.f)
+					[
+						SNew(SButton)
+						.ButtonColorAndOpacity(FLinearColor(0.75f, 0.55f, 0.15f))
+						.HAlign(HAlign_Center).VAlign(VAlign_Center)
+						.OnClicked_Lambda([Weak]() { if (TSharedPtr<FDuelSession> P = Weak.Pin()) P->Pass(); return FReply::Handled(); })
+						[
+							Label(TEXT("PASS  [Space]"), 16.f, true, FLinearColor::Black, false)
+						]
+					]
+				]
+				+ SHorizontalBox::Slot().AutoWidth()
+				[
+					SNew(SBox).WidthOverride(170.f).HeightOverride(46.f)
+					[
+						SNew(SButton)
+						.ButtonColorAndOpacity(FLinearColor(0.6f, 0.16f, 0.12f))
+						.HAlign(HAlign_Center).VAlign(VAlign_Center)
+						.OnClicked_Lambda([this]() { OnFlee.ExecuteIfBound(); return FReply::Handled(); })
+						[
+							Label(TEXT("FLEE  [X]"), 16.f, true, FLinearColor::White, false)
+						]
+					]
+				]
+			]
+		]
+		// Bottom left: your health, Focus and effects.
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(24.f, 0.f, 0.f, 24.f)
+		[
+			SNew(SBox).ToolTipText(FText::FromString(DescribeStatus(D.Get(S->GetPlayerIndex()), true)))[MakePlayerBar()]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
@@ -472,8 +488,6 @@ TSharedRef<SWidget> SDuelWidget::MakePlayerBar()
 	const int32 Me = S->GetPlayerIndex();
 	const Combatant& C = S->GetDuel().Get(Me);
 	const int32 Hp = S->GetShownHp(Me);
-	TWeakPtr<FDuelSession> Weak = Session;
-	const bool bPlanning = S->IsPlanning();
 
 	return Panel(
 		SNew(SHorizontalBox)
@@ -499,14 +513,6 @@ TSharedRef<SWidget> SDuelWidget::MakePlayerBar()
 		[
 			Label(FString::Printf(TEXT("Focus %d"), C.Focus), 22.f, true, FLinearColor(0.4f, 0.75f, 1.f), false)
 		]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.f, 0.f)
-		[
-			SNew(SButton)
-			.IsEnabled(bPlanning)
-			.OnClicked_Lambda([Weak]() { if (TSharedPtr<FDuelSession> P = Weak.Pin()) P->Pass(); return FReply::Handled(); })
-			[
-				Label(TEXT("Pass (save Focus)  [Space]"), 13.f, true, FLinearColor::Black, false)
-			]
 		], 0.75f, 10.f);
 }
 
