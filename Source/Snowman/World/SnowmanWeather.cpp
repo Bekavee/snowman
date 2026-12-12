@@ -653,7 +653,10 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	const float BigElev = MoonElevation(Hour, 0.f), SmallElev = MoonElevation(Hour, 1.5f);
 	const float BigAz = 60.f + (Hour - 24.f) * 10.f, SmallAz = 100.f + (Hour - 24.f) * 13.f;
 	const float Day = FMath::SmoothStep(-4.f, 8.f, SunElev);
-	const float Night = FMath::SmoothStep(-2.f, -10.f, SunElev);
+	// (FMath::SmoothStep needs its edges in rising order: the old reversed call
+	// returned 1 all day and 0 all night, which put the stars and the night
+	// exposure into the noon sky and turned the moonlight off at night.)
+	const float Night = 1.f - FMath::SmoothStep(-10.f, -2.f, SunElev);
 	NightAmount = FMath::Max(Night, 1.f - FMath::SmoothStep(-2.f, 6.f, SunElev)); // lamps light at dusk
 	const float Clouds = FMath::Clamp(1.f - L.Sun / 4.5f, 0.f, 1.f); // 0 clear .. ~1 storm
 	const float SunUp = FMath::SmoothStep(10.f, 40.f, SunElev);
@@ -673,7 +676,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		else
 		{
 			LightFrom = SkyDir(FMath::Max(BigElev, 2.f), BigAz);
-			Intensity = 4.f * Night * FMath::Max(FMath::SmoothStep(0.f, 10.f, BigElev), 0.6f) * (1.f - 0.4f * Clouds);
+			Intensity = 2.f * Night * FMath::Max(FMath::SmoothStep(0.f, 10.f, BigElev), 0.6f) * (1.f - 0.4f * Clouds);
 			Color = FLinearColor(0.58f, 0.58f, 1.f); // blue-violet starlight
 		}
 		Sun->SetActorRotation((-LightFrom).Rotation());

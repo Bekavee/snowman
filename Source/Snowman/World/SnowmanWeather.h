@@ -136,11 +136,11 @@ private:
 
 	bool bEmbers = false;
 	float NightAmount = 0.f;
-	float NightExposure = 3.2f;   // extra stops at full night (-NightExposure=)
+	float NightExposure = 2.0f;   // extra stops at full night (-NightExposure=)
 	float ExposureNow = 0.f;
 	bool bFixedAmbient = false;  // sky light uses a fixed ambient cubemap
-	float DayAmbient = 0.2f;     // sky light scale by day with the fixed cubemap (-DayAmbient=)
-	float DayExposure = -0.7f;   // exposure bias at noon (-DayExposure=)
+	float DayAmbient = 0.3f;     // sky light scale by day with the fixed cubemap (-DayAmbient=)
+	float DayExposure = 0.f;   // exposure bias at noon (-DayExposure=)
 	bool bCloudsShown = true;
 	float LastFaeTint = -1.f;
 	TArray<TWeakObjectPtr<AActor>> CloudActors; // the template's volumetric cloud layer
