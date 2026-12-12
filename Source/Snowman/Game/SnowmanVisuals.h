@@ -96,6 +96,9 @@ void PlayOneShot(USkeletalMeshComponent* Mesh, EAnim Anim, bool bHoldLastFrame =
 // Back to the walk/idle anim blueprint after a held death pose.
 void ResetToLocomotion(USkeletalMeshComponent* Mesh);
 
+// The hero's duel-intro clip (level start or a taunt), if it has one.
+void PlayIntro(USkeletalMeshComponent* Mesh);
+
 FLinearColor ElementColor(SnowmanDuel::Element E);
 
 // Fighters in the duel ring are drawn this much bigger than in the world.

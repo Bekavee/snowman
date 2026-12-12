@@ -5,6 +5,12 @@
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Animation/AnimSequenceBase.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimClassInterface.h"
+#include "AnimNodes/AnimNode_Slot.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "AssetRegistry/IAssetRegistry.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -59,17 +65,165 @@ struct FParagonBody
 	SnowmanVisuals::EBody Body;
 	const TCHAR* Name;
 	const TCHAR* Mesh;
+	const TCHAR* Abp;     // the hero's own anim blueprint (locomotion from its own clips), or null
+	const TCHAR* AnimDir; // where the hero's own clips are (searched by name)
 };
 const FParagonBody ParagonBodies[] = {
-	{ SnowmanVisuals::EBody::Greystone, TEXT("Greystone"), TEXT("/Game/ParagonGreystone/Characters/Heroes/Greystone/Meshes/Greystone.Greystone") },
-	{ SnowmanVisuals::EBody::Countess, TEXT("Countess"), TEXT("/Game/ParagonCountess/Characters/Heroes/Countess/Meshes/SM_Countess.SM_Countess") },
-	{ SnowmanVisuals::EBody::Kwang, TEXT("Kwang"), TEXT("/Game/ParagonKwang/Characters/Heroes/Kwang/Meshes/Kwang_GDC.Kwang_GDC") },
-	{ SnowmanVisuals::EBody::Sparrow, TEXT("Sparrow"), TEXT("/Game/ParagonSparrow/Characters/Heroes/Sparrow/Meshes/Sparrow.Sparrow") },
-	{ SnowmanVisuals::EBody::Shinbi, TEXT("Shinbi"), TEXT("/Game/ParagonShinbi/Characters/Heroes/Shinbi/Meshes/Shinbi.Shinbi") },
-	{ SnowmanVisuals::EBody::Grux, TEXT("Grux"), TEXT("/Game/ParagonGrux/Characters/Heroes/Grux/Meshes/Grux.Grux") },
-	{ SnowmanVisuals::EBody::Rampage, TEXT("Rampage"), TEXT("/Game/ParagonRampage/Characters/Heroes/Rampage/Meshes/Rampage.Rampage") },
-	{ SnowmanVisuals::EBody::Minion, TEXT("Minion"), TEXT("/Game/ParagonMinions/Characters/Minions/Dusk_Minions/Meshes/Minion_Lane_Ranged_Dusk.Minion_Lane_Ranged_Dusk") },
+	{ SnowmanVisuals::EBody::Greystone, TEXT("Greystone"), TEXT("/Game/ParagonGreystone/Characters/Heroes/Greystone/Meshes/Greystone.Greystone"),
+		TEXT("/Game/ParagonGreystone/Characters/Heroes/Greystone/Greystone_AnimBlueprint.Greystone_AnimBlueprint_C"), TEXT("/Game/ParagonGreystone/Characters/Heroes/Greystone/Animations") },
+	{ SnowmanVisuals::EBody::Countess, TEXT("Countess"), TEXT("/Game/ParagonCountess/Characters/Heroes/Countess/Meshes/SM_Countess.SM_Countess"),
+		TEXT("/Game/ParagonCountess/Characters/Heroes/Countess/Countess_AnimBlueprint.Countess_AnimBlueprint_C"), TEXT("/Game/ParagonCountess/Characters/Heroes/Countess/Animations") },
+	{ SnowmanVisuals::EBody::Kwang, TEXT("Kwang"), TEXT("/Game/ParagonKwang/Characters/Heroes/Kwang/Meshes/Kwang_GDC.Kwang_GDC"),
+		TEXT("/Game/ParagonKwang/Characters/Heroes/Kwang/Animations/Kwang_AnimBlueprint.Kwang_AnimBlueprint_C"), TEXT("/Game/ParagonKwang/Characters/Heroes/Kwang/Animations") },
+	{ SnowmanVisuals::EBody::Sparrow, TEXT("Sparrow"), TEXT("/Game/ParagonSparrow/Characters/Heroes/Sparrow/Meshes/Sparrow.Sparrow"),
+		TEXT("/Game/ParagonSparrow/Characters/Heroes/Sparrow/Sparrow_AnimBlueprint.Sparrow_AnimBlueprint_C"), TEXT("/Game/ParagonSparrow/Characters/Heroes/Sparrow/Animations") },
+	{ SnowmanVisuals::EBody::Shinbi, TEXT("Shinbi"), TEXT("/Game/ParagonShinbi/Characters/Heroes/Shinbi/Meshes/Shinbi.Shinbi"),
+		TEXT("/Game/ParagonShinbi/Characters/Heroes/Shinbi/Shinbi_AnimBlueprint.Shinbi_AnimBlueprint_C"), TEXT("/Game/ParagonShinbi/Characters/Heroes/Shinbi/Animations") },
+	{ SnowmanVisuals::EBody::Grux, TEXT("Grux"), TEXT("/Game/ParagonGrux/Characters/Heroes/Grux/Meshes/Grux.Grux"),
+		TEXT("/Game/ParagonGrux/Characters/Heroes/Grux/Grux_AnimBlueprint.Grux_AnimBlueprint_C"), TEXT("/Game/ParagonGrux/Characters/Heroes/Grux/Animations") },
+	{ SnowmanVisuals::EBody::Rampage, TEXT("Rampage"), TEXT("/Game/ParagonRampage/Characters/Heroes/Rampage/Meshes/Rampage.Rampage"),
+		TEXT("/Game/ParagonRampage/Characters/Heroes/Rampage/Rampage_AnimBlueprint.Rampage_AnimBlueprint_C"), TEXT("/Game/ParagonRampage/Characters/Heroes/Rampage/Animations") },
+	// No anim blueprint of its own: walks with the retargeted mannequin set, acts with its own clips.
+	{ SnowmanVisuals::EBody::Minion, TEXT("Minion"), TEXT("/Game/ParagonMinions/Characters/Minions/Dusk_Minions/Meshes/Minion_Lane_Ranged_Dusk.Minion_Lane_Ranged_Dusk"),
+		nullptr, TEXT("/Game/ParagonMinions/Characters/Minions/Down_Minions/Animations/Ranged") },
 };
+
+const FParagonBody* ParagonFor(const USkeletalMeshComponent* Mesh)
+{
+	const USkeletalMesh* Skel = Mesh ? Cast<USkeletalMesh>(Mesh->GetSkinnedAsset()) : nullptr;
+	if (!Skel)
+	{
+		return nullptr;
+	}
+	const FString Path = Skel->GetPathName();
+	for (const FParagonBody& P : ParagonBodies)
+	{
+		if (Path == P.Mesh)
+		{
+			return &P;
+		}
+	}
+	return nullptr;
+}
+
+// What a hero is doing, mapped onto its own Paragon clips.
+enum class EHeroClip : uint8 { CastSmall, CastBig, HitReact, Death, Intro };
+
+// Candidate clip names per action, best first (the packs name things differently).
+TArray<const TCHAR*> ClipNames(EHeroClip Clip)
+{
+	switch (Clip)
+	{
+	case EHeroClip::CastSmall:
+		return { TEXT("Ability_Q"), TEXT("Q_Ability"), TEXT("Ability_Q_Throw"), TEXT("Attack_PrimaryA"), TEXT("Primary_Attack_A_Normal"),
+			TEXT("PrimaryAttack_A_Slow"), TEXT("Primary_Fire_Med"), TEXT("PrimaryMelee_B_Slow"), TEXT("PrimaryAttack_LA"),
+			TEXT("Ability_AttackWolves_Cast_R"), TEXT("Attack_Melee_A"), TEXT("Fire_A"), TEXT("Cast") };
+	case EHeroClip::CastBig:
+		return { TEXT("Ability_Ultimate"), TEXT("Ultimate_Roar"), TEXT("Ability_R"), TEXT("R_Ability_Slow_Fire"), TEXT("Ability_CirclingWolves"),
+			TEXT("Ability_Enrage_Start"), TEXT("Ability_E"), TEXT("Fire_B"), TEXT("Cast") };
+	case EHeroClip::HitReact:
+		return { TEXT("HitReact_Front"), TEXT("Hitreact_Fwd"), TEXT("HitReact_Fwd"), TEXT("HitReact_Front_A") };
+	case EHeroClip::Death:
+		return { TEXT("Death"), TEXT("Death_A"), TEXT("Death_Fwd"), TEXT("Death_Bwd"), TEXT("Death_Front_A") };
+	case EHeroClip::Intro:
+		return { TEXT("LevelStart"), TEXT("LevelStart_Alt"), TEXT("Emote_Taunt_BringItOn_T1"), TEXT("Emote_Master_BattleCry_T3"),
+			TEXT("Emote_Master_Roar_T3"), TEXT("Emote_RallyUp"), TEXT("Aggro_Transition_A") };
+	}
+	return {};
+}
+
+// The hero's own clip for an action, on the mesh's own skeleton, or null.
+UAnimSequence* HeroClip(const USkeletalMeshComponent* Mesh, EHeroClip Clip)
+{
+	const FParagonBody* Hero = ParagonFor(Mesh);
+	if (!Hero || !Hero->AnimDir)
+	{
+		return nullptr;
+	}
+	// Every clip in the hero's folder, by lower-case name (found once per folder).
+	static TMap<FString, TMap<FString, FSoftObjectPath>> Folders;
+	TMap<FString, FSoftObjectPath>* Clips = Folders.Find(Hero->AnimDir);
+	if (!Clips)
+	{
+		Clips = &Folders.Add(Hero->AnimDir);
+		IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+		TArray<FAssetData> Found;
+		Registry.GetAssetsByPath(FName(Hero->AnimDir), Found, false);
+		for (const FAssetData& A : Found)
+		{
+			if (A.AssetClassPath == UAnimSequence::StaticClass()->GetClassPathName())
+			{
+				Clips->Add(A.AssetName.ToString().ToLower(), A.GetSoftObjectPath());
+			}
+		}
+	}
+	const USkeletalMesh* Skel = Cast<USkeletalMesh>(Mesh->GetSkinnedAsset());
+	for (const TCHAR* Name : ClipNames(Clip))
+	{
+		if (const FSoftObjectPath* Path = Clips->Find(FString(Name).ToLower()))
+		{
+			UAnimSequence* Seq = Cast<UAnimSequence>(Path->TryLoad());
+			if (Seq && Skel && Seq->GetSkeleton() == Skel->GetSkeleton())
+			{
+				return Seq;
+			}
+		}
+	}
+	return nullptr;
+}
+
+// The name of the slot node in a body's anim blueprint (the hero blueprints use
+// their own), read off the compiled class once.
+FName SlotFor(const UAnimInstance* Anims)
+{
+	static TMap<TWeakObjectPtr<const UClass>, FName> Cache;
+	const UClass* Class = Anims ? Anims->GetClass() : nullptr;
+	if (!Class)
+	{
+		return TEXT("DefaultSlot");
+	}
+	if (const FName* Found = Cache.Find(Class))
+	{
+		return *Found;
+	}
+	FName Slot = TEXT("DefaultSlot");
+	if (const IAnimClassInterface* AnimClass = IAnimClassInterface::GetFromClass(Class))
+	{
+		const UObject* Defaults = Class->GetDefaultObject();
+		for (const FStructProperty* Prop : AnimClass->GetAnimNodeProperties())
+		{
+			if (Prop && Prop->Struct && Prop->Struct->IsChildOf(FAnimNode_Slot::StaticStruct()))
+			{
+				Slot = Prop->ContainerPtrToValuePtr<FAnimNode_Slot>(Defaults)->SlotName;
+				break;
+			}
+		}
+	}
+	UE_LOG(LogSnowman, Log, TEXT("Anim slot for %s: %s"), *Class->GetName(), *Slot.ToString());
+	Cache.Add(Class, Slot);
+	return Slot;
+}
+
+// Plays a one-off clip through the body's slot with a soft blend in and out.
+// Hold keeps the last pose (deaths). MaxSeconds speeds up clips that run long.
+void PlayClip(USkeletalMeshComponent* Mesh, UAnimSequenceBase* Clip, float Rate, bool bHold = false, float MaxSeconds = 0.f)
+{
+	UAnimInstance* Anims = Mesh ? Mesh->GetAnimInstance() : nullptr;
+	if (!Anims || !Clip)
+	{
+		return;
+	}
+	if (MaxSeconds > 0.f && Rate > 0.f && Clip->GetPlayLength() / Rate > MaxSeconds)
+	{
+		Rate = Clip->GetPlayLength() / MaxSeconds;
+	}
+	// Ability clips carry root motion; ignore it so fighters stay on their spot.
+	Anims->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+	if (UAnimMontage* Montage = Anims->PlaySlotAnimationAsDynamicMontage(Clip, SlotFor(Anims), 0.2f, bHold ? 0.f : 0.3f, Rate))
+	{
+		Montage->bEnableAutoBlendOut = !bHold;
+	}
+}
 
 // Where a body's retargeted anims live. Unset (no suffix) means the mannequin's own.
 struct FRig
@@ -86,19 +240,8 @@ FRig ParagonRig(const TCHAR* Name)
 
 FRig RigFor(const USkeletalMeshComponent* Mesh)
 {
-	const USkeletalMesh* Skel = Mesh ? Cast<USkeletalMesh>(Mesh->GetSkinnedAsset()) : nullptr;
-	if (Skel)
-	{
-		const FString Path = Skel->GetPathName();
-		for (const FParagonBody& P : ParagonBodies)
-		{
-			if (Path == P.Mesh)
-			{
-				return ParagonRig(P.Name);
-			}
-		}
-	}
-	return FRig();
+	const FParagonBody* Hero = ParagonFor(Mesh);
+	return Hero ? ParagonRig(Hero->Name) : FRig();
 }
 
 UClass* AnimBlueprintClass(const FRig& Rig = FRig())
@@ -208,7 +351,13 @@ void SetupMannequin(USkeletalMeshComponent* Mesh, EBody Body)
 				continue;
 			}
 			USkeletalMesh* Skel = LoadObject<USkeletalMesh>(nullptr, P.Mesh, nullptr, LOAD_NoWarn | LOAD_Quiet);
-			UClass* AnimClass = Skel ? AnimBlueprintClass(ParagonRig(P.Name)) : nullptr;
+			// The hero's own anim blueprint (its own idle, jog and jump clips) first,
+			// the retargeted mannequin set second.
+			UClass* AnimClass = (Skel && P.Abp) ? LoadObject<UClass>(nullptr, P.Abp, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+			if (Skel && !AnimClass)
+			{
+				AnimClass = AnimBlueprintClass(ParagonRig(P.Name));
+			}
 			if (Skel && AnimClass)
 			{
 				Mesh->SetSkeletalMesh(Skel);
@@ -237,35 +386,72 @@ void SetupMannequin(USkeletalMeshComponent* Mesh, EBody Body)
 
 void PlayOneShot(USkeletalMeshComponent* Mesh, EAnim Anim, bool bHoldLastFrame)
 {
-	UAnimSequenceBase* Sequence = PickAnim(Anim, RigFor(Mesh));
-	if (!Mesh || !Sequence)
+	if (!Mesh)
 	{
 		return;
 	}
-	if (bHoldLastFrame)
+	// The hero's own clip first, the retargeted mannequin clip if it has none.
+	EHeroClip Clip = EHeroClip::CastSmall;
+	switch (Anim)
 	{
-		// Deaths: play outside the anim blueprint so the last pose holds.
-		Mesh->PlayAnimation(Sequence, false);
-		return;
+	case EAnim::Attack: Clip = EHeroClip::CastSmall; break;
+	case EAnim::ChargedAttack: Clip = EHeroClip::CastBig; break;
+	case EAnim::HitReact: Clip = EHeroClip::HitReact; break;
+	case EAnim::Death: Clip = EHeroClip::Death; break;
 	}
-	// ABP_Unarmed has a full-body DefaultSlot, so one-offs blend over locomotion.
-	if (UAnimInstance* Anims = Mesh->GetAnimInstance())
+	UAnimSequenceBase* Sequence = HeroClip(Mesh, Clip);
+	if (!Sequence)
 	{
-		// The attack clips carry root motion; ignore it so fighters stay on their spot.
-		Anims->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-		Anims->PlaySlotAnimationAsDynamicMontage(Sequence, TEXT("DefaultSlot"), 0.12f, 0.2f, 1.f);
+		Sequence = PickAnim(Anim, RigFor(Mesh));
+	}
+	// Deaths hold their last pose until the duel resets them. The hero blueprints
+	// only have an upper-body slot, so a death there plays on the whole body
+	// outside the blueprint (ResetToLocomotion puts the blueprint back).
+	if (bHoldLastFrame && Sequence)
+	{
+		UAnimInstance* Anims = Mesh->GetAnimInstance();
+		if (!Anims || SlotFor(Anims) != FName(TEXT("DefaultSlot")))
+		{
+			Mesh->PlayAnimation(Sequence, false);
+			return;
+		}
+	}
+	PlayClip(Mesh, Sequence, 1.f, bHoldLastFrame, Anim == EAnim::HitReact ? 1.2f : 0.f);
+}
+
+void PlayIntro(USkeletalMeshComponent* Mesh)
+{
+	if (UAnimSequenceBase* Clip = HeroClip(Mesh, EHeroClip::Intro))
+	{
+		PlayClip(Mesh, Clip, 1.f, false, 2.5f);
 	}
 }
 
 void ResetToLocomotion(USkeletalMeshComponent* Mesh)
 {
-	if (Mesh && Mesh->GetAnimationMode() != EAnimationMode::AnimationBlueprint)
+	if (!Mesh)
 	{
-		if (UClass* AnimClass = AnimBlueprintClass(RigFor(Mesh)))
+		return;
+	}
+	if (Mesh->GetAnimationMode() == EAnimationMode::AnimationBlueprint)
+	{
+		// Release held deaths and any one-off, blending back into idle.
+		if (UAnimInstance* Anims = Mesh->GetAnimInstance())
 		{
-			Mesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
-			Mesh->SetAnimInstanceClass(AnimClass);
+			Anims->StopAllMontages(0.3f);
 		}
+		return;
+	}
+	const FParagonBody* Hero = ParagonFor(Mesh);
+	UClass* AnimClass = (Hero && Hero->Abp) ? LoadObject<UClass>(nullptr, Hero->Abp, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+	if (!AnimClass)
+	{
+		AnimClass = AnimBlueprintClass(RigFor(Mesh));
+	}
+	if (AnimClass)
+	{
+		Mesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+		Mesh->SetAnimInstanceClass(AnimClass);
 	}
 }
 
@@ -576,20 +762,21 @@ void AttachArmor(USkeletalMeshComponent* Body, int32 Slot, int32 Tier, const FLi
 
 void PlayCast(USkeletalMeshComponent* Mesh, EWeapon Weapon, bool bBig)
 {
-	UAnimInstance* Anims = Mesh ? Mesh->GetAnimInstance() : nullptr;
-	if (!Anims)
+	if (!Mesh)
 	{
 		return;
 	}
-	// The attack clips carry root motion; ignore it so the caster stays in the circle.
-	Anims->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-	// Same for every wand: a quick flick, or a bigger two-handed cast for big spells.
-	const TCHAR* Name = bBig ? TEXT("MM_ChargedAttack") : TEXT("MM_Attack_01");
-	const float Rate = (bBig ? 0.95f : 1.4f) * SpellFx::SpellSpeed;
-	if (UAnimSequenceBase* Sequence = AnimByName(Name, RigFor(Mesh)))
+	// The hero's own ability clip: a big one (ultimate, R) for rank 5+ and
+	// Legendary cards, a quick one (Q, primary) for the rest. Kept within the
+	// spell's lead time, and slowed with the spells.
+	UAnimSequenceBase* Clip = HeroClip(Mesh, bBig ? EHeroClip::CastBig : EHeroClip::CastSmall);
+	float Rate = (bBig ? 1.f : 1.2f) * SpellFx::SpellSpeed;
+	if (!Clip)
 	{
-		Anims->PlaySlotAnimationAsDynamicMontage(Sequence, TEXT("DefaultSlot"), 0.1f, 0.2f, Rate);
+		Clip = AnimByName(bBig ? TEXT("MM_ChargedAttack") : TEXT("MM_Attack_01"), RigFor(Mesh));
+		Rate = (bBig ? 0.95f : 1.4f) * SpellFx::SpellSpeed;
 	}
+	PlayClip(Mesh, Clip, Rate, false, bBig ? 2.4f : 1.4f);
 }
 
 FLinearColor ElementColor(SnowmanDuel::Element E)

@@ -1447,7 +1447,7 @@ AStatusAura::AStatusAura()
 	TagText->SetupAttachment(Root);
 	TagText->SetHorizontalAlignment(EHTA_Center);
 	TagText->SetVerticalAlignment(EVRTA_TextBottom);
-	TagText->SetWorldSize(22.f);
+	TagText->SetWorldSize(36.f); // readable from the high duel camera
 	TagText->SetTextRenderColor(FColor(255, 225, 150));
 }
 

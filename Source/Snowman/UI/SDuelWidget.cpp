@@ -512,7 +512,6 @@ TSharedRef<SWidget> SDuelWidget::MakePlayerBar()
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 16.f, 0.f)
 		[
 			Label(FString::Printf(TEXT("Focus %d"), C.Focus), 22.f, true, FLinearColor(0.4f, 0.75f, 1.f), false)
-		]
 		], 0.75f, 10.f);
 }
 

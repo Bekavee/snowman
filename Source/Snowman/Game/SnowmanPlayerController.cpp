@@ -23,6 +23,8 @@
 #include "TimerManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "UnrealClient.h"
+#include "Misc/Paths.h"
 #include "InteractionSystem.h"
 
 ASnowmanPlayerController::ASnowmanPlayerController()
@@ -60,6 +62,15 @@ void ASnowmanPlayerController::StartDuel(AEncounterActor* Encounter)
 	StageDuel(Encounter);
 	Encounter->SetDueling(true);
 	SpawnAuras();
+	// Everyone in the circle squares up with their own intro (level start or a taunt).
+	if (ACharacter* Char = Cast<ACharacter>(GetPawn()))
+	{
+		SnowmanVisuals::PlayIntro(Char->GetMesh());
+	}
+	for (int32 i = 0; i < 2; ++i)
+	{
+		SnowmanVisuals::PlayIntro(Encounter->GetFigure(i));
+	}
 
 	bShowMouseCursor = true;
 	FInputModeUIOnly Mode;
@@ -286,6 +297,29 @@ void ASnowmanPlayerController::BeginPlay()
 		return;
 	}
 	Interactor = MakeShared<FInteractor>(this);
+	// Test capture: -ShotAt=8,15,22 saves the game's own screenshots at those
+	// seconds (Saved/Screenshots), -QuitAfter=30 closes the game. Off unless passed.
+	FString ShotAt;
+	if (FParse::Value(FCommandLine::Get(), TEXT("ShotAt="), ShotAt, false))
+	{
+		TArray<FString> Times;
+		ShotAt.ParseIntoArray(Times, TEXT(","));
+		for (const FString& T : Times)
+		{
+			const float Seconds = FCString::Atof(*T);
+			FTimerHandle Handle;
+			GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([Seconds]()
+			{
+				FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir() / FString::Printf(TEXT("SnowmanTest_%03d.png"), FMath::RoundToInt(Seconds)), true, false);
+			}), FMath::Max(0.1f, Seconds), false);
+		}
+	}
+	float QuitAfter = 0.f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("QuitAfter="), QuitAfter) && QuitAfter > 0.f)
+	{
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([]() { FPlatformMisc::RequestExit(false, TEXT("QuitAfter")); }), QuitAfter, false);
+	}
 	// Test shortcut: -AutoBegin [-Race=Elf] [-Weapon=Relic] [-AutoDuel] skips the
 	// creation screen (and with -AutoDuel starts the first duel right away).
 	if (FParse::Param(FCommandLine::Get(), TEXT("AutoBegin")))
