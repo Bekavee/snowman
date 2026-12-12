@@ -17,6 +17,8 @@
 #include "Camera/CameraActor.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "TimerManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 ASnowmanPlayerController::ASnowmanPlayerController()
 {
@@ -194,10 +196,37 @@ void ASnowmanPlayerController::BeginPlay()
 	Super::BeginPlay();
 	// Build the glow material now so its shaders are ready by the first spell.
 	SnowmanVisuals::GlowMaterial();
-	if (IsLocalController())
+	if (!IsLocalController())
 	{
-		ShowRacePicker();
+		return;
 	}
+	// Test shortcut: -AutoBegin [-Race=Elf] [-Weapon=Wand] [-AutoDuel] skips the
+	// creation screen (and with -AutoDuel starts the first duel right away).
+	if (FParse::Param(FCommandLine::Get(), TEXT("AutoBegin")))
+	{
+		FString RaceName, WeaponName;
+		FParse::Value(FCommandLine::Get(), TEXT("Race="), RaceName);
+		FParse::Value(FCommandLine::Get(), TEXT("Weapon="), WeaponName);
+		SnowmanVisuals::ERace Race = SnowmanVisuals::ERace::Human;
+		SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Staff;
+		for (const SnowmanVisuals::FRaceInfo& Info : SnowmanVisuals::Races())
+		{
+			if (RaceName.Equals(Info.Name, ESearchCase::IgnoreCase)) Race = Info.Race;
+		}
+		for (const SnowmanVisuals::FWeaponInfo& Info : SnowmanVisuals::Weapons())
+		{
+			if (WeaponName.Equals(Info.Name, ESearchCase::IgnoreCase)) Weapon = Info.Weapon;
+		}
+		if (ASnowmanCharacter* Char = Cast<ASnowmanCharacter>(GetPawn()))
+		{
+			Char->SetRace(Race);
+			Char->SetWeapon(Weapon);
+		}
+		SetInputMode(FInputModeGameOnly());
+		SpawnFirstEncounter();
+		return;
+	}
+	ShowRacePicker();
 }
 
 void ASnowmanPlayerController::ShowRacePicker()
@@ -424,5 +453,17 @@ void ASnowmanPlayerController::SpawnFirstEncounter()
 	if (AEncounterActor* Encounter = GetWorld()->SpawnActor<AEncounterActor>(Where, Facing))
 	{
 		Encounter->Cooldown(2.f);
+		if (FParse::Param(FCommandLine::Get(), TEXT("AutoDuel")))
+		{
+			TWeakObjectPtr<AEncounterActor> Weak(Encounter);
+			FTimerHandle Handle;
+			GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this, Weak]()
+			{
+				if (Weak.IsValid() && !IsInDuel())
+				{
+					StartDuel(Weak.Get());
+				}
+			}), 1.5f, false);
+		}
 	}
 }
