@@ -32,8 +32,8 @@ ASnowmanCharacter::ASnowmanCharacter()
 
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = 450.f;
-	CameraBoom->SocketOffset = FVector(0.f, 60.f, 80.f);
+	CameraBoom->TargetArmLength = 700.f;
+	CameraBoom->SocketOffset = FVector(0.f, 50.f, 110.f);
 	CameraBoom->bUsePawnControlRotation = true;
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));

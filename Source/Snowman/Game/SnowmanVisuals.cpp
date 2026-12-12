@@ -1,4 +1,5 @@
 #include "SnowmanVisuals.h"
+#include "SpellFx.h"
 
 #include "Animation/AnimInstance.h"
 #include "Camera/PlayerCameraManager.h"
@@ -465,7 +466,7 @@ void PlayCast(USkeletalMeshComponent* Mesh, EWeapon Weapon, bool bBig)
 	Anims->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
 	// Same for every wand: a quick flick, or a bigger two-handed cast for big spells.
 	const TCHAR* Name = bBig ? TEXT("MM_ChargedAttack") : TEXT("MM_Attack_01");
-	const float Rate = bBig ? 0.95f : 1.4f;
+	const float Rate = (bBig ? 0.95f : 1.4f) * SpellFx::SpellSpeed;
 	if (UAnimSequenceBase* Sequence = AnimByName(Name))
 	{
 		Anims->PlaySlotAnimationAsDynamicMontage(Sequence, TEXT("DefaultSlot"), 0.1f, 0.2f, Rate);

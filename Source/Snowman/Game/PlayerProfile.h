@@ -36,7 +36,7 @@ const FGearItem* FindGear(const FString& Id);
 const TCHAR* GearSlotName(EGearSlot Slot);
 const TCHAR* GearTierName(EGearTier Tier);
 
-// A Cup is the spell deck: an item you own and equip, holding your duel spells.
+// A spell deck (Deck 1, Deck 2, ...): an item you own and equip, holding your duel spells.
 struct FCup
 {
 	FString Name;
@@ -47,7 +47,7 @@ struct FPlayerProfile
 {
 	static constexpr int32 MaxDeck = 20;
 	static constexpr int32 MinDeck = 10;
-	// Cup rules (the Cup is the spell deck): copies allowed of one spell.
+	// Deck rules: copies allowed of one spell.
 	static constexpr int32 MaxCopiesOwnClass = 4;
 	static constexpr int32 MaxCopiesOtherClass = 2;
 	SnowmanDuel::Element Class = SnowmanDuel::Element::Fire;

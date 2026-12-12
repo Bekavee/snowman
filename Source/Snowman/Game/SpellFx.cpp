@@ -119,7 +119,7 @@ FPlan PlanFor(const CardDef& Card)
 float LeadTime(const CardDef& Card, float Default)
 {
 	const FPlan Plan = PlanFor(Card);
-	return Plan.Kind == ESpell::None ? Default : FMath::Max(0.9f, Plan.ImpactAt + 0.15f);
+	return (Plan.Kind == ESpell::None ? Default : FMath::Max(0.9f, Plan.ImpactAt + 0.15f)) / SpellSpeed;
 }
 
 void Play(UWorld* World, const CardDef& Card, EWeapon Weapon, const FLinearColor& Color, const FVector& CastFrom, const FVector& CasterFeet,
@@ -137,6 +137,7 @@ void Play(UWorld* World, const CardDef& Card, EWeapon Weapon, const FLinearColor
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		if (ASpellCinematic* Fx = World->SpawnActor<ASpellCinematic>(CasterFeet, FRotator::ZeroRotator, Params))
 		{
+			Fx->CustomTimeDilation = SpellSpeed;
 			Fx->Init(Kind, Weapon, Color, CastFrom, CasterFeet, Hit, ImpactAt, bBig, Power);
 		}
 	};
@@ -267,7 +268,7 @@ void ASpellCinematic::Init(ESpell InKind, EWeapon InWeapon, const FLinearColor& 
 	case ESpell::FireTrail: SetupFireTrail(); break;
 	default: Duration = 0.f; break;
 	}
-	SetLifeSpan(Duration + 0.5f);
+	SetLifeSpan((Duration + 0.5f) / FMath::Max(0.1f, CustomTimeDilation)); // lifespan runs on real time
 }
 
 void ASpellCinematic::Tick(float DeltaSeconds)
@@ -1499,6 +1500,7 @@ void ASpellCinematic::Debris(const FVector& Where, const FLinearColor& C, float 
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (ASpellCinematic* Fx = GetWorld()->SpawnActor<ASpellCinematic>(Where, FRotator::ZeroRotator, Params))
 	{
+		Fx->CustomTimeDilation = CustomTimeDilation;
 		Fx->Init(ESpell::Debris, Weapon, C, Where, Where, {}, 0.f, false, Amount);
 	}
 }

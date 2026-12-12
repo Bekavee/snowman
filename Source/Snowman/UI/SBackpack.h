@@ -1,5 +1,5 @@
 // The backpack (B), in tabs cycled with the arrows at the top: Backpack (wands and
-// armor), Cup (the spell deck) and Character (health, damage, resist).
+// armor), Deck (spells) and Character (health, damage, resist).
 #pragma once
 
 #include "CoreMinimal.h"

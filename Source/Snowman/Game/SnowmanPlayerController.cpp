@@ -310,8 +310,8 @@ void ASnowmanPlayerController::StageDuel(AEncounterActor* Encounter)
 	// A camera off the player's shoulder that frames both sides of the ring.
 	const FVector Forward = Spot.GetRotation().GetForwardVector();
 	const FVector Right = Spot.GetRotation().GetRightVector();
-	const FVector Center = Encounter->GetActorLocation() + FVector(0.f, 0.f, 90.f) - Forward * 110.f;
-	const FVector CamPos = Spot.GetLocation() - Forward * 300.f - Right * 170.f + FVector(0.f, 0.f, 300.f);
+	const FVector Center = Encounter->GetActorLocation() + FVector(0.f, 0.f, 70.f) - Forward * 200.f;
+	const FVector CamPos = Spot.GetLocation() - Forward * 620.f - Right * 240.f + FVector(0.f, 0.f, 360.f); // pulled back to show the whole character
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (ACameraActor* Cam = GetWorld()->SpawnActor<ACameraActor>(CamPos, (Center - CamPos).Rotation(), Params))

@@ -31,6 +31,11 @@ struct FTarget
 	FVector Chest = FVector::ZeroVector;
 };
 
+// How fast spell animations play: 1 = original speed, lower = slower and
+// easier to follow. Slows the field effects, the cast animation and the
+// duel's wait for the hit together.
+constexpr float SpellSpeed = 0.6f;
+
 // Which field animation a card gets. The duel waits for ImpactAt before it
 // shows the card's damage, so numbers land with the hit.
 FPlan PlanFor(const SnowmanDuel::CardDef& Card);

@@ -85,12 +85,12 @@ FPlayerProfile::FPlayerProfile()
 		{ TEXT("meditate"), 3 }, { TEXT("mend"), 3 }, { TEXT("spark"), 3 }, { TEXT("static_pop"), 3 },
 		{ TEXT("boulder_toss"), 3 }, { TEXT("pebble"), 3 }, { TEXT("bulwark"), 2 },
 	};
-	FCup Ember{ TEXT("Ember Cup"), {} };
+	FCup Ember{ TEXT("Deck 1"), {} };
 	for (const std::string& Id : SnowmanDuel::MakeFireWarden().Deck)
 	{
 		Ember.Cards.Add(UTF8_TO_TCHAR(Id.c_str()));
 	}
-	FCup Spark{ TEXT("Spark Cup"), {} };
+	FCup Spark{ TEXT("Deck 2"), {} };
 	for (const TPair<const TCHAR*, int32>& P : { TPair<const TCHAR*, int32>(TEXT("cinder_flick"), 2), TPair<const TCHAR*, int32>(TEXT("ember_bolt"), 2),
 		TPair<const TCHAR*, int32>(TEXT("kindle"), 2), TPair<const TCHAR*, int32>(TEXT("spark"), 2), TPair<const TCHAR*, int32>(TEXT("static_pop"), 2),
 		TPair<const TCHAR*, int32>(TEXT("meditate"), 1), TPair<const TCHAR*, int32>(TEXT("mend"), 2), TPair<const TCHAR*, int32>(TEXT("flame_lance"), 1),
@@ -98,7 +98,8 @@ FPlayerProfile::FPlayerProfile()
 	{
 		for (int32 i = 0; i < P.Value; ++i) Spark.Cards.Add(P.Key);
 	}
-	Cups = { Ember, Spark };
+	FCup Third{ TEXT("Deck 3"), Ember.Cards };
+	Cups = { Ember, Spark, Third };
 	EquippedCup = 0;
 	Wands = { SnowmanVisuals::EWeapon::Common, SnowmanVisuals::EWeapon::Legendary, SnowmanVisuals::EWeapon::Relic };
 	for (const FGearItem& G : GearCatalog())
@@ -125,7 +126,7 @@ bool FPlayerProfile::AddToDeck(const FString& Id, FString& OutWhy)
 	const int32 Owned = Collection.FindRef(Id);
 	const int32 In = CountInDeck(Id);
 	const int32 Max = MaxCopiesOf(Id);
-	if (Deck().Num() >= MaxDeck) { OutWhy = FString::Printf(TEXT("Your Cup is full (%d cards)."), MaxDeck); return false; }
+	if (Deck().Num() >= MaxDeck) { OutWhy = FString::Printf(TEXT("Your deck is full (%d cards)."), MaxDeck); return false; }
 	if (In >= Max)
 	{
 		OutWhy = Max == MaxCopiesOwnClass ? FString::Printf(TEXT("Max %d copies of a spell from your class."), Max)
@@ -145,9 +146,9 @@ int32 FPlayerProfile::MaxCopiesOf(const FString& Id) const
 
 bool FPlayerProfile::RemoveFromDeck(const FString& Id, FString& OutWhy)
 {
-	if (Deck().Num() <= MinDeck) { OutWhy = FString::Printf(TEXT("A Cup needs at least %d cards."), MinDeck); return false; }
+	if (Deck().Num() <= MinDeck) { OutWhy = FString::Printf(TEXT("A deck needs at least %d cards."), MinDeck); return false; }
 	const int32 Index = Deck().Find(Id);
-	if (Index == INDEX_NONE) { OutWhy = TEXT("That spell isn't in your Cup."); return false; }
+	if (Index == INDEX_NONE) { OutWhy = TEXT("That spell isn't in your deck."); return false; }
 	Deck().RemoveAt(Index);
 	return true;
 }
