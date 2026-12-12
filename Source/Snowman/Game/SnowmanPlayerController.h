@@ -6,6 +6,7 @@
 #include "SnowmanPlayerController.generated.h"
 
 class ACameraActor;
+class AStatusAura;
 class AEncounterActor;
 class FDuelSession;
 class USkeletalMeshComponent;
@@ -47,6 +48,9 @@ private:
 	FVector FeetOf(int32 CombatantIndex) const;
 	FVector CastPointOf(int32 CombatantIndex) const;
 	SnowmanVisuals::EWeapon WeaponFor(int32 CombatantIndex) const;
+	void SpawnAuras();
+	void SyncAura(int32 CombatantIndex);
+	void ClearAuras();
 	void SpawnFirstEncounter();
 	void ShowRacePicker();
 	void HideRacePicker();
@@ -57,6 +61,7 @@ private:
 	TWeakObjectPtr<AEncounterActor> ActiveEncounter;
 	TWeakObjectPtr<ACameraActor> DuelCamera;
 	uint32 DuelCount = 0;
+	TArray<TWeakObjectPtr<AStatusAura>> Auras;
 	float ShakeAmount = 0.f;
 	FVector CameraBase = FVector::ZeroVector;
 };

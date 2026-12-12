@@ -145,6 +145,8 @@ void PlayOneShot(USkeletalMeshComponent* Mesh, EAnim Anim, bool bHoldLastFrame)
 	// ABP_Unarmed has a full-body DefaultSlot, so one-offs blend over locomotion.
 	if (UAnimInstance* Anims = Mesh->GetAnimInstance())
 	{
+		// The attack clips carry root motion; ignore it so fighters stay on their spot.
+		Anims->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
 		Anims->PlaySlotAnimationAsDynamicMontage(Sequence, TEXT("DefaultSlot"), 0.12f, 0.2f, 1.f);
 	}
 }
@@ -277,6 +279,17 @@ UMaterialInstanceDynamic* MakeGlow(UObject* Outer, const FLinearColor& Color, fl
 	return Mat;
 }
 
+UMaterialInstanceDynamic* MakeSolid(UObject* Outer, const FLinearColor& Color)
+{
+	UMaterialInterface* Parent = LoadCached<UMaterialInterface>(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	UMaterialInstanceDynamic* Mat = Parent ? UMaterialInstanceDynamic::Create(Parent, Outer) : nullptr;
+	if (Mat)
+	{
+		Mat->SetVectorParameterValue(TEXT("Color"), Color);
+	}
+	return Mat;
+}
+
 void SetGlow(UMaterialInstanceDynamic* Mat, float Strength)
 {
 	if (Mat)
@@ -371,6 +384,8 @@ void PlayCast(USkeletalMeshComponent* Mesh, EWeapon Weapon, bool bBig)
 	{
 		return;
 	}
+	// The attack clips carry root motion; ignore it so the caster stays in the circle.
+	Anims->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
 	// Same for every wand: a quick flick, or a bigger two-handed cast for big spells.
 	const TCHAR* Name = bBig ? TEXT("MM_ChargedAttack") : TEXT("MM_Attack_01");
 	const float Rate = bBig ? 0.95f : 1.4f;

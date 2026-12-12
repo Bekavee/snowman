@@ -8,6 +8,8 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PawnMovementComponent.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "SDuelWidget.h"
 #include "SRacePicker.h"
 #include "SnowmanCharacter.h"
@@ -45,12 +47,15 @@ void ASnowmanPlayerController::StartDuel(AEncounterActor* Encounter)
 	// Freeze exploring and hand the mouse to the duel screen.
 	SetIgnoreMoveInput(true);
 	SetIgnoreLookInput(true);
-	if (APawn* MyPawn = GetPawn())
+	if (ACharacter* Char = Cast<ACharacter>(GetPawn()))
 	{
-		MyPawn->GetMovementComponent()->StopMovementImmediately();
+		// Stand still on the duel spot for the whole duel.
+		Char->GetCharacterMovement()->StopMovementImmediately();
+		Char->GetCharacterMovement()->DisableMovement();
 	}
 	StageDuel(Encounter);
 	Encounter->SetDueling(true);
+	SpawnAuras();
 
 	bShowMouseCursor = true;
 	FInputModeUIOnly Mode;
@@ -66,6 +71,14 @@ void ASnowmanPlayerController::PlayerTick(float DeltaTime)
 	if (Session.IsValid())
 	{
 		Session->Tick(DeltaTime);
+		// Between rounds, show exactly what's on everyone.
+		if (Session->IsPlanning() || Session->IsFinished())
+		{
+			for (int32 i = 0; i < Auras.Num(); ++i)
+			{
+				SyncAura(i);
+			}
+		}
 	}
 	if (ACameraActor* Cam = DuelCamera.Get())
 	{
@@ -94,6 +107,7 @@ void ASnowmanPlayerController::LeaveDuel()
 		return;
 	}
 	const bool bWon = Session->IsFinished() && Session->IsVictory();
+	ClearAuras();
 	Session.Reset();
 	HideScreen();
 
@@ -108,6 +122,7 @@ void ASnowmanPlayerController::LeaveDuel()
 		if (ACharacter* Char = Cast<ACharacter>(MyPawn))
 		{
 			SnowmanVisuals::ResetToLocomotion(Char->GetMesh());
+			Char->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 		}
 	}
 	if (ACameraActor* Cam = DuelCamera.Get())
@@ -386,7 +401,7 @@ void ASnowmanPlayerController::OnDuelEvent(const SnowmanDuel::DuelEvent& E)
 	case EventKind::Status:
 		if (E.Target >= 0)
 		{
-			Burst(World, ChestOf(E.Target), Color, false);
+			SyncAura(E.Target);
 		}
 		break;
 	case EventKind::Death:
@@ -438,6 +453,74 @@ SnowmanVisuals::EWeapon ASnowmanPlayerController::WeaponFor(int32 CombatantIndex
 		return Encounter->GetWeapon(CombatantIndex - Session->GetPlayerIndex() - 1);
 	}
 	return SnowmanVisuals::EWeapon::Common;
+}
+
+void ASnowmanPlayerController::SpawnAuras()
+{
+	ClearAuras();
+	if (!Session.IsValid())
+	{
+		return;
+	}
+	const int32 Count = (int32)Session->GetDuel().GetCombatants().size();
+	for (int32 i = 0; i < Count; ++i)
+	{
+		AStatusAura* Aura = nullptr;
+		if (USkeletalMeshComponent* Body = FigureFor(i))
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Aura = GetWorld()->SpawnActor<AStatusAura>(Body->GetComponentLocation(), FRotator::ZeroRotator, Params);
+			if (Aura)
+			{
+				Aura->Follow(Body);
+			}
+		}
+		Auras.Add(Aura);
+	}
+}
+
+void ASnowmanPlayerController::SyncAura(int32 CombatantIndex)
+{
+	using namespace SnowmanDuel;
+	if (!Session.IsValid() || !Auras.IsValidIndex(CombatantIndex))
+	{
+		return;
+	}
+	AStatusAura* Aura = Auras[CombatantIndex].Get();
+	if (!Aura)
+	{
+		return;
+	}
+	const Combatant& C = Session->GetDuel().Get(CombatantIndex);
+	auto Tint = [](Element E, const FLinearColor& Neutral) { return E == Element::Neutral ? Neutral : SnowmanVisuals::ElementColor(E); };
+	FStatusLook Look;
+	if (C.Alive())
+	{
+		Look.bBuff = !C.Buffs.empty() || (C.PositiveAura.has_value() && C.PositiveAura->Percent > 0);
+		Look.BuffColor = C.Buffs.empty() ? FLinearColor(1.f, 0.85f, 0.3f) : Tint(C.Buffs.front().Filter, FLinearColor(1.f, 0.85f, 0.3f));
+		Look.bWeak = !C.Weaknesses.empty();
+		Look.WeakColor = C.Weaknesses.empty() ? FLinearColor(0.7f, 0.2f, 1.f) : Tint(C.Weaknesses.front().Filter, FLinearColor(0.7f, 0.2f, 1.f));
+		Look.bShield = C.ShieldTotal() > 0;
+		Look.ShieldColor = C.Shields.empty() ? FLinearColor(1.f, 0.9f, 0.6f) : Tint(C.Shields.front().Filter, FLinearColor(1.f, 0.9f, 0.6f));
+		Look.bBurn = !C.Burns.empty();
+		Look.bHex = C.NegativeAura.has_value();
+		Look.bBlessing = C.PositiveAura.has_value();
+		Look.bStun = C.Stunned;
+	}
+	Aura->SetLook(Look);
+}
+
+void ASnowmanPlayerController::ClearAuras()
+{
+	for (const TWeakObjectPtr<AStatusAura>& Aura : Auras)
+	{
+		if (Aura.IsValid())
+		{
+			Aura->Destroy();
+		}
+	}
+	Auras.Reset();
 }
 
 void ASnowmanPlayerController::SpawnFirstEncounter()

@@ -2,6 +2,7 @@
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraComponent.h"
@@ -72,32 +73,33 @@ namespace SpellFx
 FPlan PlanFor(const CardDef& Card)
 {
 	const std::string& Id = Card.Id;
-	// Every Legendary (Relic) card brings the drake.
-	if (Card.Legendary || Id == "inferno")
+	if (Card.Legendary)
 	{
-		return { ESpell::Dragon, 1.9f, true };
+		return { ESpell::Dragon, 1.6f, true };   // every Legendary brings the dragon
 	}
-	if (Id == "flame_lance" || Id == "wildfire" || Id == "crush" || Id == "boulder_toss")
-	{
-		return { ESpell::Comet, Id == "boulder_toss" ? 1.0f : 1.3f, Id == "crush" || Id == "wildfire" };
-	}
-	if (Id == "thunderstorm")
-	{
-		return { ESpell::Storm, 1.2f, true };
-	}
+	if (Id == "inferno") return { ESpell::Comet, 1.3f, true };       // a rain of fireballs
+	if (Id == "crush") return { ESpell::Comet, 1.3f, true };         // a boulder from the sky
+	if (Id == "flame_lance") return { ESpell::Lance, 0.85f, true };
+	if (Id == "boulder_toss") return { ESpell::Rock, 0.9f, true };
+	if (Id == "pebble") return { ESpell::Rock, 0.7f, false };
+	if (Id == "kindle" || Id == "wildfire") return { ESpell::Flames, 0.8f, Id == "wildfire" };
+	if (Id == "thunderstorm") return { ESpell::Storm, 1.2f, true };
+	if (Id == "heat_wave") return { ESpell::Wave, 0.9f, true };
+	if (Id == "quake") return { ESpell::Quake, 0.8f, true };
 	if (Card.Elem == Element::Storm && HasEffect(Card, EffectKind::Damage))
 	{
 		return { ESpell::Lightning, 0.75f, Card.Rank >= 5 };
 	}
-	if (Id == "quake")
+	if (HasEffect(Card, EffectKind::Heal)) return { ESpell::Bloom, 0.8f, Card.Rank >= 4 };
+	switch (Card.Type)
 	{
-		return { ESpell::Quake, 0.8f, true };
+	case CardType::Buff: return { ESpell::Swirl, 0.6f, false };
+	case CardType::Weakness: return { ESpell::Brand, 0.7f, false };
+	case CardType::Shield: return { ESpell::Barrier, 0.6f, false };
+	case CardType::Aura: return { ESpell::Hex, 0.7f, false };
+	case CardType::Global: return { ESpell::Wave, 0.9f, true };
+	default: break;
 	}
-	if (HasEffect(Card, EffectKind::Heal))
-	{
-		return { ESpell::Bloom, 0.8f, Card.Rank >= 4 };
-	}
-	// Anything else aimed at an enemy flies there in the weapon's style.
 	for (const Effect& E : Card.Effects)
 	{
 		if (E.Target == TargetRule::OneEnemy || E.Target == TargetRule::AllEnemies)
@@ -139,9 +141,37 @@ void Play(UWorld* World, const CardDef& Card, EWeapon Weapon, const FLinearColor
 	{
 		return;
 	}
-	if (Plan.Kind == ESpell::Comet || Plan.Kind == ESpell::Bolt)
+	if (Card.Id == "inferno")
 	{
-		// One comet or bolt per target, a beat apart, landing around ImpactAt.
+		// A rain of fireballs: several per target, a beat apart, around ImpactAt.
+		for (int32 i = 0; i < Targets.Num(); ++i)
+		{
+			for (int32 k = 0; k < 3; ++k)
+			{
+				FTarget T = Targets[i];
+				if (k > 0)
+				{
+					const FVector Jitter(FMath::FRandRange(-160.f, 160.f), FMath::FRandRange(-160.f, 160.f), 0.f);
+					T.Feet += Jitter;
+					T.Chest += Jitter;
+				}
+				Spawn(ESpell::Comet, { T }, Plan.ImpactAt - 0.35f + 0.18f * k + 0.07f * i, k == 0);
+			}
+		}
+		return;
+	}
+	if (Card.Id == "cinder_flick")
+	{
+		// Three little embers.
+		for (int32 k = 0; k < 3; ++k)
+		{
+			Spawn(ESpell::Bolt, Targets, Plan.ImpactAt - 0.2f + 0.1f * k, false);
+		}
+		return;
+	}
+	if (Plan.Kind == ESpell::Comet || Plan.Kind == ESpell::Bolt || Plan.Kind == ESpell::Rock || Plan.Kind == ESpell::Lance)
+	{
+		// One per target, a beat apart, landing around ImpactAt.
 		for (int32 i = 0; i < Targets.Num(); ++i)
 		{
 			Spawn(Plan.Kind, { Targets[i] }, Plan.ImpactAt + 0.08f * i, Plan.bBig);
@@ -189,6 +219,14 @@ void ASpellCinematic::Init(ESpell InKind, EWeapon InWeapon, const FLinearColor& 
 	case ESpell::Bloom: SetupBloom(); break;
 	case ESpell::Bolt: SetupBolt(); break;
 	case ESpell::Sigil: SetupSigil(); break;
+	case ESpell::Rock: SetupRock(); break;
+	case ESpell::Lance: SetupLance(); break;
+	case ESpell::Flames: SetupFlames(); break;
+	case ESpell::Swirl: SetupSwirl(); break;
+	case ESpell::Brand: SetupBrand(); break;
+	case ESpell::Barrier: SetupBarrier(); break;
+	case ESpell::Hex: SetupHex(); break;
+	case ESpell::Wave: SetupWave(); break;
 	default: Duration = 0.f; break;
 	}
 	SetLifeSpan(Duration + 0.5f);
@@ -209,6 +247,14 @@ void ASpellCinematic::Tick(float DeltaSeconds)
 	case ESpell::Bloom: TickBloom(); break;
 	case ESpell::Bolt: TickBolt(); break;
 	case ESpell::Sigil: TickSigil(); break;
+	case ESpell::Rock: TickRock(); break;
+	case ESpell::Lance: TickLance(); break;
+	case ESpell::Flames: TickFlames(); break;
+	case ESpell::Swirl: TickSwirl(); break;
+	case ESpell::Brand: TickBrand(); break;
+	case ESpell::Barrier: TickBarrier(); break;
+	case ESpell::Hex: TickHex(); break;
+	case ESpell::Wave: TickWave(); break;
 	default: break;
 	}
 	if (Age >= Duration)
@@ -219,7 +265,7 @@ void ASpellCinematic::Tick(float DeltaSeconds)
 
 // ---- helpers ----
 
-int32 ASpellCinematic::AddPart(EShape Shape, const FLinearColor& C, float Strength)
+int32 ASpellCinematic::AddPart(EShape Shape, const FLinearColor& C, float Strength, bool bSolid)
 {
 	UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(this);
 	M->SetStaticMesh(SnowmanVisuals::ShapeMesh(Shape));
@@ -230,8 +276,9 @@ int32 ASpellCinematic::AddPart(EShape Shape, const FLinearColor& C, float Streng
 	M->SetUsingAbsoluteRotation(true);
 	M->SetUsingAbsoluteScale(true);
 	M->SetWorldScale3D(FVector(0.001f));
-	UMaterialInstanceDynamic* Mat = SnowmanVisuals::MakeGlow(this, C, Strength);
+	UMaterialInstanceDynamic* Mat = bSolid ? SnowmanVisuals::MakeSolid(this, C) : SnowmanVisuals::MakeGlow(this, C, Strength);
 	M->SetMaterial(0, Mat);
+	M->SetCastShadow(bSolid);
 	M->RegisterComponent();
 	Parts.Add(M);
 	Mats.Add(Mat);
@@ -309,119 +356,196 @@ FVector ASpellCinematic::Center() const
 	return Sum / Targets.Num();
 }
 
-// ---- Dragon: dives out of the sky, strafes the enemy line breathing fire, climbs away ----
+// ---- Dragon: flies in from behind the enemies, hovers over them breathing
+// fire, then climbs away. Big and solid, with glowing eyes, belly and breath.
+
+namespace
+{
+constexpr float DragonSize = 2.4f;
+constexpr int32 DragonSegments = 22;
+constexpr float DragonSpacing = 68.f;
+constexpr float DragonArrive = 1.1f;   // seconds to reach the hover spot
+constexpr float DragonLeave = 2.5f;    // starts leaving
+constexpr float DragonGone = 3.4f;
+}
+
+FVector ASpellCinematic::DragonHead(float T, FVector& OutFwd) const
+{
+	// P0 far behind the enemies, P1/P2 shape the swoop, P3 the hover spot,
+	// Offsets[0] the exit point, Offsets[1] the direction to face while hovering.
+	if (T < DragonArrive)
+	{
+		const float U = FMath::SmoothStep(0.f, 1.f, T / DragonArrive);
+		const FVector A = Bez(U);
+		FVector Ahead = Bez(FMath::Min(1.f, U + 0.02f));
+		OutFwd = (Ahead - A).GetSafeNormal();
+		if (U > 0.85f)
+		{
+			OutFwd = FMath::Lerp(OutFwd, Offsets[1], (U - 0.85f) / 0.15f).GetSafeNormal();
+		}
+		return A;
+	}
+	if (T < DragonLeave)
+	{
+		OutFwd = Offsets[1];
+		return P3 + FVector(0.f, 0.f, 25.f * FMath::Sin(T * 3.2f));
+	}
+	const float U = FMath::Clamp((T - DragonLeave) / (DragonGone - DragonLeave), 0.f, 1.f);
+	const FVector A = FMath::Lerp(P3, Offsets[0], U * U);
+	OutFwd = FMath::Lerp(Offsets[1], (Offsets[0] - P3).GetSafeNormal(), FMath::Min(1.f, U * 3.f)).GetSafeNormal();
+	return A;
+}
 
 void ASpellCinematic::SetupDragon()
 {
-	Duration = ImpactAt * 2.f + 0.2f;
+	Duration = DragonGone + 0.2f;
 	const FVector C = Center();
-	const FVector Dir = (C - From).GetSafeNormal2D();
+	const FVector Dir = (C - From).GetSafeNormal2D();       // caster -> enemies
 	const FVector Side = FVector::CrossProduct(Up(), Dir).GetSafeNormal();
-	P0 = From + Side * 900.f - Dir * 300.f + Up() * 1600.f;
-	P1 = C + Side * 650.f + Dir * 50.f + Up() * -60.f;
-	P2 = C - Side * 650.f + Dir * 50.f + Up() * -60.f;
-	P3 = C - Side * 900.f + Dir * 700.f + Up() * 1600.f;
+	P0 = C + Dir * 2600.f + Side * 1400.f + Up() * 1500.f;
+	P1 = C + Dir * 1800.f - Side * 600.f + Up() * 900.f;
+	P2 = C + Dir * 900.f - Side * 500.f + Up() * 500.f;
+	P3 = C + Dir * 520.f + Up() * 430.f;                    // hover behind and above the enemies
+	Offsets.Add(C + Dir * 900.f + Side * 1800.f + Up() * 2200.f);
+	Offsets.Add((-Dir + FVector(0.f, 0.f, -0.45f)).GetSafeNormal()); // face the fight, head down
 
-	const FLinearColor Body(1.f, 0.18f, 0.03f);
-	const FLinearColor Wing(0.6f, 0.06f, 0.02f);
-	PartA = AddPart(EShape::Sphere, Body, 4.f);                          // head
-	AddPart(EShape::Cone, FLinearColor(1.f, 0.35f, 0.05f), 4.f);         // snout
-	AddPart(EShape::Cone, FLinearColor(1.f, 0.8f, 0.4f), 3.f);           // horns
-	AddPart(EShape::Cone, FLinearColor(1.f, 0.8f, 0.4f), 3.f);
-	AddPart(EShape::Sphere, FLinearColor(1.f, 0.95f, 0.3f), 40.f);       // eyes
-	AddPart(EShape::Sphere, FLinearColor(1.f, 0.95f, 0.3f), 40.f);
-	AddPart(EShape::Cube, Wing, 2.f);                                    // wings
-	AddPart(EShape::Cube, Wing, 2.f);
-	PartB = AddPart(EShape::Cone, FLinearColor(1.f, 0.5f, 0.08f), 10.f); // fire breath
+	const FLinearColor Scale(0.32f, 0.03f, 0.02f);
+	const FLinearColor Horn(0.9f, 0.8f, 0.6f);
+	const FLinearColor Ember(1.f, 0.35f, 0.04f);
+	const FLinearColor Wing(0.18f, 0.02f, 0.02f);
+	PartA = AddPart(EShape::Sphere, Scale, 0.f, true);                    // +0 head
+	AddPart(EShape::Cone, Scale, 0.f, true);                              // +1 upper jaw
+	AddPart(EShape::Cone, Scale * 0.8f, 0.f, true);                       // +2 lower jaw
+	AddPart(EShape::Cone, Horn, 0.f, true);                               // +3 horn
+	AddPart(EShape::Cone, Horn, 0.f, true);                               // +4 horn
+	AddPart(EShape::Sphere, FLinearColor(1.f, 0.9f, 0.2f), 60.f);         // +5 eye
+	AddPart(EShape::Sphere, FLinearColor(1.f, 0.9f, 0.2f), 60.f);         // +6 eye
+	AddPart(EShape::Cube, Wing, 0.f, true);                               // +7 wing
+	AddPart(EShape::Cube, Wing, 0.f, true);                               // +8 wing
+	AddPart(EShape::Cube, Ember, 2.f);                                    // +9 wing glow
+	AddPart(EShape::Cube, Ember, 2.f);                                    // +10 wing glow
+	AddPart(EShape::Sphere, Ember, 8.f);                                  // +11 mouth glow
+	PartB = AddPart(EShape::Cone, FLinearColor(1.f, 0.5f, 0.06f), 12.f);  // breath
+	PartC = AddPart(EShape::Cone, FLinearColor(1.f, 0.9f, 0.5f), 20.f);   // breath core
 	Show(PartB, false);
-	constexpr int32 Segments = 18;
-	for (int32 i = 0; i < Segments; ++i)
+	Show(PartC, false);
+	for (int32 i = 0; i < DragonSegments; ++i)
 	{
-		const float F = float(i) / (Segments - 1);
-		Group.Add(AddPart(EShape::Sphere, FMath::Lerp(Body, FLinearColor(1.f, 0.55f, 0.1f), F), FMath::Lerp(3.5f, 6.f, F)));
+		Group.Add(AddPart(EShape::Sphere, Scale, 0.f, true));             // body
+		Group.Add(AddPart(EShape::Sphere, Ember, 3.f));                   // glowing belly
+		Group.Add(AddPart(EShape::Cone, Horn * 0.6f, 0.f, true));         // spine spike
 	}
-	Light->SetAttenuationRadius(1800.f);
+	PartD = AddPart(EShape::Cone, Scale, 0.f, true);                      // tail tip
+
+	FVector Fwd;
+	const FVector Head = DragonHead(0.f, Fwd);
+	for (int32 i = 0; i < DragonSegments; ++i)
+	{
+		Chain.Add(Head - Fwd * DragonSpacing * DragonSize * 0.5f * (i + 1));
+	}
+	Light->SetLightColor(Ember);
+	Light->SetAttenuationRadius(2600.f);
 }
 
 void ASpellCinematic::TickDragon()
 {
-	const float Flight = ImpactAt * 2.f;
-	const float T = Age / Flight;
-	const float Grow = FMath::Clamp(T / 0.12f, 0.f, 1.f) * FMath::Clamp((1.f - T) / 0.1f, 0.f, 1.f);
-	const float Size = 1.4f * Grow;
+	const float S = DragonSize * FMath::Clamp(Age / 0.25f, 0.f, 1.f) * FMath::Clamp((Duration - Age) / 0.2f, 0.f, 1.f);
+	FVector Fwd;
+	const FVector H = DragonHead(Age, Fwd);
+	FVector T, Side, U;
+	Frame(Fwd, T, Side, U);
+	const FRotator HeadRot = FRotationMatrix::MakeFromXZ(T, U).Rotator();
+	const bool bBreathing = Age > DragonArrive + 0.05f && Age < DragonLeave - 0.1f && Targets.Num() > 0;
+	const float Jaw = bBreathing ? 0.45f : 0.08f;
 
-	const FVector H = Bez(T);
-	FVector Fwd, Side, U;
-	Frame(Bez(T + 0.01f) - Bez(T - 0.01f), Fwd, Side, U);
+	Place(PartA, H, HeadRot, FVector(1.15f, 0.75f, 0.65f) * S);
+	const FVector Snout = H + T * 60.f * S;
+	Place(PartA + 1, Snout + U * 8.f * S, FRotationMatrix::MakeFromZ((T - U * Jaw * 0.3f).GetSafeNormal()).Rotator(), FVector(0.55f, 0.55f, 1.f) * S);
+	Place(PartA + 2, Snout - U * 14.f * S, FRotationMatrix::MakeFromZ((T - U * Jaw).GetSafeNormal()).Rotator(), FVector(0.45f, 0.45f, 0.85f) * S);
+	const FVector HornDir = (-T * 0.8f + U * 0.6f).GetSafeNormal();
+	Place(PartA + 3, H + (U * 28.f + Side * 22.f - T * 25.f) * S + HornDir * 30.f * S, FromZ(HornDir), FVector(0.14f, 0.14f, 0.7f) * S);
+	Place(PartA + 4, H + (U * 28.f - Side * 22.f - T * 25.f) * S + HornDir * 30.f * S, FromZ(HornDir), FVector(0.14f, 0.14f, 0.7f) * S);
+	Place(PartA + 5, H + (T * 30.f + U * 16.f + Side * 24.f) * S, FRotator::ZeroRotator, FVector(0.11f) * S);
+	Place(PartA + 6, H + (T * 30.f + U * 16.f - Side * 24.f) * S, FRotator::ZeroRotator, FVector(0.11f) * S);
+	const FVector Mouth = Snout + T * 50.f * S - U * 4.f * S;
+	Place(PartA + 11, Mouth, FRotator::ZeroRotator, FVector(bBreathing ? 0.35f : 0.12f) * S);
 
-	// Head, snout, horns, eyes.
-	Place(PartA, H, FRotationMatrix::MakeFromXZ(Fwd, U).Rotator(), FVector(1.3f, 0.8f, 0.65f) * Size);
-	Place(PartA + 1, H + Fwd * 75.f * Size - U * 8.f * Size, FromZ(Fwd), FVector(0.5f, 0.5f, 0.9f) * Size);
-	const FVector HornDir = (-Fwd * 0.75f + U * 0.65f).GetSafeNormal();
-	Place(PartA + 2, H + (U * 32.f + Side * 24.f - Fwd * 25.f + HornDir * 25.f) * Size, FromZ(HornDir), FVector(0.14f, 0.14f, 0.65f) * Size);
-	Place(PartA + 3, H + (U * 32.f - Side * 24.f - Fwd * 25.f + HornDir * 25.f) * Size, FromZ(HornDir), FVector(0.14f, 0.14f, 0.65f) * Size);
-	Place(PartA + 4, H + (Fwd * 38.f + U * 18.f + Side * 26.f) * Size, FRotator::ZeroRotator, FVector(0.13f) * Size);
-	Place(PartA + 5, H + (Fwd * 38.f + U * 18.f - Side * 26.f) * Size, FRotator::ZeroRotator, FVector(0.13f) * Size);
-
-	// Body follows the head along the same path.
-	for (int32 i = 0; i < Group.Num(); ++i)
+	// Body: a chain that trails the head and sways.
+	FVector Prev = H - T * 55.f * S;
+	for (int32 i = 0; i < Chain.Num(); ++i)
 	{
-		const float F = float(i) / (Group.Num() - 1);
-		const float St = T - (i + 1) * 0.016f;
-		const float Wave = FMath::Sin(Age * 9.f - i * 0.7f) * 18.f * F;
-		const FVector Pos = Bez(St) + U * Wave;
-		Place(Group[i], Pos, FRotator::ZeroRotator, FVector(FMath::Lerp(0.95f, 0.22f, F)) * Size);
+		FVector D = (Chain[i] - Prev);
+		D.Z -= 4.f; // a little droop
+		D = D.GetSafeNormal();
+		if (D.IsNearlyZero()) D = -T;
+		Chain[i] = Prev + D * DragonSpacing * S * 0.5f;
+		Chain[i] += Side * FMath::Sin(Age * 4.f - i * 0.45f) * 3.f * S;
+		Prev = Chain[i];
+		const float F = float(i) / (Chain.Num() - 1);
+		const float R = FMath::Lerp(0.85f, 0.22f, F) * S;
+		Place(Group[i * 3], Chain[i], FRotator::ZeroRotator, FVector(R));
+		Place(Group[i * 3 + 1], Chain[i] - U * 22.f * R, FRotator::ZeroRotator, FVector(R * 0.7f, R * 0.7f, R * 0.45f));
+		Place(Group[i * 3 + 2], Chain[i] + U * 42.f * R, FromZ(U - D * 0.6f), FVector(0.18f, 0.18f, 0.5f) * R);
+	}
+	{
+		const int32 L = Chain.Num() - 1;
+		const FVector TailDir = (Chain[L] - Chain[L - 1]).GetSafeNormal();
+		Place(PartD, Chain[L] + TailDir * 30.f * S, FromZ(TailDir), FVector(0.3f, 0.3f, 0.9f) * S);
 	}
 
-	// Wings flap off the shoulders.
+	// Wings off the shoulders, flapping.
 	{
-		const float S2 = T - 3 * 0.016f;
-		const FVector Base = Bez(S2);
-		FVector T2, Side2, U2;
-		Frame(Bez(S2 + 0.01f) - Bez(S2 - 0.01f), T2, Side2, U2);
-		const float A = FMath::Sin(Age * 11.f) * 0.65f;
-		const FVector YL = Side2 * FMath::Cos(A) + U2 * FMath::Sin(A);
-		const FVector YR = -Side2 * FMath::Cos(A) + U2 * FMath::Sin(A);
-		Place(PartA + 6, Base + YL * 190.f * Size, FRotationMatrix::MakeFromXY(T2, YL).Rotator(), FVector(1.6f, 3.6f, 0.06f) * Size);
-		Place(PartA + 7, Base + YR * 190.f * Size, FRotationMatrix::MakeFromXY(T2, YR).Rotator(), FVector(1.6f, 3.6f, 0.06f) * Size);
+		const FVector Base = Chain[2];
+		FVector T2, S2, U2;
+		Frame(Chain[1] - Chain[3], T2, S2, U2);
+		const float A = FMath::Sin(Age * (bBreathing ? 6.f : 9.f)) * 0.7f + 0.15f;
+		const FVector YL = S2 * FMath::Cos(A) + U2 * FMath::Sin(A);
+		const FVector YR = -S2 * FMath::Cos(A) + U2 * FMath::Sin(A);
+		const FVector WingScale = FVector(1.7f, 3.8f, 0.05f) * S;
+		Place(PartA + 7, Base + YL * 190.f * S, FRotationMatrix::MakeFromXY(T2, YL).Rotator(), WingScale);
+		Place(PartA + 8, Base + YR * 190.f * S, FRotationMatrix::MakeFromXY(T2, YR).Rotator(), WingScale);
+		// Glowing veins along the leading edge.
+		Place(PartA + 9, Base + YL * 190.f * S + T2 * 75.f * S, FRotationMatrix::MakeFromXY(T2, YL).Rotator(), FVector(0.08f, 3.7f, 0.07f) * S);
+		Place(PartA + 10, Base + YR * 190.f * S + T2 * 75.f * S, FRotationMatrix::MakeFromXY(T2, YR).Rotator(), FVector(0.08f, 3.7f, 0.07f) * S);
 	}
 
-	Light->SetWorldLocation(H);
-	Light->SetIntensity(90000.f * Grow);
+	Light->SetWorldLocation(H - U * 100.f);
+	Light->SetIntensity((bBreathing ? 220000.f : 60000.f) * (S / DragonSize));
 
-	// Fire breath while it passes over the targets.
-	const bool bBreathing = T > 0.34f && T < 0.64f && Targets.Num() > 0;
 	Show(PartB, bBreathing);
+	Show(PartC, bBreathing);
 	if (bBreathing)
 	{
-		const SpellFx::FTarget* Aim = &Targets[0];
-		for (const SpellFx::FTarget& Tg : Targets)
+		// Sweep the fire across the enemy line.
+		const float Sweep = (Age - DragonArrive) / (DragonLeave - DragonArrive);
+		FVector Aim = Targets[0].Feet;
+		if (Targets.Num() > 1)
 		{
-			if (FVector::DistSquared2D(Tg.Feet, H) < FVector::DistSquared2D(Aim->Feet, H))
-			{
-				Aim = &Tg;
-			}
+			const float P = (0.5f - 0.5f * FMath::Cos(Sweep * 2.f * PI)) * (Targets.Num() - 1);
+			const int32 K = FMath::Min(FMath::FloorToInt(P), Targets.Num() - 2);
+			Aim = FMath::Lerp(Targets[K].Feet, Targets[K + 1].Feet, P - K);
 		}
-		const FVector Mouth = H + Fwd * 110.f * Size;
-		const FVector Hit = Aim->Feet + FVector(0.f, 0.f, 30.f);
-		const float Len = FVector::Dist(Mouth, Hit);
-		// Cone tip at the mouth, wide end on the ground.
-		Place(PartB, (Mouth + Hit) * 0.5f, FromZ(Mouth - Hit), FVector(1.6f + 0.3f * FMath::Sin(Age * 40.f), 1.6f, Len / 100.f));
-		Glow(PartB, 8.f + 4.f * FMath::Sin(Age * 33.f));
+		Aim.Z += 20.f;
+		const float Len = FVector::Dist(Mouth, Aim);
+		const float W = 2.2f + 0.4f * FMath::Sin(Age * 37.f);
+		Place(PartB, (Mouth + Aim) * 0.5f, FromZ(Mouth - Aim), FVector(W, W, Len / 100.f));
+		Place(PartC, Mouth + (Aim - Mouth) * 0.35f, FromZ(Mouth - Aim), FVector(W * 0.35f, W * 0.35f, Len * 0.7f / 100.f));
+		Glow(PartB, 9.f + 5.f * FMath::Sin(Age * 29.f));
 		if (Age >= NextTrail)
 		{
-			NextTrail = Age + 0.09f;
-			Spark(Hit, FLinearColor(1.f, 0.4f, 0.05f), false, 1.2f);
+			NextTrail = Age + 0.07f;
+			Spark(Aim + FVector(FMath::FRandRange(-60.f, 60.f), FMath::FRandRange(-60.f, 60.f), 0.f), FLinearColor(1.f, 0.4f, 0.05f), true, 1.3f);
 		}
+		Shake(0.6f);
 	}
 	if (!bImpacted && Age >= ImpactAt)
 	{
 		bImpacted = true;
 		for (const SpellFx::FTarget& Tg : Targets)
 		{
-			Spark(Tg.Chest, FLinearColor(1.f, 0.35f, 0.05f), true, 2.2f);
+			Spark(Tg.Chest, FLinearColor(1.f, 0.35f, 0.05f), true, 2.6f);
 		}
-		Shake(18.f);
+		Shake(22.f);
 	}
 }
 
@@ -834,5 +958,464 @@ void ASpellCinematic::TickSigil()
 			Place(Group[i], Pos, FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, 0.f), FVector(Seg / 100.f * 0.8f, 0.06f, 0.02f));
 		}
 		Glow(Group[i], (bRune ? 6.f : 4.f) * In * Out);
+	}
+}
+
+// ---- Rock: a spinning boulder lobbed at the target ----
+
+void ASpellCinematic::SetupRock()
+{
+	Duration = ImpactAt + 0.6f;
+	const SpellFx::FTarget Tg = Targets.Num() ? Targets[0] : SpellFx::FTarget{ From, From };
+	P0 = From + FVector(0.f, 0.f, 40.f);
+	P3 = Tg.Chest;
+	const FLinearColor Rock(0.32f, 0.24f, 0.16f);
+	PartA = AddPart(EShape::Sphere, Rock, 0.f, true);
+	for (int32 i = 0; i < 4; ++i)
+	{
+		Group.Add(AddPart(EShape::Cube, Rock * 0.8f, 0.f, true)); // jagged bits stuck to it
+	}
+	PartB = AddPart(EShape::Cylinder, FLinearColor(0.75f, 0.6f, 0.4f), 3.f); // dust ring
+	Show(PartB, false);
+}
+
+void ASpellCinematic::TickRock()
+{
+	const float Scale = bBig ? 1.f : 0.45f;
+	const float Start = ImpactAt - 0.6f;
+	if (Age < ImpactAt)
+	{
+		const float T = FMath::Clamp((Age - Start) / (ImpactAt - Start), 0.f, 1.f);
+		const FVector Pos = FMath::Lerp(P0, P3, T) + FVector(0.f, 0.f, 320.f * Scale * FMath::Sin(T * PI));
+		const FRotator Spin(Age * 520.f, Age * 300.f, 0.f);
+		const bool bVisible = Age >= Start;
+		Show(PartA, bVisible);
+		Place(PartA, Pos, Spin, FVector(0.9f, 0.8f, 0.75f) * Scale);
+		for (int32 i = 0; i < Group.Num(); ++i)
+		{
+			Show(Group[i], bVisible);
+			const FVector Off = Spin.RotateVector(FVector(FMath::Cos(i * 1.6f), FMath::Sin(i * 1.6f), (i % 2) ? 0.4f : -0.4f) * 38.f * Scale);
+			Place(Group[i], Pos + Off, Spin + FRotator(i * 40.f, i * 25.f, 0.f), FVector(0.35f) * Scale);
+		}
+		return;
+	}
+	if (!bImpacted)
+	{
+		bImpacted = true;
+		Show(PartA, false);
+		for (int32 P : Group) Show(P, false);
+		Show(PartB, true);
+		Spark(P3, FLinearColor(0.75f, 0.6f, 0.4f), true, 1.8f * Scale + 0.4f);
+		Shake(bBig ? 14.f : 5.f);
+	}
+	const float T = FMath::Clamp((Age - ImpactAt) / 0.5f, 0.f, 1.f);
+	const float R = FMath::Lerp(40.f, 300.f * Scale + 60.f, FMath::Sqrt(T));
+	Place(PartB, Targets.Num() ? Targets[0].Feet + FVector(0.f, 0.f, 3.f) : P3, FRotator::ZeroRotator, FVector(R / 50.f, R / 50.f, 0.03f));
+	Glow(PartB, 3.f * (1.f - T));
+}
+
+// ---- Lance: a spear of fire thrown straight through the target ----
+
+void ASpellCinematic::SetupLance()
+{
+	Duration = ImpactAt + 0.7f;
+	const SpellFx::FTarget Tg = Targets.Num() ? Targets[0] : SpellFx::FTarget{ From, From };
+	P0 = From;
+	P3 = Tg.Chest;
+	PartA = AddPart(EShape::Cone, FLinearColor(1.f, 0.45f, 0.06f), 10.f);  // spear head + shaft
+	PartB = AddPart(EShape::Cylinder, FLinearColor(1.f, 0.9f, 0.6f), 25.f); // white-hot core
+	PartC = AddPart(EShape::Cylinder, FLinearColor(1.f, 0.35f, 0.05f), 4.f); // impact ring
+	Show(PartC, false);
+	Light->SetLightColor(FLinearColor(1.f, 0.45f, 0.1f));
+}
+
+void ASpellCinematic::TickLance()
+{
+	const float Start = ImpactAt - 0.32f;
+	const FVector Dir = (P3 - P0).GetSafeNormal();
+	if (Age < ImpactAt)
+	{
+		// Forms at the wand first, then flies.
+		const float Form = FMath::Clamp(Age / FMath::Max(0.01f, Start), 0.f, 1.f);
+		const float T = FMath::Clamp((Age - Start) / (ImpactAt - Start), 0.f, 1.f);
+		const FVector Tip = FMath::Lerp(P0 + Dir * 60.f, P3, T * T);
+		const float Len = 260.f * Form;
+		Place(PartA, Tip - Dir * Len * 0.5f, FromZ(Dir), FVector(0.32f * Form, 0.32f * Form, Len / 100.f));
+		Beam(PartB, Tip - Dir * Len * 0.9f, Tip - Dir * 20.f, 8.f * Form);
+		Light->SetWorldLocation(Tip);
+		Light->SetIntensity(40000.f * Form);
+		if (T > 0.f && Age >= NextTrail)
+		{
+			NextTrail = Age + 0.04f;
+			Spark(Tip - Dir * Len, FLinearColor(1.f, 0.45f, 0.06f), false, 0.8f);
+		}
+		return;
+	}
+	if (!bImpacted)
+	{
+		bImpacted = true;
+		Show(PartA, false);
+		Show(PartB, false);
+		Show(PartC, true);
+		Spark(P3, FLinearColor(1.f, 0.4f, 0.05f), true, 2.f);
+		Spark(P3 + Dir * 120.f, FLinearColor(1.f, 0.7f, 0.3f), true, 1.2f);
+		Shake(12.f);
+	}
+	const float T = FMath::Clamp((Age - ImpactAt) / 0.6f, 0.f, 1.f);
+	const float R = FMath::Lerp(30.f, 260.f, FMath::Sqrt(T));
+	Place(PartC, P3, FromZ(Dir), FVector(R / 50.f, R / 50.f, 0.03f));
+	Glow(PartC, 5.f * (1.f - T));
+	Light->SetWorldLocation(P3);
+	Light->SetIntensity(90000.f * (1.f - T) * (1.f - T));
+}
+
+// ---- Flames: fire bursts up out of the ground around each target ----
+
+void ASpellCinematic::SetupFlames()
+{
+	Duration = ImpactAt + 0.9f;
+	for (const SpellFx::FTarget& Tg : Targets)
+	{
+		for (int32 i = 0; i < 9; ++i)
+		{
+			const float A = 2.f * PI * i / 9.f;
+			const float R = (i == 0) ? 0.f : 70.f;
+			Offsets.Add(Tg.Feet + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 0.f));
+			Group.Add(AddPart(EShape::Cone, i % 2 ? FLinearColor(1.f, 0.55f, 0.08f) : FLinearColor(1.f, 0.28f, 0.03f), 8.f));
+		}
+	}
+	Light->SetLightColor(FLinearColor(1.f, 0.4f, 0.08f));
+}
+
+void ASpellCinematic::TickFlames()
+{
+	const float Rise = FMath::Clamp((Age - (ImpactAt - 0.25f)) / 0.25f, 0.f, 1.f);
+	const float Fade = FMath::Clamp(1.f - (Age - ImpactAt - 0.3f) / 0.5f, 0.f, 1.f);
+	const float Scale = bBig ? 1.3f : 1.f;
+	for (int32 i = 0; i < Group.Num(); ++i)
+	{
+		const bool bCenter = (i % 9) == 0;
+		const float Flicker = 0.8f + 0.35f * FMath::Sin(Age * 23.f + i * 1.7f);
+		const float H = (bCenter ? 2.6f : 1.4f) * Rise * Fade * Flicker * Scale;
+		const float W = (bCenter ? 0.75f : 0.4f) * Scale;
+		Place(Group[i], Offsets[i] + FVector(0.f, 0.f, H * 50.f), FRotator(FMath::Sin(Age * 9.f + i) * 6.f, 0.f, FMath::Cos(Age * 7.f + i) * 6.f), FVector(W, W, FMath::Max(0.01f, H)));
+		Glow(Group[i], 8.f * Fade);
+	}
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		for (const SpellFx::FTarget& Tg : Targets)
+		{
+			Spark(Tg.Chest, FLinearColor(1.f, 0.4f, 0.05f), true, 1.4f * Scale);
+		}
+		Shake(6.f);
+	}
+	Light->SetWorldLocation(Center());
+	Light->SetIntensity(70000.f * Rise * Fade);
+}
+
+// ---- Swirl: motes of light spiral up around the caster (buffs, Focus) ----
+
+void ASpellCinematic::SetupSwirl()
+{
+	Duration = 1.3f;
+	PartA = AddPart(EShape::Cylinder, Color, 3.f);
+	for (int32 i = 0; i < 14; ++i)
+	{
+		Group.Add(AddPart(EShape::Sphere, FMath::Lerp(Color, FLinearColor::White, (i % 3) * 0.25f), 14.f));
+	}
+}
+
+void ASpellCinematic::TickSwirl()
+{
+	const SpellFx::FTarget Tg = Targets.Num() ? Targets[0] : SpellFx::FTarget{ CasterFeet, From };
+	const float Fade = FMath::Clamp((Duration - Age) / 0.4f, 0.f, 1.f);
+	for (int32 i = 0; i < Group.Num(); ++i)
+	{
+		const float Lag = i * 0.045f;
+		const float T = FMath::Clamp((Age - Lag) / 0.9f, 0.f, 1.f);
+		const float A = T * 4.f * PI + i * 0.9f;
+		const float R = FMath::Lerp(110.f, 30.f, T);
+		Place(Group[i], Tg.Feet + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 10.f + T * 210.f), FRotator::ZeroRotator, FVector(0.09f * (T > 0.f ? 1.f : 0.f)));
+		Glow(Group[i], 14.f * Fade);
+	}
+	const float RR = FMath::Lerp(40.f, 120.f, FMath::Clamp(Age / 0.3f, 0.f, 1.f));
+	Place(PartA, Tg.Feet + FVector(0.f, 0.f, 2.f), FRotator::ZeroRotator, FVector(RR / 50.f, RR / 50.f, 0.02f));
+	Glow(PartA, 3.f * Fade);
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		Spark(Tg.Chest + FVector(0.f, 0.f, 60.f), Color, false, 1.f);
+	}
+}
+
+// ---- Brand: a burning rune drops onto the target (weaknesses) ----
+
+void ASpellCinematic::SetupBrand()
+{
+	Duration = ImpactAt + 0.5f;
+	const FLinearColor Mark = FMath::Lerp(Color, FLinearColor(0.7f, 0.2f, 1.f), 0.35f);
+	for (int32 i = 0; i < 6; ++i)
+	{
+		Group.Add(AddPart(EShape::Cube, Mark, 10.f)); // two triangles = a star
+	}
+	PartA = AddPart(EShape::Cylinder, Mark, 4.f);   // ring around it
+}
+
+void ASpellCinematic::TickBrand()
+{
+	const SpellFx::FTarget Tg = Targets.Num() ? Targets[0] : SpellFx::FTarget{ CasterFeet, From };
+	const float T = FMath::Clamp(Age / ImpactAt, 0.f, 1.f);
+	const float Fade = FMath::Clamp((Duration - Age) / 0.3f, 0.f, 1.f);
+	const FVector C = Tg.Chest + FVector(0.f, 0.f, FMath::Lerp(320.f, 40.f, T * T));
+	const float Spin = Age * 400.f;
+	const float R = 55.f;
+	for (int32 t = 0; t < 2; ++t)
+	{
+		for (int32 k = 0; k < 3; ++k)
+		{
+			const float A0 = FMath::DegreesToRadians(Spin + t * 60.f + k * 120.f);
+			const float A1 = FMath::DegreesToRadians(Spin + t * 60.f + (k + 1) * 120.f);
+			const FVector V0 = C + FVector(FMath::Cos(A0) * R, FMath::Sin(A0) * R, 0.f);
+			const FVector V1 = C + FVector(FMath::Cos(A1) * R, FMath::Sin(A1) * R, 0.f);
+			const int32 P = Group[t * 3 + k];
+			Place(P, (V0 + V1) * 0.5f, (V1 - V0).Rotation(), FVector(FVector::Dist(V0, V1) / 100.f, 0.05f, 0.03f));
+			Glow(P, 10.f * Fade);
+		}
+	}
+	Place(PartA, C, FRotator::ZeroRotator, FVector(R * 1.25f / 50.f, R * 1.25f / 50.f, 0.015f));
+	Glow(PartA, 4.f * Fade);
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		Spark(Tg.Chest, Color, false, 1.3f);
+		Shake(3.f);
+	}
+}
+
+// ---- Barrier: a shield bubble snaps up around the target ----
+
+void ASpellCinematic::SetupBarrier()
+{
+	Duration = ImpactAt + 0.6f;
+	PartA = AddPart(EShape::Sphere, FMath::Lerp(Color, FLinearColor(1.f, 0.9f, 0.6f), 0.4f), 2.f);
+	for (int32 i = 0; i < 6; ++i)
+	{
+		Group.Add(AddPart(EShape::Cube, Color, 6.f)); // plates that fly in and lock together
+	}
+}
+
+void ASpellCinematic::TickBarrier()
+{
+	const SpellFx::FTarget Tg = Targets.Num() ? Targets[0] : SpellFx::FTarget{ CasterFeet, From };
+	const FVector C = Tg.Feet + FVector(0.f, 0.f, 100.f);
+	const float T = FMath::Clamp(Age / ImpactAt, 0.f, 1.f);
+	const float Pop = Age < ImpactAt ? 0.f : FMath::Clamp((Age - ImpactAt) / 0.15f, 0.f, 1.f);
+	const float Fade = FMath::Clamp((Duration - Age) / 0.35f, 0.f, 1.f);
+	for (int32 i = 0; i < Group.Num(); ++i)
+	{
+		const float A = 2.f * PI * i / Group.Num() + Age * 3.f;
+		const float R = FMath::Lerp(320.f, 120.f, T);
+		const FVector P = C + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, FMath::Sin(A * 2.f) * 30.f);
+		Show(Group[i], Pop < 1.f);
+		Place(Group[i], P, FRotator(0.f, FMath::RadiansToDegrees(A), 0.f), FVector(0.05f, 0.5f, 0.7f));
+	}
+	const float S = Pop * (1.f + 0.2f * FMath::Sin(Pop * PI));
+	Place(PartA, C, FRotator::ZeroRotator, FVector(1.6f, 1.6f, 2.2f) * S);
+	Glow(PartA, (1.f + 4.f * (1.f - Pop)) * Fade);
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		Spark(C, Color, false, 1.2f);
+	}
+}
+
+// ---- Hex: dark rings and spikes rise under each enemy (negative auras) ----
+
+void ASpellCinematic::SetupHex()
+{
+	Duration = ImpactAt + 0.8f;
+	const FLinearColor Dark(0.55f, 0.1f, 0.85f);
+	for (const SpellFx::FTarget& Tg : Targets)
+	{
+		Offsets.Add(Tg.Feet);
+		Group.Add(AddPart(EShape::Cylinder, Dark, 4.f));
+		for (int32 i = 0; i < 6; ++i)
+		{
+			Group.Add(AddPart(EShape::Cone, FMath::Lerp(Dark, Color, 0.3f), 5.f));
+		}
+	}
+}
+
+void ASpellCinematic::TickHex()
+{
+	const float T = FMath::Clamp((Age - (ImpactAt - 0.4f)) / 0.4f, 0.f, 1.f);
+	const float Fade = FMath::Clamp((Duration - Age) / 0.4f, 0.f, 1.f);
+	for (int32 k = 0; k < Offsets.Num(); ++k)
+	{
+		const int32 Base = k * 7;
+		const float R = FMath::Lerp(20.f, 120.f, T);
+		Place(Group[Base], Offsets[k] + FVector(0.f, 0.f, 2.f), FRotator::ZeroRotator, FVector(R / 50.f, R / 50.f, 0.02f));
+		Glow(Group[Base], 4.f * Fade);
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const float A = 2.f * PI * i / 6.f - Age * 2.f;
+			const FVector P = Offsets[k] + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 0.f);
+			const float H = T * Fade * 1.1f;
+			Place(Group[Base + 1 + i], P + FVector(0.f, 0.f, H * 50.f), FRotator::ZeroRotator, FVector(0.18f, 0.18f, FMath::Max(0.01f, H)));
+		}
+	}
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		for (const SpellFx::FTarget& Tg : Targets)
+		{
+			Spark(Tg.Chest, FLinearColor(0.55f, 0.1f, 0.85f), false, 1.2f);
+		}
+	}
+}
+
+// ---- Wave: a ring of power rolls out across the whole field (globals) ----
+
+void ASpellCinematic::SetupWave()
+{
+	Duration = ImpactAt + 0.8f;
+	for (int32 i = 0; i < 48; ++i)
+	{
+		Group.Add(AddPart(EShape::Cube, Color, 6.f));
+	}
+	Light->SetLightColor(Color);
+	Light->SetAttenuationRadius(3000.f);
+}
+
+void ASpellCinematic::TickWave()
+{
+	const float T = FMath::Clamp(Age / (ImpactAt + 0.5f), 0.f, 1.f);
+	const float R = FMath::Lerp(60.f, 1500.f, T);
+	const float Seg = 2.f * PI * R / Group.Num();
+	for (int32 i = 0; i < Group.Num(); ++i)
+	{
+		const float A = 2.f * PI * i / Group.Num();
+		const FVector P = CasterFeet + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 20.f + 40.f * FMath::Sin(T * PI));
+		Place(Group[i], P, FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, 0.f), FVector(Seg / 100.f * 1.05f, 0.1f, 0.8f * (1.f - T) + 0.05f));
+		Glow(Group[i], 6.f * (1.f - T));
+	}
+	Light->SetWorldLocation(CasterFeet + FVector(0.f, 0.f, 400.f));
+	Light->SetIntensity(120000.f * FMath::Sin(T * PI));
+	if (!bImpacted && Age >= ImpactAt)
+	{
+		bImpacted = true;
+		Shake(6.f);
+	}
+}
+
+// ---- Status aura: what's on a fighter, shown around them until it wears off ----
+
+AStatusAura::AStatusAura()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent = Root;
+}
+
+int32 AStatusAura::Add(EShape Shape, const FLinearColor& C, float Strength)
+{
+	UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(this);
+	M->SetStaticMesh(SnowmanVisuals::ShapeMesh(Shape));
+	M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	M->SetCastShadow(false);
+	M->SetupAttachment(Root);
+	UMaterialInstanceDynamic* Mat = SnowmanVisuals::MakeGlow(this, C, Strength);
+	M->SetMaterial(0, Mat);
+	M->SetVisibility(false);
+	M->RegisterComponent();
+	Parts.Add(M);
+	Mats.Add(Mat);
+	return Parts.Num() - 1;
+}
+
+void AStatusAura::Tint(int32 Part, const FLinearColor& C)
+{
+	if (Mats.IsValidIndex(Part) && Mats[Part])
+	{
+		Mats[Part]->SetVectorParameterValue(TEXT("Color"), C);
+	}
+}
+
+void AStatusAura::Follow(USkeletalMeshComponent* InBody)
+{
+	Body = InBody;
+	for (int32 i = 0; i < 16; ++i) BuffRing.Add(Add(EShape::Cube, FLinearColor::White, 4.f));
+	for (int32 i = 0; i < 4; ++i) BuffMotes.Add(Add(EShape::Sphere, FLinearColor::White, 12.f));
+	WeakMark = Add(EShape::Cone, FLinearColor::White, 8.f);
+	Bubble = Add(EShape::Sphere, FLinearColor::White, 0.45f);
+	for (int32 i = 0; i < 5; ++i) Flames.Add(Add(EShape::Cone, FLinearColor(1.f, 0.4f, 0.05f), 6.f));
+	for (int32 i = 0; i < 16; ++i) HexRing.Add(Add(EShape::Cube, FLinearColor(0.55f, 0.1f, 0.85f), 4.f));
+	for (int32 i = 0; i < 3; ++i) Stars.Add(Add(EShape::Sphere, FLinearColor(1.f, 0.95f, 0.3f), 14.f));
+}
+
+void AStatusAura::SetLook(const FStatusLook& Look)
+{
+	Current = Look;
+	for (int32 P : BuffRing) { Parts[P]->SetVisibility(Look.bBuff || Look.bBlessing); Tint(P, Look.bBuff ? Look.BuffColor : FLinearColor(0.3f, 1.f, 0.4f)); }
+	for (int32 P : BuffMotes) { Parts[P]->SetVisibility(Look.bBuff); Tint(P, Look.BuffColor); }
+	Parts[WeakMark]->SetVisibility(Look.bWeak);
+	Tint(WeakMark, Look.WeakColor);
+	Parts[Bubble]->SetVisibility(Look.bShield);
+	Tint(Bubble, Look.ShieldColor);
+	for (int32 P : Flames) Parts[P]->SetVisibility(Look.bBurn);
+	for (int32 P : HexRing) Parts[P]->SetVisibility(Look.bHex);
+	for (int32 P : Stars) Parts[P]->SetVisibility(Look.bStun);
+}
+
+void AStatusAura::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Age += DeltaSeconds;
+	const USkeletalMeshComponent* B = Body.Get();
+	if (!B)
+	{
+		Destroy();
+		return;
+	}
+	const FVector Feet = B->GetComponentLocation();
+	const float Height = 180.f * B->GetComponentScale().Z;
+	const float Width = FMath::Max(0.6f, B->GetComponentScale().X);
+	SetActorLocation(Feet);
+	auto Ring = [&](const TArray<int32>& Pieces, float Radius, float Spin, float Z)
+	{
+		const float Seg = 2.f * PI * Radius / Pieces.Num();
+		for (int32 i = 0; i < Pieces.Num(); ++i)
+		{
+			const float A = 2.f * PI * i / Pieces.Num() + Spin;
+			Parts[Pieces[i]]->SetRelativeLocationAndRotation(FVector(FMath::Cos(A) * Radius, FMath::Sin(A) * Radius, Z), FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, 0.f));
+			Parts[Pieces[i]]->SetRelativeScale3D(FVector(Seg / 100.f * 0.7f, 0.05f, 0.03f));
+		}
+	};
+	Ring(BuffRing, 80.f * Width, Age * 1.2f, 3.f);
+	Ring(HexRing, 100.f * Width, -Age * 1.6f, 4.f);
+	for (int32 i = 0; i < BuffMotes.Num(); ++i)
+	{
+		const float A = Age * 2.5f + i * (PI * 0.5f);
+		Parts[BuffMotes[i]]->SetRelativeLocation(FVector(FMath::Cos(A) * 60.f * Width, FMath::Sin(A) * 60.f * Width, Height * 0.4f + FMath::Sin(Age * 3.f + i) * 30.f));
+		Parts[BuffMotes[i]]->SetRelativeScale3D(FVector(0.07f));
+	}
+	Parts[WeakMark]->SetRelativeLocationAndRotation(FVector(0.f, 0.f, Height + 45.f + FMath::Sin(Age * 3.f) * 8.f), FRotator(180.f, Age * 90.f, 0.f));
+	Parts[WeakMark]->SetRelativeScale3D(FVector(0.28f, 0.28f, 0.4f));
+	const float Pulse = 1.f + 0.03f * FMath::Sin(Age * 4.f);
+	Parts[Bubble]->SetRelativeLocation(FVector(0.f, 0.f, Height * 0.5f));
+	Parts[Bubble]->SetRelativeScale3D(FVector(1.5f * Width, 1.5f * Width, Height / 85.f) * Pulse);
+	for (int32 i = 0; i < Flames.Num(); ++i)
+	{
+		const float A = 2.f * PI * i / Flames.Num();
+		const float H = 0.45f + 0.25f * FMath::Sin(Age * 17.f + i * 2.3f);
+		Parts[Flames[i]]->SetRelativeLocation(FVector(FMath::Cos(A) * 40.f * Width, FMath::Sin(A) * 40.f * Width, H * 50.f + Height * 0.15f * (i % 2)));
+		Parts[Flames[i]]->SetRelativeScale3D(FVector(0.18f, 0.18f, H));
+	}
+	for (int32 i = 0; i < Stars.Num(); ++i)
+	{
+		const float A = Age * 5.f + i * (2.f * PI / 3.f);
+		Parts[Stars[i]]->SetRelativeLocation(FVector(FMath::Cos(A) * 35.f, FMath::Sin(A) * 35.f, Height + 25.f));
+		Parts[Stars[i]]->SetRelativeScale3D(FVector(0.08f));
 	}
 }

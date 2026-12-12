@@ -16,7 +16,7 @@ class UStaticMeshComponent;
 
 namespace SpellFx
 {
-enum class ESpell : uint8 { None, Bolt, Dragon, Comet, Lightning, Storm, Quake, Bloom, Sigil };
+enum class ESpell : uint8 { None, Bolt, Dragon, Comet, Lightning, Storm, Quake, Bloom, Sigil, Rock, Lance, Flames, Swirl, Brand, Barrier, Hex, Wave };
 
 struct FPlan
 {
@@ -66,7 +66,7 @@ private:
 		float NextJitter = 0.f;
 	};
 
-	int32 AddPart(SnowmanVisuals::EShape Shape, const FLinearColor& Color, float Strength);
+	int32 AddPart(SnowmanVisuals::EShape Shape, const FLinearColor& Color, float Strength, bool bSolid = false);
 	void Place(int32 Part, const FVector& Loc, const FRotator& Rot, const FVector& Scale);
 	void Beam(int32 Part, const FVector& A, const FVector& B, float Thickness);
 	void Glow(int32 Part, float Strength);
@@ -89,6 +89,23 @@ private:
 	void TickBolt();
 	void SetupSigil();
 	void TickSigil();
+	void SetupRock();
+	void TickRock();
+	void SetupLance();
+	void TickLance();
+	void SetupFlames();
+	void TickFlames();
+	void SetupSwirl();
+	void TickSwirl();
+	void SetupBrand();
+	void TickBrand();
+	void SetupBarrier();
+	void TickBarrier();
+	void SetupHex();
+	void TickHex();
+	void SetupWave();
+	void TickWave();
+	FVector DragonHead(float T, FVector& OutFwd) const;
 
 	FVector Bez(float T) const;
 	FVector Center() const;
@@ -126,5 +143,55 @@ private:
 	TArray<FStrike> Strikes;
 	TArray<int32> Group;   // segments, ring pieces, petals...
 	TArray<FVector> Offsets;
+	TArray<FVector> Chain;  // dragon body, head to tail
 	int32 PartA = -1, PartB = -1, PartC = -1, PartD = -1;
+};
+
+// Lasting effects on a fighter while a status is on them: a ring and motes for
+// buffs, a mark over the head for weaknesses, a bubble for shields, flames for
+// burns, a dark ring for hexes, circling stars for stuns.
+struct FStatusLook
+{
+	bool bBuff = false;
+	FLinearColor BuffColor = FLinearColor::White;
+	bool bWeak = false;
+	FLinearColor WeakColor = FLinearColor::White;
+	bool bShield = false;
+	FLinearColor ShieldColor = FLinearColor::White;
+	bool bBurn = false;
+	bool bHex = false;
+	bool bBlessing = false;
+	bool bStun = false;
+};
+
+UCLASS()
+class AStatusAura : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AStatusAura();
+	void Follow(USkeletalMeshComponent* Body);
+	void SetLook(const FStatusLook& Look);
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	int32 Add(SnowmanVisuals::EShape Shape, const FLinearColor& Color, float Strength);
+	void Tint(int32 Part, const FLinearColor& Color);
+
+	UPROPERTY()
+	TObjectPtr<USceneComponent> Root;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> Mats;
+
+	TWeakObjectPtr<USkeletalMeshComponent> Body;
+	FStatusLook Current;
+	float Age = 0.f;
+	TArray<int32> BuffRing, BuffMotes, Flames, HexRing, Stars;
+	int32 WeakMark = -1;
+	int32 Bubble = -1;
 };
