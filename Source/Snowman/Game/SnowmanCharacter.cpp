@@ -1,4 +1,5 @@
 #include "SnowmanCharacter.h"
+#include "WeaponBuilder.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -55,9 +56,16 @@ void ASnowmanCharacter::SetRace(SnowmanVisuals::ERace NewRace)
 
 void ASnowmanCharacter::SetWeapon(SnowmanVisuals::EWeapon NewWeapon)
 {
-	Weapon = NewWeapon;
+	SetWeaponId(SnowmanWeapons::Default(SnowmanVisuals::EWeaponType::Wand, NewWeapon).Id);
+}
+
+void ASnowmanCharacter::SetWeaponId(const FString& Id)
+{
+	const SnowmanWeapons::FWeaponDef* Def = SnowmanWeapons::Find(Id);
+	WeaponId = Def ? FString(Def->Id) : FString(SnowmanWeapons::All()[0].Id);
+	Weapon = Def ? Def->Tier : SnowmanVisuals::EWeapon::Common;
 	// The player is a Fire Warden for now, so the weapon glows fire orange.
-	SnowmanVisuals::AttachWeapon(GetMesh(), Weapon, SnowmanVisuals::ElementColor(SnowmanDuel::Element::Fire));
+	SnowmanVisuals::AttachWeapon(GetMesh(), WeaponId, SnowmanVisuals::ElementColor(SnowmanDuel::Element::Fire));
 }
 
 void ASnowmanCharacter::BuildInput()

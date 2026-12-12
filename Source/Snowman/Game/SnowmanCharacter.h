@@ -24,8 +24,13 @@ public:
 	void SetRace(SnowmanVisuals::ERace NewRace);
 	SnowmanVisuals::ERace GetRace() const { return Race; }
 
+	// Tier only: equips that tier's wand.
 	void SetWeapon(SnowmanVisuals::EWeapon NewWeapon);
+	// Any weapon from SnowmanWeapons::All(), by id.
+	void SetWeaponId(const FString& Id);
+	// The equipped weapon's tier (spell FX use it) and id.
 	SnowmanVisuals::EWeapon GetWeapon() const { return Weapon; }
+	const FString& GetWeaponId() const { return WeaponId; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -57,4 +62,5 @@ private:
 
 	SnowmanVisuals::ERace Race = SnowmanVisuals::ERace::Human;
 	SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Common;
+	FString WeaponId;
 };

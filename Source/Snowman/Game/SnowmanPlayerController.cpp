@@ -17,6 +17,7 @@
 #include "SpellFx.h"
 #include "PlayerProfile.h"
 #include "SBackpack.h"
+#include "WeaponBuilder.h"
 #include "DuelCore.h"
 #include "Camera/CameraActor.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -286,7 +287,7 @@ void ASnowmanPlayerController::BeginPlay()
 		return;
 	}
 	Interactor = MakeShared<FInteractor>(this);
-	// Test shortcut: -AutoBegin [-Race=Elf] [-Weapon=Relic] [-AutoDuel] skips the
+	// Test shortcut: -AutoBegin [-Race=Elf] [-Weapon=Relic|kingsbane] [-AutoDuel] skips the
 	// creation screen (and with -AutoDuel starts the first duel right away).
 	if (FParse::Param(FCommandLine::Get(), TEXT("AutoBegin")))
 	{
@@ -307,7 +308,11 @@ void ASnowmanPlayerController::BeginPlay()
 		{
 			Char->SetRace(Race);
 		}
-		Profile->Wand = Weapon;
+		Profile->WeaponId = SnowmanWeapons::Default(SnowmanVisuals::EWeaponType::Wand, Weapon).Id;
+		if (const SnowmanWeapons::FWeaponDef* ById = SnowmanWeapons::Find(WeaponName))
+		{
+			Profile->WeaponId = ById->Id; // any weapon by id, e.g. -Weapon=ferryman_light
+		}
 		ApplyLoadout();
 		SetInputMode(FInputModeGameOnly());
 		SpawnFirstEncounter();
@@ -332,7 +337,7 @@ void ASnowmanPlayerController::ShowRacePicker()
 				{
 					Char->SetRace(Race);
 				}
-				PC->Profile->Wand = Weapon;
+				PC->Profile->WeaponId = SnowmanWeapons::Default(SnowmanVisuals::EWeaponType::Wand, Weapon).Id;
 				PC->ApplyLoadout();
 				PC->HideRacePicker();
 				PC->SpawnFirstEncounter();
@@ -575,7 +580,7 @@ void ASnowmanPlayerController::ApplyLoadout()
 	{
 		return;
 	}
-	Char->SetWeapon(Profile->Wand);
+	Char->SetWeaponId(Profile->WeaponId);
 	for (EGearSlot Slot : { EGearSlot::Hat, EGearSlot::Arms, EGearSlot::Chest, EGearSlot::Legs })
 	{
 		const FGearItem* Item = FindGear(Profile->Equipped.FindRef(Slot));

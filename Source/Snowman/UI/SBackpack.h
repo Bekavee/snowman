@@ -1,4 +1,4 @@
-// The backpack (B), in tabs cycled with the arrows at the top: Backpack (wands and
+// The backpack (B), in tabs cycled with the arrows at the top: Backpack (weapons and
 // armor), Deck (spells) and Character (health, damage, resist).
 #pragma once
 
@@ -42,5 +42,6 @@ private:
 	TSharedPtr<SBox> Content;
 	FString Message;
 	ETab Tab = ETab::Backpack;
+	uint8 WeaponTypeFilter = 0; // SnowmanVisuals::EWeaponType shown in the weapon list
 	uint8 SpellFilter = 1; // SnowmanDuel::Element shown on the Deck tab (starts on Fire)
 };

@@ -4,6 +4,7 @@
 #include "PlayerProfile.h"
 #include "SDuelWidget.h"
 #include "SnowmanVisuals.h"
+#include "WeaponBuilder.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
@@ -55,6 +56,10 @@ void SBackpack::Construct(const FArguments& InArgs)
 	Profile = InArgs._Profile;
 	OnClose = InArgs._OnClose;
 	OnWandChanged = InArgs._OnWandChanged;
+	if (const SnowmanWeapons::FWeaponDef* W = Profile.IsValid() ? SnowmanWeapons::Find(Profile->WeaponId) : nullptr)
+	{
+		WeaponTypeFilter = static_cast<uint8>(W->Type); // open on the equipped weapon's type
+	}
 	ChildSlot
 	[
 		SNew(SOverlay)
@@ -244,7 +249,7 @@ TSharedRef<SWidget> SBackpack::MakeCharacter()
 	const FString RelicLine = Relic.IsEmpty() ? FString(TEXT("None equipped"))
 		: FString(UTF8_TO_TCHAR(RelicArmorName(TCHAR_TO_UTF8(*Relic)))) + TEXT(": ") + UTF8_TO_TCHAR(RelicArmorText(TCHAR_TO_UTF8(*Relic)));
 	const FString RelicCard = Profile->RelicCardForWand();
-	FString CardLine = TEXT("Legendary card: none (needs a Relic wand)");
+	FString CardLine = TEXT("Legendary card: none (needs a Relic weapon)");
 	if (!RelicCard.IsEmpty())
 	{
 		const CardDef* Def = CardLibrary::Get().Find(TCHAR_TO_UTF8(*RelicCard));
@@ -271,23 +276,53 @@ TSharedRef<SWidget> SBackpack::MakeCharacter()
 
 TSharedRef<SWidget> SBackpack::MakeWands()
 {
+	using namespace SnowmanWeapons;
 	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
-	for (const SnowmanVisuals::FWeaponInfo& Info : SnowmanVisuals::Weapons())
+	const FWeaponDef* Equipped = Find(Profile->WeaponId);
+
+	// Weapon type filter: one small button per type, in rows.
+	TSharedRef<SWrapBox> Types = SNew(SWrapBox).UseAllottedSize(true);
+	for (int32 t = 0; t < NumTypes; ++t)
 	{
-		if (!Profile->Wands.Contains(Info.Weapon))
+		const EWeaponType Type = static_cast<EWeaponType>(t);
+		const bool bOn = WeaponTypeFilter == t;
+		const bool bWorn = Equipped && Equipped->Type == Type;
+		Types->AddSlot().Padding(0.f, 0.f, 4.f, 4.f)
+		[
+			SNew(SButton)
+			.ButtonColorAndOpacity(bOn ? FLinearColor(0.3f, 0.55f, 1.f) : FLinearColor(0.15f, 0.18f, 0.26f))
+			.OnClicked_Lambda([this, t]() { WeaponTypeFilter = static_cast<uint8>(t); Rebuild(); return FReply::Handled(); })
+			[
+				Text(FString(TypeName(Type)) + (bWorn ? TEXT(" *") : TEXT("")), 12.f, true)
+			]
+		];
+	}
+	Box->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)[Types];
+
+	for (const FWeaponDef& W : All())
+	{
+		if (static_cast<uint8>(W.Type) != WeaponTypeFilter || !Profile->Weapons.Contains(W.Id))
 		{
 			continue;
 		}
-		const SnowmanVisuals::EWeapon W = Info.Weapon;
-		const bool bOn = Profile->Wand == W;
-		const FString Extra = W == SnowmanVisuals::EWeapon::Relic ? FString(TEXT(" Grants a Legendary card (pick below).")) : FString();
+		const FString Id = W.Id;
+		const bool bOn = Profile->WeaponId == Id;
+		const FLinearColor TierColor = W.Tier == SnowmanVisuals::EWeapon::Relic ? FLinearColor(1.f, 0.78f, 0.18f)
+			: W.Tier == SnowmanVisuals::EWeapon::Legendary ? FLinearColor(0.75f, 0.45f, 1.f) : FLinearColor(0.85f, 0.85f, 0.85f);
+		FString Extra;
+		if (W.Tier == SnowmanVisuals::EWeapon::Relic)
+		{
+			Extra = FString(W.CardId).IsEmpty()
+				? FString::Printf(TEXT(" Legendary card: %s (coming soon; pick a stand-in below)."), W.LegendaryCard)
+				: FString::Printf(TEXT(" Legendary card: %s."), W.LegendaryCard);
+		}
 		Box->AddSlot().AutoHeight().Padding(0.f, 3.f)
 		[
 			SNew(SButton)
 			.ButtonColorAndOpacity(bOn ? FLinearColor(0.3f, 0.55f, 1.f) : FLinearColor(0.15f, 0.18f, 0.26f))
-			.OnClicked_Lambda([this, W]()
+			.OnClicked_Lambda([this, Id]()
 			{
-				Profile->Wand = W;
+				Profile->WeaponId = Id;
 				Message.Reset();
 				OnWandChanged.ExecuteIfBound();
 				Rebuild();
@@ -295,14 +330,14 @@ TSharedRef<SWidget> SBackpack::MakeWands()
 			})
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[Text(FString(Info.Name) + (bOn ? TEXT("  (equipped)") : TEXT("")), 14.f, true)]
-				+ SVerticalBox::Slot().AutoHeight()[Text(FString(Info.Blurb) + Extra, 11.f, false, FLinearColor(0.85f, 0.9f, 1.f))]
+				+ SVerticalBox::Slot().AutoHeight()[Text(FString::Printf(TEXT("%s  (%s)%s"), W.Name, TierName(W.Tier), bOn ? TEXT("  - equipped") : TEXT("")), 14.f, true, TierColor)]
+				+ SVerticalBox::Slot().AutoHeight()[Text(FString(W.Blurb) + Extra, 11.f, false, FLinearColor(0.85f, 0.9f, 1.f))]
 			]
 		];
 	}
-	if (Profile->Wands.Contains(SnowmanVisuals::EWeapon::Relic))
+	if (Profile->RelicCardIsPicked())
 	{
-		// The Relic wand's Legendary card: pick one.
+		// This Relic's own card isn't built yet: pick a stand-in Legendary card.
 		TSharedRef<SHorizontalBox> Picks = SNew(SHorizontalBox);
 		for (const FString& Id : FPlayerProfile::RelicSpells())
 		{
@@ -320,10 +355,10 @@ TSharedRef<SWidget> SBackpack::MakeWands()
 				]
 			];
 		}
-		Box->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 4.f)[Text(TEXT("Relic wand Legendary card"), 12.f, true, FLinearColor(1.f, 0.82f, 0.3f))];
+		Box->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 4.f)[Text(TEXT("Relic Legendary card (stand-in)"), 12.f, true, FLinearColor(1.f, 0.82f, 0.3f))];
 		Box->AddSlot().AutoHeight()[Picks];
 	}
-	return Section(TEXT("Wand (looks only)"), Box);
+	return Section(TEXT("Weapon (looks only)"), Box);
 }
 
 TSharedRef<SWidget> SBackpack::MakeGear()
