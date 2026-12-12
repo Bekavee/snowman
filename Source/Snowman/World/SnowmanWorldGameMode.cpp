@@ -1,6 +1,7 @@
 #include "SnowmanWorldGameMode.h"
 
 #include "SnowmanTerrain.h"
+#include "SnowmanWeather.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -30,6 +31,10 @@ void ASnowmanWorldGameMode::StartPlay()
 		Terrain->Build();
 	}
 	TuneSkyAndFog();
+	if (ASnowmanWeather* Weather = GetWorld()->SpawnActor<ASnowmanWeather>(FVector::ZeroVector, FRotator::ZeroRotator))
+	{
+		Weather->Init(Terrain);
+	}
 	Super::StartPlay();
 	PlacePlayers();
 }

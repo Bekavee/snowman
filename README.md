@@ -20,6 +20,8 @@ Build: `<Engine>\Engine\Build\BatchFiles\Build.bat SnowmanEditor Win64 Developme
 - `Source/Snowman/World/SnowmanWorldGameMode.*` - the normal game mode on the terrain. Launch:
   `UnrealEditor.exe Snowman.uproject /Engine/Maps/Templates/Template_Default?game=/Script/Snowman.SnowmanWorldGameMode -game -windowed`
   F toggles fly mode (Space up, Left Ctrl down, Shift fast). `-TerrainSeed=N` makes a different world.
+- `Source/Snowman/World/SnowmanWeather.*` - changing weather (clear, overcast, rain, storm with lightning, snowfall).
+  Rain turns to snow high in the mountains, ground gets wet, snow settles. N = next weather, `-Weather=Rain|Storm|Snow|Overcast|Clear`.
 - `Tools/terrain_preview/` - renders preview pictures of the terrain without Unreal.
 
 ## Interaction (loot, chests, NPCs, spell trainers)

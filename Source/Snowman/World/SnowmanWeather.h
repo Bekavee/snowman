@@ -1,0 +1,88 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "SnowmanWeather.generated.h"
+
+class ADirectionalLight;
+class AExponentialHeightFog;
+class ASkyLight;
+class ASnowmanTerrain;
+class UInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
+
+UENUM()
+enum class ESnowmanWeather : uint8
+{
+	Clear,
+	Overcast,
+	Rain,
+	Storm,    // heavy rain with lightning
+	Snowfall, // snow everywhere, settling on the ground
+};
+
+// Changing weather for the open world. Rain and snow are thousands of small
+// instanced streaks/flakes in a box around the camera that fall in the material
+// (no particle assets needed). Rain turns to snow up in the mountains. Also
+// drives sun, sky light, fog, wet ground, settling snow and storm lightning.
+// The weather changes by itself every few minutes; N skips to the next one, and
+// -Weather=Clear|Overcast|Rain|Storm|Snowfall forces one at launch.
+UCLASS()
+class ASnowmanWeather : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ASnowmanWeather();
+
+	void Init(ASnowmanTerrain* InTerrain);
+	void SetWeather(ESnowmanWeather Next, bool bInstant = false);
+	void NextWeather();
+	ESnowmanWeather GetWeather() const { return Current; }
+
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	struct FLook
+	{
+		float Rain = 0.f;     // 0..1 precipitation amount
+		float SnowOnly = 0.f; // 1 = snow at every height
+		float Sun = 4.5f;
+		float Sky = 0.55f;
+		float Fog = 0.02f;
+		float Wet = 0.f;
+		float SnowCover = 0.f;
+		float SnowLine = 1000000.f; // cm
+		FLinearColor FogColor = FLinearColor(0.10f, 0.13f, 0.19f);
+	};
+	static FLook LookFor(ESnowmanWeather W);
+	static FLook Blend(const FLook& A, const FLook& B, float T);
+	void Apply(const FLook& L, float DeltaSeconds);
+	void FillBox(UInstancedStaticMeshComponent* Comp, int32 Count, float HalfSize, float Height);
+
+	UPROPERTY()
+	TObjectPtr<USceneComponent> Root;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> RainStreaks;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> SnowFlakes;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> RainMat;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SnowMat;
+
+	TWeakObjectPtr<ASnowmanTerrain> Terrain;
+	TWeakObjectPtr<ADirectionalLight> SunActor;
+	TWeakObjectPtr<ASkyLight> SkyActor;
+	TWeakObjectPtr<AExponentialHeightFog> FogActor;
+
+	ESnowmanWeather Current = ESnowmanWeather::Clear;
+	FLook From, To, Now;
+	float BlendT = 1.f;
+	float BlendSeconds = 25.f;
+	float UntilChange = 180.f;
+	float SnowCoverNow = 0.f;
+	float UntilLightning = 8.f;
+	float FlashTime = -1.f;
+	FLinearColor SunColor = FLinearColor(1.f, 0.66f, 0.42f);
+};

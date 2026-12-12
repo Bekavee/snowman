@@ -7,6 +7,7 @@
 
 class UProceduralMeshComponent;
 class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogSnowmanWorld, Log, All);
 
@@ -28,6 +29,10 @@ public:
 	// Ground height in Unreal units (cm) at a world XY, from the generator.
 	float GroundZ(float X, float Y) const;
 
+	// Weather on the ground: 0..1 wetness (rain), 0..1 snow cover on flat ground
+	// above SnowLineZ (world Z in cm).
+	void SetWeatherLook(float Wetness, float SnowCover, float SnowLineZ);
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -37,6 +42,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> Water;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> GroundMID;
 
 	TUniquePtr<terrain::Generator> Gen;
 	bool bBuilt = false;
