@@ -2,7 +2,10 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "GameFramework/Actor.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
@@ -607,8 +610,7 @@ FVector BuildSickle(FKit& K, EWeapon Tier)
 	}
 }
 
-// Gauntlets are built in hand-bone space: fingers point along -X on the right
-// hand and +X on the left (Sign), as on the UE mannequin.
+// Gauntlets are built with +X along the forearm toward the fingers (Sign 1).
 FVector BuildGauntlet(FKit& K, EWeapon Tier, float Sign)
 {
 	const float S = Sign;
@@ -714,14 +716,162 @@ void ClearOld(USkeletalMeshComponent* Body)
 	}
 }
 
-USceneComponent* MakeRoot(USkeletalMeshComponent* Body, FName Socket, const FRotator& Rot)
+USceneComponent* MakeRoot(USkeletalMeshComponent* Body, FName Socket, const FRotator& Rot, float Scale)
 {
 	USceneComponent* Root = NewObject<USceneComponent>(Body->GetOwner());
 	Root->ComponentTags.Add(TEXT("SnowmanWeapon"));
 	Root->SetupAttachment(Body, Socket);
 	Root->SetRelativeRotation(Rot);
+	Root->SetRelativeScale3D(FVector(Scale));
 	Root->RegisterComponent();
 	return Root;
+}
+
+// The hand bone on any skeleton: the UE mannequin and Paragon use hand_r/hand_l,
+// other rigs differ, so fall back to any non-IK bone that looks like a hand.
+FName FindHand(USkeletalMeshComponent* Body, bool bRight)
+{
+	const TCHAR* Known[] = { bRight ? TEXT("hand_r") : TEXT("hand_l"), bRight ? TEXT("Hand_R") : TEXT("Hand_L"),
+		bRight ? TEXT("r_hand") : TEXT("l_hand"), bRight ? TEXT("RightHand") : TEXT("LeftHand") };
+	for (const TCHAR* Name : Known)
+	{
+		if (Body->GetBoneIndex(Name) != INDEX_NONE)
+		{
+			return Name;
+		}
+	}
+	for (int32 i = 0; i < Body->GetNumBones(); ++i)
+	{
+		const FName Bone = Body->GetBoneName(i);
+		const FString L = Bone.ToString().ToLower();
+		if (!L.Contains(TEXT("hand")) || L.StartsWith(TEXT("ik")))
+		{
+			continue;
+		}
+		const bool bR = L.EndsWith(TEXT("_r")) || L.StartsWith(TEXT("r_")) || L.Contains(TEXT("right"));
+		const bool bL = L.EndsWith(TEXT("_l")) || L.StartsWith(TEXT("l_")) || L.Contains(TEXT("left"));
+		if ((bRight && bR) || (!bRight && bL))
+		{
+			return Bone;
+		}
+	}
+	UE_LOG(LogSnowman, Warning, TEXT("Weapon: no %s hand bone on %s; attaching to the body."), bRight ? TEXT("right") : TEXT("left"), *GetNameSafe(Body->GetSkeletalMeshAsset()));
+	return NAME_None;
+}
+
+// Weapons are sized for the UE mannequin (forearm about 26 cm). Bigger rigs
+// (Paragon heroes) get bigger weapons so they don't vanish in a huge fist.
+float WeaponScaleFor(USkeletalMeshComponent* Body, FName Hand)
+{
+	const USkeletalMesh* Mesh = Body->GetSkeletalMeshAsset();
+	if (!Mesh || Hand.IsNone())
+	{
+		return 1.f;
+	}
+	const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
+	const int32 Index = Ref.FindBoneIndex(Hand);
+	if (Index == INDEX_NONE)
+	{
+		return 1.f;
+	}
+	const float Forearm = Ref.GetRefBonePose()[Index].GetLocation().Size();
+	float Scale = Forearm > 1.f ? Forearm / 26.f : 1.f;
+	float Override = 0.f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("WeaponScale="), Override) && Override > 0.f)
+	{
+		Scale *= Override;
+	}
+	return FMath::Clamp(Scale, 0.7f, 2.5f);
+}
+
+// Hero meshes (Paragon) carry their own weapon (Greystone's sword). Hide those
+// bones so the built weapon is the only one in hand.
+void HideBuiltInWeapons(USkeletalMeshComponent* Body)
+{
+	static const TCHAR* Words[] = { TEXT("weapon"), TEXT("sword"), TEXT("blade"), TEXT("shield"), TEXT("bow"), TEXT("staff"),
+		TEXT("gun"), TEXT("axe"), TEXT("hammer"), TEXT("spear"), TEXT("dagger"), TEXT("knife"), TEXT("mace"), TEXT("club"), TEXT("scythe"), TEXT("wand") };
+	for (int32 i = 0; i < Body->GetNumBones(); ++i)
+	{
+		const FName Bone = Body->GetBoneName(i);
+		const FString L = Bone.ToString().ToLower();
+		if (L.StartsWith(TEXT("ik")) || L.Contains(TEXT("elbow")) || L.Contains(TEXT("shoulder")))
+		{
+			continue; // IK helpers aren't skinned; "elbow" contains "bow", shoulder blades aren't blades
+		}
+		for (const TCHAR* W : Words)
+		{
+			if (L.Contains(W))
+			{
+				if (!Body->IsBoneHiddenByName(Bone))
+				{
+					Body->HideBoneByName(Bone, EPhysBodyOp::PBO_None);
+					UE_LOG(LogSnowman, Log, TEXT("Weapon: hid the mesh's own weapon bone %s"), *Bone.ToString());
+				}
+				break;
+			}
+		}
+	}
+}
+
+// Every rig orients its hand bones differently, so instead of a fixed grip the
+// weapon is aimed in world space once the body is in its idle pose: staffs and
+// lanterns stand nearly upright, one-hand weapons lean forward, gauntlets
+// follow the forearm. The hand then carries it through every animation.
+void Align(USceneComponent* Root, USkeletalMeshComponent* Body, FName Hand, EWeaponType Type)
+{
+	AActor* Owner = Body->GetOwner();
+	if (!Root || !Owner)
+	{
+		return;
+	}
+	const FVector Fwd = Owner->GetActorForwardVector();
+	const FVector Up = FVector::UpVector;
+	if (Type == EWeaponType::Gauntlet)
+	{
+		const FName Parent = Hand.IsNone() ? NAME_None : Body->GetParentBone(Hand);
+		FVector Along = Fwd;
+		if (!Parent.IsNone())
+		{
+			const FVector D = Body->GetBoneLocation(Hand) - Body->GetBoneLocation(Parent);
+			if (D.SizeSquared() > 1.f)
+			{
+				Along = D.GetSafeNormal();
+			}
+		}
+		Root->SetWorldRotation(FRotationMatrix::MakeFromXZ(Along, Up).Rotator());
+		return;
+	}
+	const float Lean = (Type == EWeaponType::Staff || Type == EWeaponType::Lantern) ? 10.f
+		: (Type == EWeaponType::Orb || Type == EWeaponType::Tome) ? 0.f : 35.f;
+	const float Rad = FMath::DegreesToRadians(Lean);
+	const FVector Dir = Up * FMath::Cos(Rad) + Fwd * FMath::Sin(Rad);
+	Root->SetWorldRotation(FRotationMatrix::MakeFromZX(Dir, Fwd).Rotator());
+}
+
+void AlignNowAndLater(USceneComponent* Root, USkeletalMeshComponent* Body, FName Hand, EWeaponType Type)
+{
+	FString FixedGrip;
+	if (FParse::Value(FCommandLine::Get(), TEXT("WeaponGrip="), FixedGrip))
+	{
+		return; // a fixed grip was asked for on the command line
+	}
+	Align(Root, Body, Hand, Type);
+	UWorld* World = Body->GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	// Again once the idle animation has posed the hand.
+	TWeakObjectPtr<USceneComponent> WeakRoot(Root);
+	TWeakObjectPtr<USkeletalMeshComponent> WeakBody(Body);
+	FTimerHandle Handle;
+	World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([WeakRoot, WeakBody, Hand, Type]()
+	{
+		if (WeakRoot.IsValid() && WeakBody.IsValid())
+		{
+			Align(WeakRoot.Get(), WeakBody.Get(), Hand, Type);
+		}
+	}), 0.3f, false);
 }
 }
 
@@ -733,6 +883,7 @@ USceneComponent* Attach(USkeletalMeshComponent* Body, const FString& Id, const F
 		return nullptr;
 	}
 	ClearOld(Body);
+	HideBuiltInWeapons(Body);
 	const FWeaponDef* Def = Find(Id);
 	if (!Def)
 	{
@@ -743,17 +894,22 @@ USceneComponent* Attach(USkeletalMeshComponent* Body, const FString& Id, const F
 	K.Owner = Owner;
 	K.Glow = Glow;
 	FVector TipAt = FVector::ZeroVector;
+	const FName RightHand = FindHand(Body, true);
+	const float Scale = WeaponScaleFor(Body, RightHand);
 	if (Def->Type == EWeaponType::Gauntlet)
 	{
-		// Both hands, in bone space (no wand grip rotation).
-		K.Root = MakeRoot(Body, TEXT("hand_l"), FRotator::ZeroRotator);
+		// Both hands. Built with +X along the forearm toward the fingers.
+		const FName LeftHand = FindHand(Body, false);
+		K.Root = MakeRoot(Body, LeftHand, FRotator::ZeroRotator, Scale * 1.3f);
 		BuildGauntlet(K, Def->Tier, 1.f);
-		K.Root = MakeRoot(Body, TEXT("hand_r"), FRotator::ZeroRotator);
-		TipAt = BuildGauntlet(K, Def->Tier, -1.f);
+		AlignNowAndLater(K.Root, Body, LeftHand, Def->Type);
+		K.Root = MakeRoot(Body, RightHand, FRotator::ZeroRotator, Scale * 1.3f);
+		TipAt = BuildGauntlet(K, Def->Tier, 1.f);
+		AlignNowAndLater(K.Root, Body, RightHand, Def->Type);
 	}
 	else
 	{
-		K.Root = MakeRoot(Body, TEXT("hand_r"), Grip());
+		K.Root = MakeRoot(Body, RightHand, Grip(), Scale);
 		switch (Def->Type)
 		{
 		case EWeaponType::Staff: TipAt = BuildStaff(K, Def->Tier); break;
@@ -765,6 +921,7 @@ USceneComponent* Attach(USkeletalMeshComponent* Body, const FString& Id, const F
 		case EWeaponType::Lantern: TipAt = BuildLantern(K, Def->Tier); break;
 		default: TipAt = BuildWand(K, Def->Tier); break;
 		}
+		AlignNowAndLater(K.Root, Body, RightHand, Def->Type);
 	}
 
 	USceneComponent* Tip = NewObject<USceneComponent>(Owner);

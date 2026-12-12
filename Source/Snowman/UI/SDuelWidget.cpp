@@ -530,6 +530,11 @@ TSharedRef<SWidget> SDuelWidget::MakeCard(int32 HandIndex)
 	}
 
 	const int32 Cost = D.CostFor(Me, *Card);
+	// Show damage as it would hit right now: gear damage, buffs and auras included.
+	CardDef Shown = *Card;
+	std::string Why;
+	Shown.Text = D.LiveCardText(Me, *Card, &Why);
+	const FString Tip = Why.empty() ? FString() : FString(TEXT("Damage now: ")) + UTF8_TO_TCHAR(Why.c_str()) + TEXT("\n(before enemy resist)");
 	const int32 RelicWait = bRelic ? D.RelicWait(Me) : 0;
 	const bool bUsable = S->IsPlanning() && RelicWait == 0 && Cost <= C.Focus && !C.Stunned;
 	TWeakPtr<FDuelSession> Weak = Session;
@@ -541,6 +546,7 @@ TSharedRef<SWidget> SDuelWidget::MakeCard(int32 HandIndex)
 	TSharedRef<float> Pop = MakeShared<float>(0.f);
 	SAssignNew(Holder, SBox)
 		.Visibility(EVisibility::Visible)
+		.ToolTipText(FText::FromString(Tip))
 		.RenderTransformPivot(FVector2D(0.5f, 1.f))
 		[
 			SNew(SButton)
@@ -553,7 +559,7 @@ TSharedRef<SWidget> SDuelWidget::MakeCard(int32 HandIndex)
 				return FReply::Handled();
 			})
 			[
-				CardFace(*Card, Cost, Footer, 1.f, !bUsable)
+				CardFace(Shown, Cost, Footer, 1.f, !bUsable)
 			]
 		];
 	TWeakPtr<SBox> WeakHolder = Holder;
