@@ -206,20 +206,27 @@ private:
 // Lasting effects on a fighter while a status is on them: a ring and motes for
 // buffs, a mark over the head for weaknesses, a bubble for shields, flames for
 // burns, a dark ring for hexes, circling stars for stuns.
+// What a fighter has on them right now, drawn around their body until it ends.
 struct FStatusLook
 {
-	bool bBuff = false;
-	FLinearColor BuffColor = FLinearColor::White;
-	bool bWeak = false;
-	FLinearColor WeakColor = FLinearColor::White;
-	bool bShield = false;
+	TArray<FLinearColor> Blades;  // one floating blade per damage buff
+	TArray<FLinearColor> Cracks;  // one dark shard per weakness
+	int32 Shields = 0;            // shield bubble with one spinning ward ring per shield (max 3)
 	FLinearColor ShieldColor = FLinearColor::White;
-	bool bBurn = false;
-	bool bHex = false;
-	bool bBlessing = false;
+	int32 Burns = 0;
+	bool bBlessing = false;       // positive aura: rising light pillars and motes
+	FLinearColor BlessColor = FLinearColor(0.35f, 1.f, 0.45f);
+	bool bHex = false;            // negative aura: dark swirl and sinking motes
 	bool bStun = false;
-	FString Tags; // short text shown over their head
+	FString Tags;                 // nameplate text over their head
 };
+
+namespace SpellFx
+{
+// Optional looping Niagara systems per status kind (Blades, Cracks, Shield,
+// Blessing, Hex, Burn), e.g. free Paragon FX. Empty = shapes and lights only.
+inline const TCHAR* StatusLoopFx[6] = { TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT("") };
+}
 
 UCLASS()
 class AStatusAura : public AActor
@@ -232,9 +239,16 @@ public:
 	void SetLook(const FStatusLook& Look);
 	virtual void Tick(float DeltaSeconds) override;
 
+	static constexpr int32 MaxMarks = 6;
+	enum EKind : uint8 { KBlades, KCracks, KShield, KBless, KHex, KBurn, KCount };
+
 private:
 	int32 Add(SnowmanVisuals::EShape Shape, const FLinearColor& Color, float Strength);
 	void Tint(int32 Part, const FLinearColor& Color);
+	void Show(const TArray<int32>& Pieces, bool bOn);
+	void Place(int32 Part, const FVector& Loc, const FRotator& Rot, const FVector& Scale);
+	UPointLightComponent* MakeLight(const FLinearColor& Color);
+	void Toggle(EKind Kind, bool bOn, const FLinearColor& Color);
 
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Root;
@@ -248,11 +262,21 @@ private:
 	UPROPERTY()
 	TObjectPtr<class UTextRenderComponent> TagText;
 
+	UPROPERTY()
+	TArray<TObjectPtr<UPointLightComponent>> Lights; // one per EKind
+
+	UPROPERTY()
+	TArray<TObjectPtr<class UNiagaraComponent>> Loops; // one per EKind, may be null
+
 	TWeakObjectPtr<USkeletalMeshComponent> Body;
 	FStatusLook Current;
 	float Age = 0.f;
-	TArray<int32> BuffRing, BuffMotes, Flames, HexRing, Stars;
-	int32 WeakMark = -1;
+	float OnSince[KCount] = {};
+	bool bOnNow[KCount] = {};
+	TArray<int32> BladeParts[MaxMarks]; // blade, guard, tip
+	TArray<int32> CrackParts[MaxMarks]; // dark core, glowing rim
+	TArray<int32> ShieldRings[3];
+	TArray<int32> Pillars, Motes, BlessRing, Flames, HexRing, HexMotes, Stars;
 	int32 Bubble = -1;
 };
 

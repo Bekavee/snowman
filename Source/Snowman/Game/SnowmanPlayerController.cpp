@@ -749,15 +749,15 @@ void ASnowmanPlayerController::SyncAura(int32 CombatantIndex)
 	FStatusLook Look;
 	if (C.Alive())
 	{
-		Look.bBuff = !C.Buffs.empty() || (C.PositiveAura.has_value() && C.PositiveAura->Percent > 0);
-		Look.BuffColor = C.Buffs.empty() ? FLinearColor(1.f, 0.85f, 0.3f) : Tint(C.Buffs.front().Filter, FLinearColor(1.f, 0.85f, 0.3f));
-		Look.bWeak = !C.Weaknesses.empty();
-		Look.WeakColor = C.Weaknesses.empty() ? FLinearColor(0.7f, 0.2f, 1.f) : Tint(C.Weaknesses.front().Filter, FLinearColor(0.7f, 0.2f, 1.f));
-		Look.bShield = C.ShieldTotal() > 0;
-		Look.ShieldColor = C.Shields.empty() ? FLinearColor(1.f, 0.9f, 0.6f) : Tint(C.Shields.front().Filter, FLinearColor(1.f, 0.9f, 0.6f));
-		Look.bBurn = !C.Burns.empty();
-		Look.bHex = C.NegativeAura.has_value();
+		const FLinearColor Gold(1.f, 0.82f, 0.3f), Violet(0.65f, 0.2f, 1.f), Pale(0.75f, 0.9f, 1.f);
+		for (const Modifier& M : C.Buffs) Look.Blades.Add(Tint(M.Filter, Gold));
+		for (const Modifier& M : C.Weaknesses) Look.Cracks.Add(Tint(M.Filter, Violet));
+		Look.Shields = (int32)C.Shields.size();
+		if (!C.Shields.empty()) Look.ShieldColor = Tint(C.Shields.front().Filter, Pale);
+		Look.Burns = (int32)C.Burns.size();
 		Look.bBlessing = C.PositiveAura.has_value();
+		if (Look.bBlessing && C.PositiveAura->Percent > 0 && C.PositiveAura->PerRound <= 0) Look.BlessColor = FLinearColor(1.f, 0.55f, 0.15f); // damage aura
+		Look.bHex = C.NegativeAura.has_value();
 		Look.bStun = C.Stunned;
 		// Nameplate over the head: name, health, then any effects.
 		const FString Effects = DescribeStatus(C, false);
