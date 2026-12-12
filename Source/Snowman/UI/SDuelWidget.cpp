@@ -427,15 +427,6 @@ TSharedRef<SWidget> SDuelWidget::MakePlayerBar()
 			[
 				Label(TEXT("Pass (save Focus)  [Space]"), 13.f, true, FLinearColor::Black, false)
 			]
-		]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.f, 0.f)
-		[
-			SNew(SButton)
-			.IsEnabled(bPlanning)
-			.OnClicked_Lambda([Weak]() { if (TSharedPtr<FDuelSession> P = Weak.Pin()) P->AutoPlay(); return FReply::Handled(); })
-			[
-				Label(TEXT("Auto pick"), 13.f, false, FLinearColor::Black, false)
-			]
 		], 0.75f, 10.f);
 }
 

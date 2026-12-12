@@ -17,7 +17,6 @@ public:
 	void ClickCombatant(int32 Index);  // picks a target while targeting
 	void CancelTargeting();
 	void Pass();
-	void AutoPlay();
 
 	// What the screen shows.
 	const SnowmanDuel::Duel& GetDuel() const { return Duel; }

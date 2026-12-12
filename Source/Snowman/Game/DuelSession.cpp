@@ -151,7 +151,6 @@ void FDuelSession::ClickCard(int32 HandIndex)
 
 	if (Card->NeedsEnemyTarget() || Card->NeedsAllyTarget())
 	{
-		// With only one valid target, skip the targeting step.
 		TArray<int32> Targets;
 		for (int32 i = 0; i < static_cast<int32>(Duel.GetCombatants().size()); ++i)
 		{
@@ -162,6 +161,7 @@ void FDuelSession::ClickCard(int32 HandIndex)
 				Targets.Add(i);
 			}
 		}
+		// With only one valid target, skip the targeting step.
 		if (Targets.Num() == 1)
 		{
 			C.TargetIndex = Targets[0];
@@ -210,14 +210,6 @@ void FDuelSession::Pass()
 	if (IsPlanning())
 	{
 		Submit(Choice{});
-	}
-}
-
-void FDuelSession::AutoPlay()
-{
-	if (IsPlanning())
-	{
-		Submit(Duel.SuggestChoice(PlayerIndex));
 	}
 }
 
