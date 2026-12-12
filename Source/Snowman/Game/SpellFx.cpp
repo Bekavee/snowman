@@ -1425,6 +1425,20 @@ void ASpellCinematic::TickWave()
 }
 
 // ---- Status aura: what's on a fighter, shown around them until it wears off ----
+// Buffs are glowing blades hovering around the upper body, weaknesses dark
+// shards over the head, shields a bubble with spinning ward rings, a positive
+// aura rising pillars of light, a negative aura a dark swirl. Each pops in with
+// a flash when it lands and carries its own light so it reads at night.
+
+namespace
+{
+float StatusPop(float T)
+{
+	if (T < 0.18f) return FMath::InterpEaseOut(0.f, 1.35f, T / 0.18f, 2.f);
+	if (T < 0.4f) return FMath::Lerp(1.35f, 1.f, (T - 0.18f) / 0.22f);
+	return 1.f;
+}
+}
 
 AStatusAura::AStatusAura()
 {
@@ -1463,30 +1477,152 @@ void AStatusAura::Tint(int32 Part, const FLinearColor& C)
 	}
 }
 
+void AStatusAura::Show(const TArray<int32>& Pieces, bool bOn)
+{
+	for (int32 P : Pieces) Parts[P]->SetVisibility(bOn);
+}
+
+void AStatusAura::Place(int32 Part, const FVector& Loc, const FRotator& Rot, const FVector& Scale)
+{
+	Parts[Part]->SetRelativeLocationAndRotation(Loc, Rot);
+	Parts[Part]->SetRelativeScale3D(Scale);
+}
+
+UPointLightComponent* AStatusAura::MakeLight(const FLinearColor& Color)
+{
+	UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+	L->SetupAttachment(Root);
+	L->SetIntensityUnits(ELightUnits::Candelas);
+	L->SetIntensity(0.f);
+	L->SetAttenuationRadius(420.f);
+	L->SetCastShadows(false);
+	L->SetVolumetricScatteringIntensity(0.f);
+	L->SetLightColor(Color);
+	L->RegisterComponent();
+	return L;
+}
+
 void AStatusAura::Follow(USkeletalMeshComponent* InBody)
 {
 	Body = InBody;
-	for (int32 i = 0; i < 16; ++i) BuffRing.Add(Add(EShape::Cube, FLinearColor::White, 4.f));
-	for (int32 i = 0; i < 4; ++i) BuffMotes.Add(Add(EShape::Sphere, FLinearColor::White, 12.f));
-	WeakMark = Add(EShape::Cone, FLinearColor::White, 8.f);
-	Bubble = Add(EShape::Sphere, FLinearColor::White, 0.45f);
-	for (int32 i = 0; i < 5; ++i) Flames.Add(Add(EShape::Cone, FLinearColor(1.f, 0.4f, 0.05f), 6.f));
-	for (int32 i = 0; i < 16; ++i) HexRing.Add(Add(EShape::Cube, FLinearColor(0.55f, 0.1f, 0.85f), 4.f));
+	for (int32 i = 0; i < MaxMarks; ++i)
+	{
+		BladeParts[i].Add(Add(EShape::Cube, FLinearColor::White, 9.f));  // blade
+		BladeParts[i].Add(Add(EShape::Cube, FLinearColor::White, 5.f));  // guard
+		BladeParts[i].Add(Add(EShape::Cone, FLinearColor::White, 14.f)); // tip
+		CrackParts[i].Add(Add(EShape::Cone, FLinearColor(0.02f, 0.f, 0.04f), 0.f)); // dark core
+		CrackParts[i].Add(Add(EShape::Cone, FLinearColor::White, 7.f));             // glowing rim
+	}
+	Bubble = Add(EShape::Sphere, FLinearColor::White, 0.3f);
+	for (int32 r = 0; r < 3; ++r)
+	{
+		for (int32 i = 0; i < 22; ++i) ShieldRings[r].Add(Add(EShape::Cube, FLinearColor::White, 7.f));
+	}
+	for (int32 i = 0; i < 6; ++i) Pillars.Add(Add(EShape::Cylinder, FLinearColor::White, 5.f));
+	for (int32 i = 0; i < 14; ++i) Motes.Add(Add(EShape::Sphere, FLinearColor::White, 14.f));
+	for (int32 i = 0; i < 24; ++i) BlessRing.Add(Add(EShape::Cube, FLinearColor::White, 5.f));
+	for (int32 i = 0; i < 9; ++i) Flames.Add(Add(EShape::Cone, FLinearColor(1.f, 0.4f, 0.05f), 9.f));
+	for (int32 i = 0; i < 18; ++i) HexRing.Add(Add(EShape::Cube, FLinearColor(0.55f, 0.1f, 0.85f), 6.f));
+	for (int32 i = 0; i < 10; ++i) HexMotes.Add(Add(EShape::Sphere, FLinearColor(0.45f, 0.05f, 0.75f), 8.f));
 	for (int32 i = 0; i < 3; ++i) Stars.Add(Add(EShape::Sphere, FLinearColor(1.f, 0.95f, 0.3f), 14.f));
+
+	const FLinearColor LightCols[KCount] = { FLinearColor(1.f, 0.8f, 0.3f), FLinearColor(0.6f, 0.2f, 1.f), FLinearColor(0.6f, 0.85f, 1.f),
+		FLinearColor(0.4f, 1.f, 0.5f), FLinearColor(0.5f, 0.1f, 0.9f), FLinearColor(1.f, 0.45f, 0.1f) };
+	for (int32 k = 0; k < KCount; ++k)
+	{
+		Lights.Add(MakeLight(LightCols[k]));
+		UNiagaraComponent* Loop = nullptr;
+		const TCHAR* Path = SpellFx::StatusLoopFx[k];
+		if (Path && *Path)
+		{
+			if (UNiagaraSystem* Sys = LoadObject<UNiagaraSystem>(nullptr, Path))
+			{
+				Loop = NewObject<UNiagaraComponent>(this);
+				Loop->SetAsset(Sys);
+				Loop->SetAutoActivate(false);
+				Loop->SetupAttachment(Root);
+				Loop->RegisterComponent();
+			}
+		}
+		Loops.Add(Loop);
+	}
+}
+
+void AStatusAura::Toggle(EKind Kind, bool bOn, const FLinearColor& Color)
+{
+	if (bOn && !bOnNow[Kind])
+	{
+		OnSince[Kind] = Age;
+		// A flash where it lands, so you see the moment it's applied.
+		if (const USkeletalMeshComponent* B = Body.Get())
+		{
+			if (UNiagaraSystem* Sys = NiagaraSystem(false))
+			{
+				const float H = 180.f * B->GetComponentScale().Z;
+				if (UNiagaraComponent* Fx = UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), Sys, B->GetComponentLocation() + FVector(0.f, 0.f, H * 0.55f), FRotator::ZeroRotator, FVector(0.8f)))
+				{
+					Fx->SetColorParameter(TEXT("Color"), Color);
+				}
+			}
+		}
+	}
+	bOnNow[Kind] = bOn;
+	if (Lights.IsValidIndex(Kind) && Lights[Kind])
+	{
+		Lights[Kind]->SetLightColor(Color);
+		if (!bOn) Lights[Kind]->SetIntensity(0.f);
+	}
+	if (Loops.IsValidIndex(Kind) && Loops[Kind])
+	{
+		if (bOn)
+		{
+			Loops[Kind]->SetColorParameter(TEXT("Color"), Color);
+			if (!Loops[Kind]->IsActive()) Loops[Kind]->Activate(true);
+		}
+		else if (Loops[Kind]->IsActive())
+		{
+			Loops[Kind]->Deactivate();
+		}
+	}
 }
 
 void AStatusAura::SetLook(const FStatusLook& Look)
 {
 	Current = Look;
-	for (int32 P : BuffRing) { Parts[P]->SetVisibility(Look.bBuff || Look.bBlessing); Tint(P, Look.bBuff ? Look.BuffColor : FLinearColor(0.3f, 1.f, 0.4f)); }
-	for (int32 P : BuffMotes) { Parts[P]->SetVisibility(Look.bBuff); Tint(P, Look.BuffColor); }
-	Parts[WeakMark]->SetVisibility(Look.bWeak);
-	Tint(WeakMark, Look.WeakColor);
-	Parts[Bubble]->SetVisibility(Look.bShield);
+	for (int32 i = 0; i < MaxMarks; ++i)
+	{
+		const bool bBlade = i < Look.Blades.Num();
+		Show(BladeParts[i], bBlade);
+		if (bBlade) for (int32 P : BladeParts[i]) Tint(P, Look.Blades[i]);
+		const bool bCrack = i < Look.Cracks.Num();
+		Show(CrackParts[i], bCrack);
+		if (bCrack) Tint(CrackParts[i][1], Look.Cracks[i]);
+	}
+	Parts[Bubble]->SetVisibility(Look.Shields > 0);
 	Tint(Bubble, Look.ShieldColor);
-	for (int32 P : Flames) Parts[P]->SetVisibility(Look.bBurn);
-	for (int32 P : HexRing) Parts[P]->SetVisibility(Look.bHex);
-	for (int32 P : Stars) Parts[P]->SetVisibility(Look.bStun);
+	for (int32 r = 0; r < 3; ++r)
+	{
+		Show(ShieldRings[r], r < Look.Shields);
+		for (int32 P : ShieldRings[r]) Tint(P, Look.ShieldColor);
+	}
+	Show(Pillars, Look.bBlessing);
+	Show(Motes, Look.bBlessing);
+	Show(BlessRing, Look.bBlessing);
+	for (int32 P : Pillars) Tint(P, Look.BlessColor);
+	for (int32 P : Motes) Tint(P, Look.BlessColor);
+	for (int32 P : BlessRing) Tint(P, Look.BlessColor);
+	for (int32 i = 0; i < Flames.Num(); ++i) Parts[Flames[i]]->SetVisibility(i < FMath::Min(Look.Burns * 3, Flames.Num()));
+	Show(HexRing, Look.bHex);
+	Show(HexMotes, Look.bHex);
+	Show(Stars, Look.bStun);
+
+	Toggle(KBlades, Look.Blades.Num() > 0, Look.Blades.Num() > 0 ? Look.Blades[0] : FLinearColor::White);
+	Toggle(KCracks, Look.Cracks.Num() > 0, Look.Cracks.Num() > 0 ? Look.Cracks[0] : FLinearColor::White);
+	Toggle(KShield, Look.Shields > 0, Look.ShieldColor);
+	Toggle(KBless, Look.bBlessing, Look.BlessColor);
+	Toggle(KHex, Look.bHex, FLinearColor(0.5f, 0.1f, 0.9f));
+	Toggle(KBurn, Look.Burns > 0, FLinearColor(1.f, 0.45f, 0.1f));
+
 	TagText->SetText(FText::FromString(Look.Tags));
 	TagText->SetVisibility(!Look.Tags.IsEmpty());
 }
@@ -1503,39 +1639,130 @@ void AStatusAura::Tick(float DeltaSeconds)
 	}
 	const FVector Feet = B->GetComponentLocation();
 	const float Height = 180.f * B->GetComponentScale().Z;
-	const float Width = FMath::Max(0.6f, B->GetComponentScale().X);
+	const float W = FMath::Max(0.7f, B->GetComponentScale().X);
 	SetActorLocation(Feet);
-	auto Ring = [&](const TArray<int32>& Pieces, float Radius, float Spin, float Z)
+	if (Lights.Num() < KCount) return;
+	auto PopOf = [&](EKind K) { return StatusPop(Age - OnSince[K]); };
+	auto Frac = [](float X) { return X - FMath::FloorToFloat(X); };
+
+	// Buff blades: hover in a slow halo around the shoulders, point up, bob.
 	{
-		const float Seg = 2.f * PI * Radius / Pieces.Num();
-		for (int32 i = 0; i < Pieces.Num(); ++i)
+		const int32 N = FMath::Min(Current.Blades.Num(), MaxMarks);
+		const float S = PopOf(KBlades) * W;
+		for (int32 i = 0; i < N; ++i)
 		{
-			const float A = 2.f * PI * i / Pieces.Num() + Spin;
-			Parts[Pieces[i]]->SetRelativeLocationAndRotation(FVector(FMath::Cos(A) * Radius, FMath::Sin(A) * Radius, Z), FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, 0.f));
-			Parts[Pieces[i]]->SetRelativeScale3D(FVector(Seg / 100.f * 0.7f, 0.05f, 0.03f));
+			const float A = Age * 0.7f + 2.f * PI * i / N;
+			const float Z = Height * 0.78f + FMath::Sin(Age * 2.2f + i * 1.7f) * 10.f;
+			const FVector C(FMath::Cos(A) * 78.f * W, FMath::Sin(A) * 78.f * W, Z);
+			const FRotator R(0.f, FMath::RadiansToDegrees(A), 0.f);
+			Place(BladeParts[i][0], C, R, FVector(0.03f, 0.11f, 0.6f) * S);
+			Place(BladeParts[i][1], C - FVector(0.f, 0.f, 30.f * S), R, FVector(0.05f, 0.32f, 0.05f) * S);
+			Place(BladeParts[i][2], C + FVector(0.f, 0.f, 36.f * S), R, FVector(0.11f, 0.11f, 0.14f) * S);
 		}
-	};
-	Ring(BuffRing, 80.f * Width, Age * 1.2f, 3.f);
-	Ring(HexRing, 100.f * Width, -Age * 1.6f, 4.f);
-	for (int32 i = 0; i < BuffMotes.Num(); ++i)
-	{
-		const float A = Age * 2.5f + i * (PI * 0.5f);
-		Parts[BuffMotes[i]]->SetRelativeLocation(FVector(FMath::Cos(A) * 60.f * Width, FMath::Sin(A) * 60.f * Width, Height * 0.4f + FMath::Sin(Age * 3.f + i) * 30.f));
-		Parts[BuffMotes[i]]->SetRelativeScale3D(FVector(0.07f));
+		if (Lights[KBlades]) { Lights[KBlades]->SetRelativeLocation(FVector(0.f, 0.f, Height * 0.8f)); if (N > 0) Lights[KBlades]->SetIntensity(160.f + 60.f * N + 300.f * FMath::Max(0.f, PopOf(KBlades) - 1.f)); }
 	}
-	Parts[WeakMark]->SetRelativeLocationAndRotation(FVector(0.f, 0.f, Height + 45.f + FMath::Sin(Age * 3.f) * 8.f), FRotator(180.f, Age * 90.f, 0.f));
-	Parts[WeakMark]->SetRelativeScale3D(FVector(0.28f, 0.28f, 0.4f));
-	const float Pulse = 1.f + 0.03f * FMath::Sin(Age * 4.f);
-	Parts[Bubble]->SetRelativeLocation(FVector(0.f, 0.f, Height * 0.5f));
-	Parts[Bubble]->SetRelativeScale3D(FVector(1.5f * Width, 1.5f * Width, Height / 85.f) * Pulse);
-	for (int32 i = 0; i < Flames.Num(); ++i)
+	// Weakness shards: dark cones pointing down over the head, drifting slowly.
 	{
-		const float A = 2.f * PI * i / Flames.Num();
-		const float H = 0.45f + 0.25f * FMath::Sin(Age * 17.f + i * 2.3f);
-		Parts[Flames[i]]->SetRelativeLocation(FVector(FMath::Cos(A) * 40.f * Width, FMath::Sin(A) * 40.f * Width, H * 50.f + Height * 0.15f * (i % 2)));
-		Parts[Flames[i]]->SetRelativeScale3D(FVector(0.18f, 0.18f, H));
+		const int32 N = FMath::Min(Current.Cracks.Num(), MaxMarks);
+		const float S = PopOf(KCracks) * W;
+		for (int32 i = 0; i < N; ++i)
+		{
+			const float A = -Age * 0.5f + 2.f * PI * i / N;
+			const float R = N > 1 ? 42.f * W : 0.f;
+			const FVector C(FMath::Cos(A) * R, FMath::Sin(A) * R, Height + 50.f + FMath::Sin(Age * 3.f + i) * 7.f);
+			const FRotator Rot(180.f, Age * 60.f + i * 40.f, 0.f);
+			Place(CrackParts[i][0], C, Rot, FVector(0.2f, 0.2f, 0.34f) * S);
+			Place(CrackParts[i][1], C + FVector(0.f, 0.f, 3.f), Rot, FVector(0.27f, 0.27f, 0.42f) * S);
+		}
+		if (Lights[KCracks]) { Lights[KCracks]->SetRelativeLocation(FVector(0.f, 0.f, Height + 40.f)); if (N > 0) Lights[KCracks]->SetIntensity(90.f + 30.f * N); }
 	}
-	TagText->SetRelativeLocation(FVector(0.f, 0.f, Height + 70.f));
+	// Shield: a faint bubble with spinning ward rings, one per shield.
+	if (Current.Shields > 0)
+	{
+		const float S = PopOf(KShield);
+		const FVector Mid(0.f, 0.f, Height * 0.52f);
+		const float Pulse = 1.f + 0.03f * FMath::Sin(Age * 4.f);
+		Place(Bubble, Mid, FRotator::ZeroRotator, FVector(1.55f * W, 1.55f * W, Height / 82.f) * Pulse * S);
+		for (int32 r = 0; r < FMath::Min(Current.Shields, 3); ++r)
+		{
+			const FQuat Q = FQuat(FRotator(25.f + r * 55.f, Age * (60.f + r * 25.f) * (r % 2 ? -1.f : 1.f) + r * 60.f, 0.f));
+			const float Rad = (88.f + r * 8.f) * W * S;
+			const int32 Count = ShieldRings[r].Num();
+			const float Seg = 2.f * PI * Rad / Count;
+			for (int32 i = 0; i < Count; ++i)
+			{
+				const float A = 2.f * PI * i / Count;
+				const FVector P = Mid + Q.RotateVector(FVector(FMath::Cos(A) * Rad, FMath::Sin(A) * Rad, 0.f));
+				const FRotator Rot = (Q * FQuat(FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, 0.f))).Rotator();
+				// Gaps every few segments read as runes on the ring.
+				const float Len = (i % 4 == 3) ? 0.25f : 0.8f;
+				Place(ShieldRings[r][i], P, Rot, FVector(Seg / 100.f * Len, 0.035f, 0.02f));
+			}
+		}
+		if (Lights[KShield]) { Lights[KShield]->SetRelativeLocation(Mid); Lights[KShield]->SetIntensity(140.f + 80.f * Current.Shields); }
+	}
+	// Positive aura: pillars of light rising and fading, motes spiralling up, a ring at the feet.
+	if (Current.bBlessing)
+	{
+		const float S = PopOf(KBless);
+		for (int32 i = 0; i < Pillars.Num(); ++i)
+		{
+			const float P = Frac(Age * 0.55f + i / float(Pillars.Num()));
+			const float A = 2.f * PI * i / Pillars.Num() + Age * 0.3f;
+			const float H = Height * 1.35f * P;
+			Place(Pillars[i], FVector(FMath::Cos(A) * 88.f * W, FMath::Sin(A) * 88.f * W, H * 0.5f), FRotator::ZeroRotator,
+				FVector(0.07f * (1.f - P) * S + 0.01f, 0.07f * (1.f - P) * S + 0.01f, FMath::Max(H, 1.f) / 100.f));
+		}
+		for (int32 i = 0; i < Motes.Num(); ++i)
+		{
+			const float P = Frac(Age * 0.35f + i / float(Motes.Num()));
+			const float A = Age * 2.f + i * 2.4f;
+			const float R = 62.f * W * (1.f - 0.4f * P);
+			Place(Motes[i], FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, P * Height * 1.3f), FRotator::ZeroRotator, FVector((0.07f * (1.f - P) + 0.02f) * S));
+		}
+		const int32 Count = BlessRing.Num();
+		const float Rad = 98.f * W * S;
+		for (int32 i = 0; i < Count; ++i)
+		{
+			const float A = 2.f * PI * i / Count + Age * 0.8f;
+			Place(BlessRing[i], FVector(FMath::Cos(A) * Rad, FMath::Sin(A) * Rad, 4.f), FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, 0.f),
+				FVector(2.f * PI * Rad / Count / 100.f * 0.7f, 0.06f, 0.03f));
+		}
+		if (Lights[KBless]) { Lights[KBless]->SetRelativeLocation(FVector(0.f, 0.f, Height * 0.35f)); Lights[KBless]->SetIntensity(220.f + 40.f * FMath::Sin(Age * 3.f)); }
+	}
+	// Negative aura: a dark ring turning the other way and motes sinking into the ground.
+	if (Current.bHex)
+	{
+		const float S = PopOf(KHex);
+		const int32 Count = HexRing.Num();
+		const float Rad = 105.f * W * S;
+		for (int32 i = 0; i < Count; ++i)
+		{
+			const float A = 2.f * PI * i / Count - Age * 1.4f;
+			Place(HexRing[i], FVector(FMath::Cos(A) * Rad, FMath::Sin(A) * Rad, 5.f), FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, 0.f),
+				FVector(2.f * PI * Rad / Count / 100.f * 0.6f, 0.07f, 0.03f));
+		}
+		for (int32 i = 0; i < HexMotes.Num(); ++i)
+		{
+			const float P = Frac(Age * 0.4f + i / float(HexMotes.Num()));
+			const float A = -Age * 1.5f + i * 2.1f;
+			Place(HexMotes[i], FVector(FMath::Cos(A) * 70.f * W, FMath::Sin(A) * 70.f * W, Height * 1.2f * (1.f - P)), FRotator::ZeroRotator, FVector(0.06f * S));
+		}
+		if (Lights[KHex]) { Lights[KHex]->SetRelativeLocation(FVector(0.f, 0.f, Height * 0.3f)); Lights[KHex]->SetIntensity(120.f); }
+	}
+	// Burns: flickering flames licking up from the feet, more for more burns.
+	if (Current.Burns > 0)
+	{
+		const int32 N = FMath::Min(Current.Burns * 3, Flames.Num());
+		for (int32 i = 0; i < N; ++i)
+		{
+			const float A = 2.f * PI * i / N + Age * 0.4f;
+			const float H = (0.6f + 0.3f * FMath::Sin(Age * 17.f + i * 2.3f)) * W;
+			Place(Flames[i], FVector(FMath::Cos(A) * 45.f * W, FMath::Sin(A) * 45.f * W, H * 50.f + Height * 0.12f * (i % 3)), FRotator::ZeroRotator, FVector(0.22f * W, 0.22f * W, H));
+		}
+		if (Lights[KBurn]) { Lights[KBurn]->SetRelativeLocation(FVector(0.f, 0.f, Height * 0.25f)); Lights[KBurn]->SetIntensity(150.f + 70.f * FMath::Sin(Age * 23.f) + 40.f * N); }
+	}
+	TagText->SetRelativeLocation(FVector(0.f, 0.f, Height + (Current.Cracks.Num() > 0 ? 110.f : 70.f)));
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
 		if (PC->PlayerCameraManager)
@@ -1547,8 +1774,7 @@ void AStatusAura::Tick(float DeltaSeconds)
 	for (int32 i = 0; i < Stars.Num(); ++i)
 	{
 		const float A = Age * 5.f + i * (2.f * PI / 3.f);
-		Parts[Stars[i]]->SetRelativeLocation(FVector(FMath::Cos(A) * 35.f, FMath::Sin(A) * 35.f, Height + 25.f));
-		Parts[Stars[i]]->SetRelativeScale3D(FVector(0.08f));
+		Place(Stars[i], FVector(FMath::Cos(A) * 40.f, FMath::Sin(A) * 40.f, Height + 25.f), FRotator::ZeroRotator, FVector(0.11f));
 	}
 }
 
