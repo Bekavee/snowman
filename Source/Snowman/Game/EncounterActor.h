@@ -32,6 +32,11 @@ public:
 
 	// Where the player stands during the duel, facing the enemies.
 	FTransform GetPlayerDuelSpot() const;
+	// Ground height under a point (hills, cave floors). Searches a tall range on
+	// the surface and a short one underground so cave ceilings aren't hit.
+	static FVector GroundAt(const UWorld* World, const FVector& Point, const AActor* Ignore = nullptr);
+	// How uneven the ground is between the player's spot and the enemy line here.
+	static float Unevenness(const UWorld* World, const FVector& Center, const FVector& Forward);
 
 	// Put everyone back on their feet after a lost duel.
 	void ResetFigures();

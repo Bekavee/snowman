@@ -22,7 +22,7 @@ AEncounterActor::AEncounterActor()
 	PrimaryActorTick.bCanEverTick = true;
 
 	Ring = CreateDefaultSubobject<USphereComponent>(TEXT("Ring"));
-	Ring->InitSphereRadius(380.f);
+	Ring->InitSphereRadius(900.f); // matches the visible circle
 	Ring->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
 	Ring->SetGenerateOverlapEvents(true);
 	RootComponent = Ring;
@@ -66,13 +66,16 @@ void AEncounterActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// Stand on the floor, wherever we were spawned.
-	FHitResult Hit;
-	const FVector Start = GetActorLocation() + FVector(0.f, 0.f, 300.f);
-	FCollisionQueryParams Params(TEXT("EncounterFloor"), false, this);
-	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, Start - FVector(0.f, 0.f, 3000.f), ECC_WorldStatic, Params))
+	// Stand on the floor, wherever we were spawned (hills included), and put each
+	// enemy's feet on the ground under it so nobody floats or sinks on a slope.
+	SetActorLocation(GroundAt(GetWorld(), GetActorLocation(), this));
+	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
 	{
-		SetActorLocation(Hit.ImpactPoint);
+		if (!Body) continue;
+		const FVector Feet = GroundAt(GetWorld(), Body->GetComponentLocation(), this);
+		FVector Rel = Body->GetRelativeLocation();
+		Rel.Z = FMath::Clamp(Feet.Z - GetActorLocation().Z, -250.f, 250.f);
+		Body->SetRelativeLocation(Rel);
 	}
 
 	// Ogre brute and elf stormcaller (cosmetic races, same as players get).
@@ -105,7 +108,36 @@ USkeletalMeshComponent* AEncounterActor::GetFigure(int32 EnemyIndex) const
 FTransform AEncounterActor::GetPlayerDuelSpot() const
 {
 	const FVector Forward = GetActorForwardVector().GetSafeNormal2D();
-	return FTransform(Forward.Rotation(), GetActorLocation() + Forward * PlayerLineX);
+	return FTransform(Forward.Rotation(), GroundAt(GetWorld(), GetActorLocation() + Forward * PlayerLineX, this));
+}
+
+FVector AEncounterActor::GroundAt(const UWorld* World, const FVector& Point, const AActor* Ignore)
+{
+	if (!World) return Point;
+	const bool bUnder = Point.Z < -10000.f;
+	const float Up = bUnder ? 400.f : 30000.f;
+	const float Down = bUnder ? 3000.f : 30000.f;
+	FCollisionQueryParams Params(TEXT("EncounterFloor"), false, Ignore);
+	FHitResult Hit;
+	if (World->LineTraceSingleByChannel(Hit, Point + FVector(0.f, 0.f, Up), Point - FVector(0.f, 0.f, Down), ECC_WorldStatic, Params))
+	{
+		return Hit.ImpactPoint;
+	}
+	return Point;
+}
+
+float AEncounterActor::Unevenness(const UWorld* World, const FVector& Center, const FVector& Forward)
+{
+	const FVector F = Forward.GetSafeNormal2D();
+	const FVector R(-F.Y, F.X, 0.f);
+	float Lo = TNumericLimits<float>::Max(), Hi = -TNumericLimits<float>::Max();
+	for (const FVector& P : { Center, Center + F * PlayerLineX, Center + F * EnemyLineX + R * 175.f, Center + F * EnemyLineX - R * 175.f })
+	{
+		const float Z = GroundAt(World, P).Z;
+		Lo = FMath::Min(Lo, Z);
+		Hi = FMath::Max(Hi, Z);
+	}
+	return Hi - Lo;
 }
 
 void AEncounterActor::ResetFigures()
