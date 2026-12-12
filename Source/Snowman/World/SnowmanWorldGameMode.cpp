@@ -12,6 +12,7 @@
 #include "SnowmanFaeGlade.h"
 #include "TimerManager.h"
 #include "FairyCage.h"
+#include "SnowmanFlora.h"
 #include "CaveLayout.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -100,6 +101,14 @@ void ASnowmanWorldGameMode::StartPlay()
 		if (ASnowmanTemple* Temple = GetWorld()->SpawnActor<ASnowmanTemple>(FVector::ZeroVector, FRotator::ZeroRotator))
 		{
 			Temple->Build(*Terrain);
+		}
+	}
+	// Trees, bushes, grass, and dead trees in the Haunted Forest.
+	if (Terrain)
+	{
+		if (ASnowmanFlora* Flora = GetWorld()->SpawnActor<ASnowmanFlora>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Flora->Build(*Terrain);
 		}
 	}
 	// The Fairy Glade with its caged fairies.
@@ -278,7 +287,7 @@ void ASnowmanWorldGameMode::TuneSkyAndFog()
 		Fog->SetFogDensity(0.02f);
 		Fog->SetFogHeightFalloff(0.07f); // thick near the valley floor, thin by the peaks (halves every ~150 m)
 		Fog->SetFogInscatteringColor(FLinearColor(0.10f, 0.13f, 0.19f));
-		Fog->SetStartDistance(4000.f);
+		Fog->SetStartDistance(30000.f); // clear up close, haze only far out
 		Fog->SetFogMaxOpacity(0.85f);
 		break;
 	}

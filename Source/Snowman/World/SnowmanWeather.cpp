@@ -245,6 +245,7 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 	Terrain = InTerrain;
 	FParse::Value(FCommandLine::Get(), TEXT("NightExposure="), NightExposure);
 	FParse::Value(FCommandLine::Get(), TEXT("DayExposure="), DayExposure);
+	FParse::Value(FCommandLine::Get(), TEXT("Fog="), FogScale);
 	FParse::Value(FCommandLine::Get(), TEXT("DayAmbient="), DayAmbient);
 	Exposure = NewObject<UPostProcessComponent>(this, TEXT("Exposure"));
 	Exposure->SetupAttachment(Root);
@@ -355,7 +356,7 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 		TArray<FTransform> W, F;
 		for (int32 I = 0; I < 260; ++I)
 		{
-			W.Add(FTransform(FRotator::ZeroRotator, FVector(FMath::FRandRange(-2500.f, 2500.f), FMath::FRandRange(-2500.f, 2500.f), FMath::FRandRange(300.f, 1300.f)), FVector(FMath::FRandRange(0.12f, 0.3f))));
+			W.Add(FTransform(FRotator::ZeroRotator, FVector(FMath::FRandRange(-2500.f, 2500.f), FMath::FRandRange(-2500.f, 2500.f), FMath::FRandRange(300.f, 1300.f)), FVector(FMath::FRandRange(0.04f, 0.1f))));
 		}
 		for (int32 I = 0; I < 900; ++I)
 		{
@@ -380,9 +381,9 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 		};
 		StarMat = StillGlow(FLinearColor(12.f, 12.f, 14.f));
 		Stars->SetMaterial(0, StarMat);
-		BigMoonMat = StillGlow(FLinearColor(6.f, 6.2f, 7.f));
+		BigMoonMat = StillGlow(FLinearColor(2.2f, 3.6f, 8.f));   // blue moon
 		BigMoon->SetMaterial(0, BigMoonMat);
-		SmallMoonMat = StillGlow(FLinearColor(4.5f, 2.6f, 7.f));
+		SmallMoonMat = StillGlow(FLinearColor(8.f, 1.4f, 1.0f)); // red moon
 		SmallMoon->SetMaterial(0, SmallMoonMat);
 		BrightStarMat = StillGlow(FLinearColor(25.f, 25.f, 28.f));
 		SkyDomeMat = StillGlow(FLinearColor(0.016f, 0.014f, 0.05f));
@@ -447,7 +448,7 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 	// Negative X scale flips the faces so the dome is seen from inside.
 	SkyDome->SetRelativeScale3D(FVector(-StarDistance * 2.1f / 100.f, StarDistance * 2.1f / 100.f, StarDistance * 2.1f / 100.f));
 	SkyDome->SetTranslucentSortPriority(-10);
-	SmallMoon->SetRelativeScale3D(FVector(MoonDistance * 0.07f / 100.f));
+	SmallMoon->SetRelativeScale3D(FVector(MoonDistance * 0.1f / 100.f));
 
 	float StartHour = 20.f;
 	if (FParse::Value(FCommandLine::Get(), TEXT("Time="), StartHour))
@@ -591,7 +592,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	const float Open = bUnderground ? 0.f : 1.f;
 
 	// Which zone the camera is in (soft weights).
-	float Haunted = 0.f, Bright = 0.f, Desert = 0.f, Fae = 0.f;
+	float Haunted = 0.f, Bright = 0.f, Desert = 0.f, Fae = 0.f, City = 0.f;
 	if (Terrain.IsValid() && Terrain->GetGenerator())
 	{
 		const FVector Local = (Cam - Terrain->GetActorLocation()) / 100.0;
@@ -599,15 +600,18 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		Haunted = bUnderground ? 0.f : static_cast<float>(ZW.Haunted);
 		Bright = bUnderground ? 0.f : static_cast<float>(ZW.Bright);
 		Desert = static_cast<float>(ZW.Desert);
+		City = bUnderground ? 0.f : static_cast<float>(FMath::Clamp(ZW.City * 1.6, 0.0, 1.0));
 		Fae = bUnderground ? 0.f : static_cast<float>(ZW.Fae);
 	}
 	// The desert's secret lair is underground too, but it isn't the hellish cavern.
 	const bool bHell = bUnderground && Desert < 0.5f;
 	// It almost never rains or snows over the dunes.
 	const float Dry = 1.f - Desert;
-	const float RainAmt = L.Rain * (1.f - SnowFrac) * Open * Dry;
+	// The city is the rain city: it always rains there. High in the mountains
+	// it always snows a little.
+	const float RainAmt = FMath::Max(L.Rain, 0.8f * City) * (1.f - SnowFrac) * Open * Dry;
 	// Underground the snow flakes become drifting ash and embers.
-	const float SnowAmt = bHell ? 0.7f : L.Rain * SnowFrac * Open * Dry;
+	const float SnowAmt = bHell ? 0.7f : FMath::Max(L.Rain * SnowFrac, 0.55f * HighUp) * Open * Dry;
 	if (SnowMat && bHell != bEmbers)
 	{
 		bEmbers = bHell;
@@ -670,7 +674,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		if (SunElev > -3.f)
 		{
 			LightFrom = SkyDir(FMath::Max(SunElev, 1.f), SunAz);
-			Intensity = L.Sun * Day * (1.f - 0.5f * Haunted) * (1.f + 0.45f * Bright) * (1.f + 0.3f * Desert);
+			Intensity = L.Sun * Day * (1.f - 0.5f * Haunted) * (1.f - 0.55f * City) * (1.f + 0.45f * Bright) * (1.f + 0.3f * Desert);
 			Color = FMath::Lerp(SunColor, FLinearColor(1.f, 0.94f, 0.86f), SunUp);
 		}
 		else
@@ -793,11 +797,15 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		else
 		{
 			// Haunted forest: thick grey-violet fog. Bright meadows: thin golden haze.
-			Fog->SetFogDensity(L.Fog * FMath::Lerp(1.f, 1.4f, Night) * (1.f + 2.2f * Haunted) * (1.f - 0.5f * Bright) * (1.f + 0.6f * Desert));
+			// Clear up close everywhere except the Haunted Forest, where fog hugs you.
+			Fog->SetStartDistance(FMath::Lerp(30000.f, 1500.f, Haunted));
+			Fog->SetFogDensity(FogScale * L.Fog * FMath::Lerp(1.f, 1.2f, Night) * (1.f + 3.5f * Haunted) * (1.f - 0.5f * Bright) * (1.f + 0.6f * Desert));
 			// Night: a luminous blue-violet starlit haze, so the land stays readable.
 			FLinearColor FogC = FMath::Lerp(L.FogColor, FLinearColor(0.07f, 0.065f, 0.17f), Night);
 			FogC = FMath::Lerp(FogC, FLinearColor(0.06f, 0.05f, 0.075f), Haunted);
 			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.30f, 0.26f, 0.16f), FLinearColor(0.05f, 0.07f, 0.12f), Night), Bright);
+			// Rain city: grey drizzle haze.
+			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.10f, 0.11f, 0.13f), FLinearColor(0.04f, 0.05f, 0.08f), Night), City * 0.7f);
 			// Fairy Glade: lilac mist.
 			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.22f, 0.17f, 0.30f), FLinearColor(0.09f, 0.06f, 0.18f), Night), Fae * 0.8f);
 			// Desert: warm dust haze by day, cold blue at night.

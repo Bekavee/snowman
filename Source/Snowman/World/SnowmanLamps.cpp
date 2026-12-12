@@ -136,6 +136,12 @@ void ASnowmanLamps::Build(const ASnowmanTerrain& Terrain, const ASnowmanCity* Ci
 
 void ASnowmanLamps::AddLantern(const FVector& Ground, bool bGhost)
 {
+	// Lantern posts are off (Branden found them useless and annoying); campfires
+	// and braziers carry the night lighting.
+	if (!bLanternsOn)
+	{
+		return;
+	}
 	Posts->AddInstance(FTransform(FRotator::ZeroRotator, Ground + FVector(0, 0, 160.0), FVector(0.14, 0.14, 3.2)), true);
 	Posts->AddInstance(FTransform(FRotator(90.0, 0.0, 0.0), Ground + FVector(30.0, 0, 300.0), FVector(0.08, 0.08, 0.7)), true);
 	const FVector LampAt = Ground + FVector(55.0, 0, 268.0);

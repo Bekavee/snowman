@@ -166,9 +166,12 @@ void AEncounterActor::BeginPlay()
 		Caller = EBody::Countess;
 		ZoneGlow = FLinearColor(0.35f, 1.f, 0.55f);
 		break;
-	case ETheme::Bright:  // Sunmeadow: the lightest heroes for now (gap: no whimsical models yet), warm gold
-		Brute = Pick({ EBody::Greystone, EBody::Kwang }, 1);
-		Caller = Pick({ EBody::Shinbi, EBody::Sparrow }, 7);
+	case ETheme::Bright:  // Sunmeadow: chimeras, unicorn knights and leprechaun tricksters
+		// No unicorn or leprechaun models are installed: Rampage or Grux stand in
+		// for the chimera, the shining Greystone for the unicorn knight, and a
+		// small Minion (scaled down below) or Sparrow for the trickster.
+		Brute = Pick({ EBody::Rampage, EBody::Grux, EBody::Greystone }, 1);
+		Caller = Pick({ EBody::Minion, EBody::Sparrow }, 7);
 		ZoneGlow = FLinearColor(1.f, 0.85f, 0.45f);
 		break;
 	case ETheme::Peak:    // the wyvern peak: Rampage or Grux as the boss, icy light
@@ -202,7 +205,9 @@ void AEncounterActor::BeginPlay()
 	const float BossScale = (ActorHasTag(TEXT("TempleBoss")) || ActorHasTag(TEXT("LairBoss"))) ? 1.4f
 		: ActorHasTag(TEXT("CageGuard")) ? 1.15f : 1.f;
 	SnowmanVisuals::ApplyBody(BruteBody, Brute, BruteScale(Brute) * BossScale, 0.f);
-	SnowmanVisuals::ApplyBody(CallerBody, Caller, (Caller == EBody::Minion ? 1.1f : 1.f) * BossScale, 0.f);
+	// In Sunmeadow the Minion is the leprechaun-like trickster: knee-high.
+	const float CallerSize = Caller == EBody::Minion ? (Zone == ETheme::Bright ? 0.7f : 1.1f) : 1.f;
+	SnowmanVisuals::ApplyBody(CallerBody, Caller, CallerSize * BossScale, 0.f);
 	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
 	{
 		if (Body) Body->SetRelativeScale3D(Body->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale);
@@ -220,6 +225,12 @@ void AEncounterActor::BeginPlay()
 	const bool bZoneGlow = ZoneGlow.A > 0.f;
 	BruteGlow->SetLightColor(bZoneGlow ? ZoneGlow : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
 	CallerGlow->SetLightColor(bZoneGlow ? ZoneGlow : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
+	if (Zone == ETheme::Bright)
+	{
+		// Chimera in fiery amber, the trickster in clover green.
+		BruteGlow->SetLightColor(FLinearColor(1.f, 0.6f, 0.25f));
+		CallerGlow->SetLightColor(FLinearColor(0.35f, 1.f, 0.35f));
+	}
 	if (Zone == ETheme::Fae)
 	{
 		// Bark-brown warm light on the dryad, green or violet on the sprite.
