@@ -87,7 +87,7 @@ private:
 	bool bBlobsHidden = false;
 	int32 Lights = 0;
 	int32 CavernSections = 0; // sections 0..N-1 are cave rock with collision
-	float LightBoost = 1.f;
+	float LightBoost = 2.f; // -HellLight=N overrides (2 looked right on the PC)
 
 	static constexpr int32 BlobsPerGeyser = 26;
 };
