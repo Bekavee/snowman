@@ -1,4 +1,5 @@
 #include "SnowmanPlayerController.h"
+#include <algorithm>
 
 #include "DuelSession.h"
 #include "EncounterActor.h"
@@ -868,18 +869,22 @@ void ASnowmanPlayerController::TickAutoCast()
 	AutoCastRound = D.GetRound();
 	const int32 Me = Session->GetPlayerIndex();
 	const SnowmanDuel::Combatant& C = D.Get(Me);
-	const std::string Want = TCHAR_TO_UTF8(*AutoCastIds[AutoCastNext % AutoCastIds.Num()]);
-	for (int32 h = 0; h < (int32)C.Hand.size(); ++h)
+	// The next listed card that's in hand: play it once its Focus is there
+	// (wait for Focus rather than skip it); cards not in hand are skipped.
+	for (int32 k = 0; k < AutoCastIds.Num(); ++k)
 	{
-		if (C.Hand[h] != Want)
+		const int32 Idx = (AutoCastNext + k) % AutoCastIds.Num();
+		const std::string Want = TCHAR_TO_UTF8(*AutoCastIds[Idx]);
+		const int32 h = (int32)(std::find(C.Hand.begin(), C.Hand.end(), Want) - C.Hand.begin());
+		if (h >= (int32)C.Hand.size())
 		{
 			continue;
 		}
 		const SnowmanDuel::CardDef* Card = SnowmanDuel::CardLibrary::Get().Find(Want);
 		if (Card && D.CostFor(Me, *Card) <= C.Focus)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("AutoCast: round %d plays %s at %.1f s"), D.GetRound(), *AutoCastIds[AutoCastNext % AutoCastIds.Num()], GetWorld()->GetTimeSeconds());
-			++AutoCastNext;
+			UE_LOG(LogTemp, Warning, TEXT("AutoCast: round %d plays %s at %.1f s"), D.GetRound(), *AutoCastIds[Idx], GetWorld()->GetTimeSeconds());
+			AutoCastNext = Idx + 1;
 			Session->ClickCard(h);
 			return;
 		}
