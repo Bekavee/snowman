@@ -1,8 +1,9 @@
 #pragma once
 
 // Plain C++ layout of the cave and the underground world (no Unreal types).
-// A tunnel opens on a mountainside near the start, runs into the mountain and
-// slopes down into a huge cavern far below the surface. Units are meters.
+// A short cave opens on a mountainside near the start; a portal at its back
+// takes you down to a huge hellish cavern far below the surface, with a giant
+// castle across from where you arrive. Units are meters.
 #include "TerrainGen.h"
 
 #include <vector>
@@ -27,10 +28,31 @@ public:
 	double DirX() const { return DX; }
 	double DirY() const { return DY; }
 
-	// Cavern: an axis-aligned square around CenterX/Y, HalfSize wide each side.
+	// How deep the cave runs into the mountain (level floor) before the portal.
+	static constexpr double CaveDepth = 46.0;
+
+	// Cavern: an axis-aligned square around CenterX/Y, HalfSize wide each side,
+	// reached only through the portal. Roomy: hundreds of meters to the roof.
 	double CenterX = 0.0, CenterY = 0.0;
-	static constexpr double HalfSize = 1200.0;
-	static constexpr double FloorBase = -300.0;
+	static constexpr double HalfSize = 2400.0;
+	static constexpr double FloorBase = -1400.0;
+	static constexpr double LavaLevel = FloorBase - 12.0;
+
+	// Where the portal drops you (on the west side, facing east) and where the
+	// hell castle stands (east side, in view from the arrival point).
+	double ArrivalX() const { return CenterX - 1750.0; }
+	double ArrivalY() const { return CenterY; }
+	double ReturnX() const { return ArrivalX() - 30.0; } // portal back to the surface
+	double CastleX() const { return CenterX + 1150.0; }
+	double CastleY() const { return CenterY; }
+	static constexpr double CastleR = 330.0;   // flat ground under the castle
+	static constexpr double CauseHalfW = 30.0; // raised path from arrival to castle
+	static constexpr double MoatInner = 240.0, MoatOuter = 300.0; // lava ring around the castle walls
+
+	// The causeway's sideways wiggle at X, and whether a point is on it
+	// (widened by Margin meters).
+	double CausewayBend(double X) const;
+	bool OnCauseway(double X, double Y, double Margin) const;
 
 	double CavernFloor(double X, double Y) const;
 	double CavernCeiling(double X, double Y) const; // equals the floor at the walls

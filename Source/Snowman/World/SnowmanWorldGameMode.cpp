@@ -148,8 +148,9 @@ void ASnowmanWorldGameMode::SetupNavigation()
 		const terrain::V3 E = Cave.Entrance();
 		const FVector Mouth = FVector(E.X, E.Y, E.Z + 8.0) * 100.0;
 		Places.Add({ TEXT("Cave"), Mouth, FLinearColor(1.f, 0.55f, 0.15f), false });
-		const terrain::V3 End = Cave.Path().back();
-		Places.Add({ TEXT("Way out"), FVector(End.X, End.Y, End.Z + 3.0) * 100.0, FLinearColor(0.6f, 0.9f, 1.f), true });
+		// Underground: the portal back up, and the castle across the cavern.
+		Places.Add({ TEXT("Way out"), FVector(Cave.ReturnX(), Cave.ArrivalY(), Cave.CavernFloor(Cave.ReturnX(), Cave.ArrivalY()) + 8.0) * 100.0, FLinearColor(0.6f, 0.9f, 1.f), true });
+		Places.Add({ TEXT("Hell Castle"), FVector(Cave.CastleX(), Cave.CastleY(), Cave.CavernFloor(Cave.CastleX(), Cave.CastleY()) + 60.0) * 100.0, FLinearColor(1.f, 0.3f, 0.15f), true });
 
 		// A tall beam of light over the cave mouth, visible from across the map.
 		if (UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")))
@@ -306,7 +307,7 @@ void ASnowmanWorldGameMode::PlacePlayers()
 	{
 		return;
 	}
-	// -Start=Cave (outside the cave mouth), Underworld (in the cavern) or Island.
+	// -Start=Cave (outside the cave mouth), Underworld (at the portal arrival), Castle (by its gate), Temple, Lair or Island.
 	FString Start;
 	FParse::Value(FCommandLine::Get(), TEXT("Start="), Start);
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
@@ -323,11 +324,15 @@ void ASnowmanWorldGameMode::PlacePlayers()
 				At = FVector(X, Y, Terrain->GroundZ(X, Y) + 150.f);
 				It->Get()->SetControlRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Cave->DirY(), Cave->DirX())), 0.f));
 			}
-			else if (Cave && Start.Equals(TEXT("Underworld"), ESearchCase::IgnoreCase))
+			else if (Cave && (Start.Equals(TEXT("Underworld"), ESearchCase::IgnoreCase) || Start.Equals(TEXT("Castle"), ESearchCase::IgnoreCase)))
 			{
-				const terrain::V3 End = Cave->Path().back();
-				At = FVector(End.X, End.Y, End.Z + 2.0) * 100.0;
-				It->Get()->SetControlRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Cave->DirY(), Cave->DirX())), 0.f));
+				// -Start=Underworld: where the cave portal drops you, facing the castle.
+				// -Start=Castle: on the causeway just outside the castle gate.
+				const bool bCastle = Start.Equals(TEXT("Castle"), ESearchCase::IgnoreCase);
+				const double X = bCastle ? Cave->CastleX() - terrain::CaveLayout::MoatOuter - 80.0 : Cave->ArrivalX() + 25.0;
+				const double Y = Cave->ArrivalY() + (bCastle ? Cave->CausewayBend(X) : 0.0);
+				At = FVector(X, Y, Cave->CavernFloor(X, Y) + 2.0) * 100.0;
+				It->Get()->SetControlRotation(FRotator(0.f, 0.f, 0.f));
 			}
 			else if (Start.Equals(TEXT("Temple"), ESearchCase::IgnoreCase) || Start.Equals(TEXT("Lair"), ESearchCase::IgnoreCase))
 			{
