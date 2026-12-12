@@ -172,6 +172,13 @@ void AEncounterActor::BeginPlay()
 		Caller = Pick({ EBody::Countess, EBody::Shinbi }, 7);
 		ZoneGlow = FLinearColor(1.f, 0.7f, 0.3f);
 		break;
+	case ETheme::Fae:     // Fairy Glade: thorn dryads, wild sprites and moth-winged fae
+		// Closest installed looks: Grux or the Minion as the bark-skinned dryad,
+		// Shinbi or Sparrow as the sprite; each is lit in its own color below.
+		Brute = Pick({ EBody::Grux, EBody::Minion }, 1);
+		Caller = Pick({ EBody::Shinbi, EBody::Sparrow }, 7);
+		ZoneGlow = FLinearColor(0.75f, 0.35f, 1.f);
+		break;
 	default:              // Wilds: the normal pool
 		Brute = Pick({ EBody::Rampage, EBody::Grux, EBody::Kwang, EBody::Greystone }, 1);
 		Caller = Pick({ EBody::Minion, EBody::Sparrow, EBody::Shinbi }, 7);
@@ -180,7 +187,9 @@ void AEncounterActor::BeginPlay()
 	// Rampage and Grux are huge; the others stand at about player size.
 	auto BruteScale = [](EBody B) { return (B == EBody::Rampage || B == EBody::Grux) ? 0.75f : 0.95f; };
 	// The temple and lair bosses stand about 1.4x bigger.
-	const float BossScale = (ActorHasTag(TEXT("TempleBoss")) || ActorHasTag(TEXT("LairBoss"))) ? 1.4f : 1.f;
+	// Fairy cage guards about 1.15x.
+	const float BossScale = (ActorHasTag(TEXT("TempleBoss")) || ActorHasTag(TEXT("LairBoss"))) ? 1.4f
+		: ActorHasTag(TEXT("CageGuard")) ? 1.15f : 1.f;
 	SnowmanVisuals::ApplyBody(BruteBody, Brute, BruteScale(Brute) * BossScale, 0.f);
 	SnowmanVisuals::ApplyBody(CallerBody, Caller, (Caller == EBody::Minion ? 1.1f : 1.f) * BossScale, 0.f);
 	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
@@ -200,6 +209,12 @@ void AEncounterActor::BeginPlay()
 	const bool bZoneGlow = ZoneGlow.A > 0.f;
 	BruteGlow->SetLightColor(bZoneGlow ? ZoneGlow : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
 	CallerGlow->SetLightColor(bZoneGlow ? ZoneGlow : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
+	if (Zone == ETheme::Fae)
+	{
+		// Bark-brown warm light on the dryad, green or violet on the sprite.
+		BruteGlow->SetLightColor(FLinearColor(0.85f, 0.5f, 0.2f));
+		CallerGlow->SetLightColor((Seed & 1) ? FLinearColor(0.3f, 1.f, 0.45f) : FLinearColor(0.75f, 0.35f, 1.f));
+	}
 	SnowmanVisuals::AttachWeapon(BruteBody, GetWeapon(0), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
 	SnowmanVisuals::AttachWeapon(CallerBody, GetWeapon(1), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
 	BuildCircle();

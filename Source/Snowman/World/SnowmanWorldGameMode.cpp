@@ -10,6 +10,8 @@
 #include "SnowmanZoneLife.h"
 #include "SnowmanTemple.h"
 #include "SnowmanFaeGlade.h"
+#include "TimerManager.h"
+#include "FairyCage.h"
 #include "CaveLayout.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -322,6 +324,34 @@ void ASnowmanWorldGameMode::PlacePlayers()
 				TL::ToWorld(LX, 0.0, WX, WY);
 				At = FVector(WX * 100.0, WY * 100.0, (bLair ? (TL::Ground + LZ) * 100.0 : Terrain->GroundZ(WX * 100.0, WY * 100.0) + 150.0));
 				It->Get()->SetControlRotation(FRotator(0.f, FMath::RadiansToDegrees(TL::Yaw()) + 180.f, 0.f));
+			}
+			else if (Start.Equals(TEXT("Glade"), ESearchCase::IgnoreCase))
+			{
+				// -Start=Glade: 4 m from the first fairy cage, facing it. With
+				// -FreeCageAt=N the player frees it (as if pressing E) after N s.
+				for (TActorIterator<AFairyCage> Cage(GetWorld()); Cage; ++Cage)
+				{
+					const FVector C = Cage->GetActorLocation();
+					At = C + FVector(-400.f, 0.f, 150.f);
+					At.Z = Terrain->GroundZ(At.X, At.Y) + 150.f;
+					It->Get()->SetControlRotation(FRotator(-10.f, 0.f, 0.f));
+					float FreeAt = 0.f;
+					if (FParse::Value(FCommandLine::Get(), TEXT("FreeCageAt="), FreeAt) && FreeAt > 0.f)
+					{
+						TWeakObjectPtr<AFairyCage> WeakCage(*Cage);
+						TWeakObjectPtr<APlayerController> WeakPC(It->Get());
+						FTimerHandle Handle;
+						GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [WeakCage, WeakPC]()
+						{
+							if (WeakCage.IsValid())
+							{
+								UE_LOG(LogTemp, Warning, TEXT("FreeCageAt: freeing %s"), *WeakCage->GetName());
+								WeakCage->Interact(Cast<ASnowmanPlayerController>(WeakPC.Get()));
+							}
+						}), FreeAt, false);
+					}
+					break;
+				}
 			}
 			else if (Start.Equals(TEXT("Island"), ESearchCase::IgnoreCase))
 			{
