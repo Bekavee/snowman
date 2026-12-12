@@ -53,6 +53,18 @@ int main()
 			CHECK(D.CostFor(0, Card) == Card.Rank);
 		}
 	}
+	// Live card text shows damage with gear damage and buffs added.
+	{
+		Duel D = Setup({});
+		const CardDef* Bolt = CardLibrary::Get().Find("ember_bolt");
+		CHECK(Bolt && D.LiveCardText(0, *Bolt) == Bolt->Text);
+		Combatant& P = const_cast<Combatant&>(D.Get(0));
+		P.GearDamage = 10;
+		P.Buffs.push_back({"t", "Test", 50, Element::Neutral});
+		std::string Why;
+		CHECK(D.LiveCardText(0, *Bolt, &Why) == "150 damage.");
+		CHECK(!Why.empty());
+	}
 	// Hand is capped at 8 and refills by 1 a round.
 	{
 		Duel D(1);

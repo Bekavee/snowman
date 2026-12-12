@@ -200,6 +200,12 @@ public:
 	// Damage a card hit would do before shields, for previews and tests.
 	int PreviewDamage(int Attacker, int Target, int Base, Element Elem) const;
 
+	// The card's rules text with its damage numbers as they would hit right now
+	// for this caster: base + gear damage, then their buffs, aura and the global
+	// effect. Target weaknesses and resist are not included. Breakdown (optional)
+	// gets a short "how we got there" line, empty when nothing changes.
+	std::string LiveCardText(int Who, const CardDef& Card, std::string* Breakdown = nullptr) const;
+
 private:
 	void Act(int Who, const Choice& C, std::vector<DuelEvent>& Out);
 	void ApplyEffect(int Who, int Target, const CardDef& Card, const Effect& E, std::vector<DuelEvent>& Out);

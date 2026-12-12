@@ -1,4 +1,5 @@
 #include "DuelCore.h"
+#include <cctype>
 
 #include <algorithm>
 #include <set>
@@ -380,6 +381,45 @@ int Duel::PreviewDamage(int Attacker, int Target, int Base, Element Elem) const
 	// Damage order: base, attacker buffs, target weaknesses (shields come after).
 	int Dmg = Scale(Base + Combatants[Attacker].GearDamage, AttackBonus(Combatants[Attacker], Elem, Global, nullptr));
 	return Scale(Dmg, TakenBonus(Combatants[Target], Elem, nullptr));
+}
+
+std::string Duel::LiveCardText(int Who, const CardDef& Card, std::string* Breakdown) const
+{
+	std::string Text = Card.Text;
+	if (Breakdown) Breakdown->clear();
+	if (Who < 0 || Who >= (int)Combatants.size()) return Text;
+	const Combatant& A = Combatants[Who];
+	const int Bonus = AttackBonus(A, Card.Elem, Global, nullptr);
+	size_t From = 0;
+	for (const Effect& E : Card.Effects)
+	{
+		if (E.Kind != EffectKind::Damage) continue;
+		const int Final = Scale(E.Amount + A.GearDamage, Bonus);
+		// Swap the first whole-number match of the base amount after the last swap.
+		const std::string Base = std::to_string(E.Amount);
+		size_t At = From;
+		while ((At = Text.find(Base, At)) != std::string::npos)
+		{
+			const bool DigitBefore = At > 0 && std::isdigit((unsigned char)Text[At - 1]);
+			const bool DigitAfter = At + Base.size() < Text.size() && std::isdigit((unsigned char)Text[At + Base.size()]);
+			if (!DigitBefore && !DigitAfter) break;
+			At += Base.size();
+		}
+		if (At == std::string::npos) continue;
+		const std::string Now = std::to_string(Final);
+		Text.replace(At, Base.size(), Now);
+		From = At + Now.size();
+		if (Breakdown && Final != E.Amount)
+		{
+			std::string Line = Base;
+			if (A.GearDamage) Line += " + " + std::to_string(A.GearDamage) + " gear";
+			if (Bonus) Line += std::string(Bonus > 0 ? ", +" : ", ") + std::to_string(Bonus) + "% buffs";
+			Line += " = " + Now;
+			if (!Breakdown->empty()) *Breakdown += "\n";
+			*Breakdown += Line;
+		}
+	}
+	return Text;
 }
 
 void Duel::DealRaw(int Source, int Target, int Amount, Element Elem, bool AbsorbByShields, const std::string& Label, const std::string& CardId, std::vector<DuelEvent>& Out)
