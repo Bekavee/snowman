@@ -311,7 +311,9 @@ void ASnowmanPlayerController::StageDuel(AEncounterActor* Encounter)
 	const FVector Forward = Spot.GetRotation().GetForwardVector();
 	const FVector Right = Spot.GetRotation().GetRightVector();
 	const FVector Center = Encounter->GetActorLocation() + FVector(0.f, 0.f, 70.f) - Forward * 200.f;
-	const FVector CamPos = Spot.GetLocation() - Forward * 620.f - Right * 240.f + FVector(0.f, 0.f, 360.f); // pulled back to show the whole character
+	const FVector NearPos = Spot.GetLocation() - Forward * 620.f - Right * 240.f + FVector(0.f, 0.f, 360.f);
+	constexpr float DuelZoom = 1.5f; // Branden: 50% further out than NearPos
+	const FVector CamPos = Center + (NearPos - Center) * DuelZoom;
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (ACameraActor* Cam = GetWorld()->SpawnActor<ACameraActor>(CamPos, (Center - CamPos).Rotation(), Params))
