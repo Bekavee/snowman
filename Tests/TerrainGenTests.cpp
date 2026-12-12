@@ -55,21 +55,32 @@ int main()
 		const double D = std::sqrt(E.X * E.X + E.Y * E.Y);
 		CHECK(D > 600.0 && D < 1700.0);
 		const auto& Path = Cave.Path();
-		CHECK(Path.size() > 50);
-		for (size_t I = 15; I < Path.size(); ++I)
+		CHECK(Path.size() > 8);
+		for (size_t I = 6; I < Path.size(); ++I)
 		{
 			CHECK(CG.Height(Path[I].X, Path[I].Y) > Path[I].Z + terrain::CaveLayout::Height + 3.0);
 		}
-		CHECK(Cave.InCavern(Path.back().X, Path.back().Y));
-		for (double X = -1100; X <= 1100; X += 50)
-			for (double Y = -1100; Y <= 1100; Y += 50)
+		for (double X = -2300; X <= 2300; X += 100)
+			for (double Y = -2300; Y <= 2300; Y += 100)
 			{
 				const double WX = Cave.CenterX + X, WY = Cave.CenterY + Y;
 				CHECK(Cave.CavernCeiling(WX, WY) < CG.Height(WX, WY) - 20.0);
 				CHECK(Cave.CavernCeiling(WX, WY) >= Cave.CavernFloor(WX, WY));
 			}
-		CHECK(Cave.InTunnel(Path[40].X, Path[40].Y, Path[40].Z + 5.0));
-		CHECK(!Cave.InTunnel(Path[40].X, Path[40].Y, Path[40].Z + 40.0));
+		// Arrival, castle and the causeway between them stay above the lava, with lots of headroom.
+		for (double T = 0.0; T <= 1.0; T += 0.05)
+		{
+			const double X = Cave.ArrivalX() + (Cave.CastleX() - Cave.ArrivalX()) * T;
+			CHECK(Cave.CavernFloor(X, Cave.ArrivalY()) > terrain::CaveLayout::LavaLevel + 2.0);
+			CHECK(Cave.CavernCeiling(X, Cave.ArrivalY()) - Cave.CavernFloor(X, Cave.ArrivalY()) > 150.0);
+			CHECK(Cave.OnCauseway(X, Cave.ArrivalY(), 0.0) || T == 0.0 || T >= 1.0);
+		}
+		// Huge dome over the castle, and a lava moat around its walls.
+		CHECK(Cave.CavernCeiling(Cave.CastleX(), Cave.CastleY()) - Cave.CavernFloor(Cave.CastleX(), Cave.CastleY()) > 700.0);
+		CHECK(Cave.CavernFloor(Cave.CastleX(), Cave.CastleY() + 270.0) < terrain::CaveLayout::LavaLevel);
+		CHECK(Cave.CavernFloor(Cave.CastleX() - 270.0, Cave.CastleY()) > terrain::CaveLayout::LavaLevel + 2.0); // bridge
+		CHECK(Cave.InTunnel(Path[5].X, Path[5].Y, Path[5].Z + 5.0));
+		CHECK(!Cave.InTunnel(Path[5].X, Path[5].Y, Path[5].Z + 40.0));
 	}
 
 	std::printf(Failures ? "%d failures\n" : "all terrain tests passed\n", Failures);

@@ -63,39 +63,18 @@ CaveLayout::CaveLayout(const Generator& InGen)
 		}
 	}
 
-	// Path: level for 40 m into the mountain, then down at about 17 degrees
-	// until it reaches the cavern floor.
+	// Path: a short level cave into the mountain; the portal waits at its back.
 	const double H0 = Gen.Height(EX, EY);
-	CenterX = EX + DX * (40.0 + (H0 - FloorBase) / 0.3 + 700.0);
-	CenterY = EY + DY * (40.0 + (H0 - FloorBase) / 0.3 + 700.0);
-	double X = EX, Y = EY, Z = H0, Run = 0.0;
-	Floor.push_back({ X, Y, Z });
-	for (int I = 0; I < 2000; ++I)
+	double X = EX, Y = EY;
+	for (double Run = 0.0; Run <= CaveDepth; Run += Step)
 	{
+		Floor.push_back({ X, Y, H0 });
 		X += DX * Step;
 		Y += DY * Step;
-		Run += Step;
-		if (Run > 40.0)
-		{
-			Z -= Step * 0.3;
-		}
-		const bool bInCave = InCavern(X, Y);
-		const double Bottom = bInCave ? CavernFloor(X, Y) : FloorBase;
-		if (Z <= Bottom)
-		{
-			Z = Bottom;
-			Floor.push_back({ X, Y, Z });
-			// A little more so the tunnel opens fully into the cavern.
-			for (int J = 0; J < 6; ++J)
-			{
-				X += DX * Step;
-				Y += DY * Step;
-				Floor.push_back({ X, Y, CavernFloor(X, Y) });
-			}
-			break;
-		}
-		Floor.push_back({ X, Y, Z });
 	}
+	// The cavern lies deep under the middle of the map.
+	CenterX = 0.0;
+	CenterY = 0.0;
 	MinX = MaxX = Floor[0].X;
 	MinY = MaxY = Floor[0].Y;
 	for (const V3& P : Floor)
@@ -112,17 +91,61 @@ bool CaveLayout::InCavern(double X, double Y) const
 
 double CaveLayout::CavernFloor(double X, double Y) const
 {
-	return FloorBase + Gen.Fbm(X / 300.0 + 77.0, Y / 300.0 - 41.0, 4) * 30.0 + Gen.Fbm(X / 40.0, Y / 40.0, 2) * 2.0;
+	double H = FloorBase + Gen.Fbm(X / 300.0 + 77.0, Y / 300.0 - 41.0, 4) * 45.0 + Gen.Fbm(X / 40.0, Y / 40.0, 2) * 2.5;
+	// Rivers of lava winding through the rock: narrow channels cut below the lava line.
+	const double River = std::fabs(Gen.Fbm(X / 420.0 - 600.0, Y / 420.0 + 120.0, 3));
+	H -= 40.0 * (1.0 - Smooth(0.012, 0.03, River));
+	// Rock rises toward the walls so the edges climb into crags.
+	const double EdgeDist = HalfSize - std::max(std::fabs(X - CenterX), std::fabs(Y - CenterY));
+	H += 160.0 * (1.0 - Smooth(0.0, 380.0, EdgeDist));
+
+	// Flat ground for the castle and the arrival point, and a raised causeway
+	// over the lava between them.
+	const double CD = std::sqrt((X - CastleX()) * (X - CastleX()) + (Y - CastleY()) * (Y - CastleY()));
+	const double AD = std::sqrt((X - ArrivalX()) * (X - ArrivalX()) + (Y - ArrivalY()) * (Y - ArrivalY()));
+	const double Flat = FloorBase + 8.0;
+	H = H + (Flat - H) * (1.0 - Smooth(CastleR, CastleR + 120.0, CD));
+	H = H + (Flat - H) * (1.0 - Smooth(60.0, 120.0, AD));
+	const bool bOnCauseway = OnCauseway(X, Y, 0.0);
+	if (X > ArrivalX() && X < CastleX())
+	{
+		const double Off = std::fabs(Y - ArrivalY()) - CausewayBend(X);
+		H = std::max(H, H + (Flat - 1.0 - H) * (1.0 - Smooth(CauseHalfW, CauseHalfW + 25.0, Off)));
+	}
+	// A lava moat rings the castle; the causeway bridges it on the west side.
+	if (CD > MoatInner && CD < MoatOuter && !bOnCauseway)
+	{
+		const double Edge = std::min(CD - MoatInner, MoatOuter - CD);
+		H = std::min(H, Flat - 30.0 * Smooth(0.0, 12.0, Edge));
+	}
+	return H;
+}
+
+double CaveLayout::CausewayBend(double X) const
+{
+	return Gen.Fbm(X / 200.0, 3.0, 2) * 20.0;
+}
+
+bool CaveLayout::OnCauseway(double X, double Y, double Margin) const
+{
+	return X > ArrivalX() && X < CastleX() && std::fabs(Y - ArrivalY()) - CausewayBend(X) < CauseHalfW + Margin;
 }
 
 double CaveLayout::CavernCeiling(double X, double Y) const
 {
 	const double EdgeDist = HalfSize - std::max(std::fabs(X - CenterX), std::fabs(Y - CenterY));
-	const double Wall = Smooth(0.0, 220.0, EdgeDist);
-	const double Room = 70.0 + 110.0 * (0.5 + 0.5 * Gen.Fbm(X / 500.0 - 13.0, Y / 500.0 + 9.0, 3));
-	// Stalactites: sharp spikes hanging down.
-	double Spike = Gen.Fbm(X / 22.0 + 5.0, Y / 22.0 + 3.0, 2);
-	Spike = Spike > 0.25 ? (Spike - 0.25) * 90.0 : 0.0;
+	const double Wall = Smooth(0.0, 450.0, EdgeDist);
+	double Room = 330.0 + 300.0 * (0.5 + 0.5 * Gen.Fbm(X / 700.0 - 13.0, Y / 700.0 + 9.0, 3));
+	// Stalactites: huge spikes hanging down.
+	double Spike = Gen.Fbm(X / 45.0 + 5.0, Y / 45.0 + 3.0, 2);
+	Spike = Spike > 0.25 ? (Spike - 0.25) * 400.0 : 0.0;
+	// A vast dome over the castle and a clear view down the causeway to it.
+	const double CD = std::sqrt((X - CastleX()) * (X - CastleX()) + (Y - CastleY()) * (Y - CastleY()));
+	const double Dome = 1.0 - Smooth(CastleR + 150.0, CastleR + 700.0, CD);
+	const double View = OnCauseway(X, Y, 260.0) ? 1.0 : 0.0;
+	Room = std::max(Room, 520.0);
+	Room = Room + (760.0 - Room) * Dome;
+	Spike *= (1.0 - Dome) * (1.0 - 0.85 * View);
 	const double Clear = std::max(0.0, Room * Wall - Spike * Wall);
 	return CavernFloor(X, Y) + std::max(Clear, 0.0);
 }
