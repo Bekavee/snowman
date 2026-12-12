@@ -222,6 +222,7 @@ ASnowmanWeather::ASnowmanWeather()
 	};
 	BigMoon = MakeMoon(TEXT("BigMoon"), Sphere.Object);
 	SmallMoon = MakeMoon(TEXT("SmallMoon"), Sphere.Object);
+	SkyDome = MakeMoon(TEXT("SkyDome"), Sphere.Object);
 }
 
 void ASnowmanWeather::FillBox(UInstancedStaticMeshComponent* Comp, int32 Count, float HalfSize, float Height)
@@ -243,6 +244,8 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 {
 	Terrain = InTerrain;
 	FParse::Value(FCommandLine::Get(), TEXT("NightExposure="), NightExposure);
+	FParse::Value(FCommandLine::Get(), TEXT("DayExposure="), DayExposure);
+	FParse::Value(FCommandLine::Get(), TEXT("DayAmbient="), DayAmbient);
 	Exposure = NewObject<UPostProcessComponent>(this, TEXT("Exposure"));
 	Exposure->SetupAttachment(Root);
 	Exposure->bUnbound = true;
@@ -375,17 +378,19 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 			M->SetScalarParameterValue(TEXT("Opacity"), 0.f);
 			return M;
 		};
-		StarMat = StillGlow(FLinearColor(3.f, 3.f, 3.3f));
+		StarMat = StillGlow(FLinearColor(12.f, 12.f, 14.f));
 		Stars->SetMaterial(0, StarMat);
-		BigMoonMat = StillGlow(FLinearColor(2.2f, 2.3f, 2.5f));
+		BigMoonMat = StillGlow(FLinearColor(6.f, 6.2f, 7.f));
 		BigMoon->SetMaterial(0, BigMoonMat);
-		SmallMoonMat = StillGlow(FLinearColor(1.6f, 0.9f, 2.6f));
+		SmallMoonMat = StillGlow(FLinearColor(4.5f, 2.6f, 7.f));
 		SmallMoon->SetMaterial(0, SmallMoonMat);
-		BrightStarMat = StillGlow(FLinearColor(6.f, 6.f, 7.f));
+		BrightStarMat = StillGlow(FLinearColor(25.f, 25.f, 28.f));
+		SkyDomeMat = StillGlow(FLinearColor(0.016f, 0.014f, 0.05f));
+		SkyDome->SetMaterial(0, SkyDomeMat);
 		BrightStars->SetMaterial(0, BrightStarMat);
-		NebulaVioletMat = StillGlow(FLinearColor(0.35f, 0.22f, 0.9f));
+		NebulaVioletMat = StillGlow(FLinearColor(1.0f, 0.65f, 2.6f));
 		NebulaViolet->SetMaterial(0, NebulaVioletMat);
-		NebulaPinkMat = StillGlow(FLinearColor(1.1f, 0.35f, 0.6f));
+		NebulaPinkMat = StillGlow(FLinearColor(3.2f, 1.0f, 1.8f));
 		NebulaPink->SetMaterial(0, NebulaPinkMat);
 	}
 	{
@@ -439,6 +444,9 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 		NebulaPink->AddInstances(Pink, false);
 	}
 	BigMoon->SetRelativeScale3D(FVector(MoonDistance * 0.15f / 100.f));
+	// Negative X scale flips the faces so the dome is seen from inside.
+	SkyDome->SetRelativeScale3D(FVector(-StarDistance * 2.1f / 100.f, StarDistance * 2.1f / 100.f, StarDistance * 2.1f / 100.f));
+	SkyDome->SetTranslucentSortPriority(-10);
 	SmallMoon->SetRelativeScale3D(FVector(MoonDistance * 0.07f / 100.f));
 
 	float StartHour = 20.f;
@@ -583,7 +591,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	const float Open = bUnderground ? 0.f : 1.f;
 
 	// Which zone the camera is in (soft weights).
-	float Haunted = 0.f, Bright = 0.f, Desert = 0.f;
+	float Haunted = 0.f, Bright = 0.f, Desert = 0.f, Fae = 0.f;
 	if (Terrain.IsValid() && Terrain->GetGenerator())
 	{
 		const FVector Local = (Cam - Terrain->GetActorLocation()) / 100.0;
@@ -591,6 +599,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		Haunted = bUnderground ? 0.f : static_cast<float>(ZW.Haunted);
 		Bright = bUnderground ? 0.f : static_cast<float>(ZW.Bright);
 		Desert = static_cast<float>(ZW.Desert);
+		Fae = bUnderground ? 0.f : static_cast<float>(ZW.Fae);
 	}
 	// The desert's secret lair is underground too, but it isn't the hellish cavern.
 	const bool bHell = bUnderground && Desert < 0.5f;
@@ -687,15 +696,18 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// Starlight: a cool blue-violet fill over the whole land at night.
 		Sky->GetLightComponent()->SetLightColor(FMath::Lerp(FLinearColor(0.7f, 0.78f, 1.f), FLinearColor(0.62f, 0.56f, 1.f), Night));
 		// With the fixed cubemap the night fill is a set level, not the black sky.
+		// The ambient cubemap is far brighter than the live-captured sky was, so
+		// by day it is scaled way down (it washed noon out to white).
 		const float NightFill = bFixedAmbient ? 1.6f : 1.1f;
-		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, 1.f, Day) * (1.f - 0.35f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
+		const float DayFill = bFixedAmbient ? DayAmbient : 1.f;
+		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.35f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
 	}
 
 	// Eyes adjust: open the exposure up at night and underground. Eased so a
 	// walk into a cave doesn't snap.
 	if (Exposure)
 	{
-		const float Target = NightExposure * Night * (1.f - 0.25f * Haunted) + (bUnderground ? 1.5f : 0.f);
+		const float Target = FMath::Lerp(DayExposure, NightExposure * (1.f - 0.25f * Haunted), Night) + (bUnderground ? 1.5f : 0.f);
 		ExposureNow = FMath::FInterpTo(ExposureNow, Target, DeltaSeconds, 1.5f);
 		Exposure->Settings.AutoExposureBias = ExposureNow;
 	}
@@ -721,7 +733,13 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	Wisps->SetWorldLocation(Cam - FVector(0.f, 0.f, 600.f));
 	Fireflies->SetWorldLocation(Cam - FVector(0.f, 0.f, 400.f));
 	const float WispAmt = Haunted * (0.35f + 0.65f * Night);
-	const float FlyAmt = Bright * (0.15f + 0.85f * Night);
+	// Golden fireflies in Sunmeadow, pink-violet fairy motes in the Fairy Glade.
+	const float FlyAmt = FMath::Max(Bright * (0.15f + 0.85f * Night), Fae * (0.5f + 0.5f * Night));
+	if (FireflyMat && FMath::Abs(Fae - LastFaeTint) > 0.05f)
+	{
+		LastFaeTint = Fae;
+		FireflyMat->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(FLinearColor(2.6f, 1.9f, 0.45f), FLinearColor(2.4f, 0.9f, 2.8f), Fae));
+	}
 	if (WispMat) { WispMat->SetScalarParameterValue(TEXT("Opacity"), 0.7f * WispAmt); }
 	if (FireflyMat) { FireflyMat->SetScalarParameterValue(TEXT("Opacity"), 0.9f * FlyAmt); }
 	Wisps->SetVisibility(WispAmt > 0.02f);
@@ -733,9 +751,12 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	if (BrightStarMat) { BrightStarMat->SetScalarParameterValue(TEXT("Opacity"), SkyClear); }
 	if (NebulaVioletMat) { NebulaVioletMat->SetScalarParameterValue(TEXT("Opacity"), 0.09f * SkyClear); }
 	if (NebulaPinkMat) { NebulaPinkMat->SetScalarParameterValue(TEXT("Opacity"), 0.11f * SkyClear); }
+	if (SkyDomeMat) { SkyDomeMat->SetScalarParameterValue(TEXT("Opacity"), Night); }
+	SkyDome->SetVisibility(Night > 0.01f && !bUnderground);
+	SkyDome->SetWorldLocation(Cam);
 	for (UInstancedStaticMeshComponent* SkyPart : { Stars.Get(), BrightStars.Get(), NebulaViolet.Get(), NebulaPink.Get() })
 	{
-		SkyPart->SetVisibility(SkyClear > 0.01f);
+		SkyPart->SetVisibility(SkyClear > 0.01f && !bUnderground);
 		SkyPart->SetWorldLocation(Cam);
 	}
 	const float MoonShow = Night * (1.f - 0.85f * Clouds);
@@ -774,6 +795,8 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 			FLinearColor FogC = FMath::Lerp(L.FogColor, FLinearColor(0.07f, 0.065f, 0.17f), Night);
 			FogC = FMath::Lerp(FogC, FLinearColor(0.06f, 0.05f, 0.075f), Haunted);
 			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.30f, 0.26f, 0.16f), FLinearColor(0.05f, 0.07f, 0.12f), Night), Bright);
+			// Fairy Glade: lilac mist.
+			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.22f, 0.17f, 0.30f), FLinearColor(0.09f, 0.06f, 0.18f), Night), Fae * 0.8f);
 			// Desert: warm dust haze by day, cold blue at night.
 			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.34f, 0.25f, 0.14f), FLinearColor(0.04f, 0.05f, 0.09f), Night), Desert);
 			Fog->SetFogInscatteringColor(FogC);

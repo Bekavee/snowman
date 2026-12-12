@@ -127,6 +127,7 @@ ZoneWeights Generator::Zones(double X, double Y) const
 	const double CD = std::sqrt((X - L::CityX) * (X - L::CityX) + (Y - L::CityY) * (Y - L::CityY));
 	W.City = 1.0 - Smooth(L::CityR, L::CityR * 2.1, CD);
 	W.Desert = Disc(L::DesertX, L::DesertY, L::DesertR, 0.25);
+	W.Fae = Disc(L::FaeX, L::FaeY, L::FaeR, 0.3);
 	return W;
 }
 
@@ -140,6 +141,7 @@ Zone Generator::ZoneAt(double X, double Y) const
 	if (W.Haunted > Best) { Best = W.Haunted; Z = Zone::Haunted; }
 	if (W.Bright > Best) { Best = W.Bright; Z = Zone::Bright; }
 	if (W.Desert > Best) { Best = W.Desert; Z = Zone::Desert; }
+	if (W.Fae > Best) { Best = W.Fae; Z = Zone::Fae; }
 	return Z;
 }
 
@@ -159,9 +161,9 @@ double Generator::Height(double X, double Y) const
 	const double NearSpawn = 0.25 + 0.75 * Smooth(P.SpawnRadius + 200.0, P.SpawnRadius + 1400.0, Dist);
 	const ZoneWeights Z = Zones(X, Y);
 	// Haunted forest and bright meadows are rolling lowlands; the city sits on a plateau.
-	const double Mask = MountainMask(WX, WY) * NearSpawn * (1.0 - 0.55 * Z.Haunted) * (1.0 - 0.75 * Z.Bright) * (1.0 - Z.City);
+	const double Mask = MountainMask(WX, WY) * NearSpawn * (1.0 - 0.55 * Z.Haunted) * (1.0 - 0.75 * Z.Bright) * (1.0 - Z.City) * (1.0 - 0.85 * Z.Fae);
 
-	const double Hills = Fbm(WX / 900.0, WY / 900.0, 5) * P.HillHeight * 1.6 * (1.0 - 0.35 * Z.Bright);
+	const double Hills = Fbm(WX / 900.0, WY / 900.0, 5) * P.HillHeight * 1.6 * (1.0 - 0.35 * Z.Bright) * (1.0 - 0.6 * Z.Fae);
 	const double Rough = Fbm(WX / 180.0, WY / 180.0, 3) * 14.0 * (0.6 + Mask);
 	const double Ridge = Ridged(WX / 1500.0, WY / 1500.0, 6);
 	const double Mountains = std::pow(Ridge, 1.5) * P.MountainHeight * Mask;
@@ -284,6 +286,17 @@ Rgb Generator::Color(double X, double Y, double H, double Slope) const
 		C = Mix(C, Cobble, Smooth(0.5, 0.95, Z.City));
 	}
 
+	if (Z.Fae > 0.0 && Cliff < 0.6)
+	{
+		// Fairy Glade: deep blue-green moss with violet patches and specks of
+		// bright blue and pink blossoms.
+		Rgb Moss2 = Mix(Rgb{ 0.10f, 0.30f, 0.26f }, Rgb{ 0.22f, 0.40f, 0.22f }, Smooth(0.35, 0.7, B));
+		Moss2 = Mix(Moss2, Rgb{ 0.30f, 0.20f, 0.42f }, Smooth(0.6, 0.85, A) * 0.6);
+		const double Bloom = Fbm(X / 7.0 - 1.1, Y / 7.0 + 4.4, 2);
+		const Rgb Petal = Fbm(X / 90.0 + 5.0, Y / 90.0, 2) < 0.0 ? Rgb{ 0.45f, 0.70f, 1.0f } : Rgb{ 1.0f, 0.55f, 0.85f };
+		Moss2 = Mix(Moss2, Petal, Smooth(0.28, 0.45, Bloom) * 0.8);
+		C = Mix(C, Moss2, Z.Fae * (1.0 - Cliff * 1.5) * 0.92);
+	}
 	if (Z.Desert > 0.0)
 	{
 		// Pale gold sand with ochre ripples; sandstone on mesa cliffs.

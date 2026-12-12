@@ -229,6 +229,18 @@ TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 			}
 		}
 	}
+	if (Theme == ETheme::Fae)
+	{
+		// Fairy Glade: a thorn dryad bruiser and a wild sprite caster. Cage guards
+		// (they keep the fairies locked up) are a notch tougher.
+		Enemies[0].Name = "Thorn Dryad";
+		Enemies[1].Name = "Wild Sprite";
+		if (ActorHasTag(TEXT("CageGuard")))
+		{
+			Enemies[1].Name = "Mothwing Jailer";
+			for (SnowmanDuel::Combatant& E : Enemies) { E.Hp = E.MaxHp = FMath::RoundToInt(E.MaxHp * 1.3f); E.GearDamage += 10; }
+		}
+	}
 	return Enemies;
 }
 

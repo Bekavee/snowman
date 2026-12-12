@@ -89,6 +89,11 @@ private:
 	// Bright stars, and a violet-pink star cloud band across the night sky.
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> BrightStars;
+	// Deep blue-violet backdrop behind the stars at night (the atmosphere is black).
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> SkyDome;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SkyDomeMat;
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> NebulaViolet;
 	UPROPERTY()
@@ -134,7 +139,10 @@ private:
 	float NightExposure = 3.2f;   // extra stops at full night (-NightExposure=)
 	float ExposureNow = 0.f;
 	bool bFixedAmbient = false;  // sky light uses a fixed ambient cubemap
+	float DayAmbient = 0.2f;     // sky light scale by day with the fixed cubemap (-DayAmbient=)
+	float DayExposure = -0.7f;   // exposure bias at noon (-DayExposure=)
 	bool bCloudsShown = true;
+	float LastFaeTint = -1.f;
 	TArray<TWeakObjectPtr<AActor>> CloudActors; // the template's volumetric cloud layer
 	float Hour = 20.f;
 	float DayMinutes = 20.f; // Branden: 20 minute days

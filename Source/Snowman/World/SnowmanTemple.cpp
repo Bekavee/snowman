@@ -16,7 +16,7 @@
 namespace
 {
 enum class ETempleShape : uint8 { Cube, Cylinder, Cone, Sphere, Count };
-enum class ETempleSurface : uint8 { Sandstone, DarkStone, Gold, Wood, FlameWarm, FlameGhost, Count };
+enum class ETempleSurface : uint8 { Sandstone, DarkStone, Gold, Wood, Lapis, Red, Teal, Cloth, Clay, FlameWarm, FlameGhost, Count };
 
 struct FTempleSurfaceInfo
 {
@@ -29,6 +29,11 @@ const FTempleSurfaceInfo TempleSurfaces[] = {
 	{ TEXT("sandstone"), 350.f, FLinearColor(0.28f, 0.22f, 0.17f) },
 	{ nullptr, 100.f, FLinearColor(0.95f, 0.68f, 0.22f) },
 	{ TEXT("wood"), 200.f, FLinearColor(0.30f, 0.20f, 0.12f) },
+	{ nullptr, 100.f, FLinearColor(0.07f, 0.16f, 0.45f) },   // lapis paint
+	{ nullptr, 100.f, FLinearColor(0.50f, 0.11f, 0.07f) },   // red ochre paint
+	{ nullptr, 100.f, FLinearColor(0.10f, 0.42f, 0.40f) },   // turquoise paint
+	{ nullptr, 100.f, FLinearColor(0.55f, 0.07f, 0.06f) },   // crimson banners
+	{ nullptr, 100.f, FLinearColor(0.52f, 0.30f, 0.17f) },   // clay pottery
 	{ nullptr, 100.f, FLinearColor(3.0f, 1.2f, 0.3f) },
 	{ nullptr, 100.f, FLinearColor(0.4f, 2.2f, 1.4f) },
 };
@@ -288,6 +293,130 @@ void ASnowmanTemple::Build(const ASnowmanTerrain& Terrain)
 		AddLight(W(HX, HY, LF + 4.0), FLinearColor(1.f, 0.75f, 0.3f), 25.f, 1500.f, false);
 	}
 	LairBoss = W(CX + 3.0, 0.0, LF + 0.05);
+
+	// --- Color and detail: painted bands, gilded trim, banners, statues,
+	// pottery, a floor inlay and fallen ruins around the court.
+	{
+		const double O = HH + 0.12; // just proud of the outer wall faces
+		for (const TPair<double, ETempleSurface>& Band : { TPair<double, ETempleSurface>(Top - 2.0, ETempleSurface::Lapis), TPair<double, ETempleSurface>(Top - 3.2, ETempleSurface::Red), TPair<double, ETempleSurface>(Top - 3.6, ETempleSurface::Gold) })
+		{
+			const double Z0 = Band.Key, Z1 = Band.Key + (Band.Value == ETempleSurface::Gold ? 0.4 : 1.2);
+			Box(Band.Value, -O, O, O - 0.3, O, Z0, Z1);
+			Box(Band.Value, -O, O, -O, -O + 0.3, Z0, Z1);
+			Box(Band.Value, -O, -O + 0.3, -O, O, Z0, Z1);
+			Box(Band.Value, O - 0.3, O, 4.6, O, Z0, Z1);
+			Box(Band.Value, O - 0.3, O, -O, -4.6, Z0, Z1);
+		}
+		// Gilded trim on every tier edge, turquoise on the roof edge.
+		Box(ETempleSurface::Teal, -HH - 2.1, HH + 2.1, -HH - 2.1, HH + 2.1, Top + 1.7, Top + 2.1);
+		double TrimZ = Top + 2.0;
+		for (const double Half : { 23.0, 17.0, 11.0 })
+		{
+			TrimZ += 4.0;
+			Box(ETempleSurface::Gold, -Half - 0.1, Half + 0.1, -Half - 0.1, Half + 0.1, TrimZ - 0.35, TrimZ);
+		}
+		// Door frame: gold posts and a lapis lintel with a gold sun disc.
+		Box(ETempleSurface::Gold, HH, HH + 0.4, 4.5, 5.5, BT, BT + 10.5);
+		Box(ETempleSurface::Gold, HH, HH + 0.4, -5.5, -4.5, BT, BT + 10.5);
+		Box(ETempleSurface::Lapis, HH, HH + 0.4, -5.5, 5.5, BT + 10.0, BT + 12.0);
+		Add(ETempleShape::Cylinder, ETempleSurface::Gold, FTransform(Facing + FRotator(90.0, 0.0, 0.0), W(HH + 0.5, 0.0, BT + 13.6), FVector(2.4, 2.4, 0.2)));
+		// Column capitals and bases.
+		for (const double Y : { -18.0, -12.0, -6.0, 6.0, 12.0, 18.0 })
+		{
+			Column(ETempleSurface::Teal, 33.0, Y, Top - 1.4, Top, 3.0);
+			Column(ETempleSurface::Gold, 33.0, Y, Top - 1.8, Top - 1.4, 2.6);
+			Column(ETempleSurface::Red, 33.0, Y, BT, BT + 0.8, 2.8);
+		}
+		for (const double X : { -15.0, -5.0, 5.0, 15.0 })
+		{
+			for (const double Y : { -19.0, 19.0 })
+			{
+				Column(ETempleSurface::Teal, X, Y, Top - 1.4, Top, 3.2);
+				Column(ETempleSurface::Red, X, Y, BT, BT + 0.8, 3.0);
+			}
+		}
+		// Long crimson banners on the front wall and inside the hall.
+		for (const double Y : { -13.0, 13.0, -22.0, 22.0 })
+		{
+			Box(ETempleSurface::Cloth, HH + 0.15, HH + 0.3, Y - 1.5, Y + 1.5, Top - 12.0, Top - 4.0);
+			Box(ETempleSurface::Gold, HH + 0.15, HH + 0.35, Y - 1.6, Y + 1.6, Top - 4.0, Top - 3.7);
+		}
+		for (const double X : { -14.0, -2.0, 10.0 })
+		{
+			Box(ETempleSurface::Cloth, X - 1.2, X + 1.2, HH - HT - 0.15, HH - HT, Top - 11.0, Top - 2.0);
+			Box(ETempleSurface::Cloth, X - 1.2, X + 1.2, -HH + HT, -HH + HT + 0.15, Top - 11.0, Top - 2.0);
+		}
+		// Floor inlay under the hall's fight: gold ring, lapis field, red star.
+		Column(ETempleSurface::Gold, 5.0, 0.0, BT, BT + 0.03, 20.0);
+		Column(ETempleSurface::Lapis, 5.0, 0.0, BT, BT + 0.05, 18.4);
+		for (int32 I = 0; I < 4; ++I)
+		{
+			Add(ETempleShape::Cube, ETempleSurface::Red, FTransform(Facing + FRotator(0.0, 45.0 * I, 0.0), W(5.0, 0.0, BT + 0.06), FVector(15.0, 1.2, 0.04)));
+		}
+		// Guardian statues either side of the stairs: plinth, robed body, head, gold crown.
+		for (const double Side : { -11.5, 11.5 })
+		{
+			const double SX = BH + 7.0;
+			Box(ETempleSurface::Sandstone, SX - 2.0, SX + 2.0, Side - 2.0, Side + 2.0, -1.0, 2.0);
+			Box(ETempleSurface::Sandstone, SX - 1.0, SX + 1.0, Side - 1.4, Side + 1.4, 2.0, 7.5);
+			Box(ETempleSurface::Lapis, SX + 0.95, SX + 1.05, Side - 1.2, Side + 1.2, 5.0, 7.3);
+			Add(ETempleShape::Sphere, ETempleSurface::Sandstone, FTransform(Facing, W(SX, Side, 8.4), FVector(1.6, 1.5, 1.9)));
+			Add(ETempleShape::Cone, ETempleSurface::Gold, FTransform(Facing, W(SX, Side, 10.0), FVector(1.5, 1.5, 1.6)));
+		}
+		// Pottery: urns by the stairs, in the hall corners and in the lair.
+		auto Urn = [&](double X, double Y, double Z, double S)
+		{
+			Add(ETempleShape::Sphere, ETempleSurface::Clay, FTransform(Facing, W(X, Y, Z + 0.45 * S), FVector(0.9 * S, 0.9 * S, 1.0 * S)));
+			Column(ETempleSurface::Clay, X, Y, Z + 0.8 * S, Z + 1.25 * S, 0.45 * S);
+			Column(ETempleSurface::Red, X, Y, Z + 0.35 * S, Z + 0.5 * S, 0.93 * S);
+		};
+		for (const double Y : { -9.5, 9.5 })
+		{
+			Urn(BH + 1.5, Y, BT, 1.2);
+			Urn(BH + 3.0, Y * 1.1, 0.0, 1.0);
+		}
+		for (const double X : { -22.0, 22.0 })
+		{
+			for (const double Y : { -22.0, 22.0 })
+			{
+				Urn(X, Y, BT, 1.4);
+				Urn(X + (X > 0 ? -1.6 : 1.6), Y, BT, 0.9);
+			}
+		}
+		// Fallen ruins in the sand around the court.
+		FRandomStream Ruin(4711);
+		for (int32 I = 0; I < 14; ++I)
+		{
+			const double A = Ruin.FRandRange(0.f, 2.f * PI), R = Ruin.FRandRange(58.f, 78.f);
+			const double X = FMath::Cos(A) * R, Y = FMath::Sin(A) * R;
+			if (X > 40.0 && FMath::Abs(Y) < 20.0) continue; // keep the approach clear
+			if (I % 2 == 0)
+			{
+				Column(ETempleSurface::Sandstone, X, Y, -1.0, Ruin.FRandRange(2.f, 7.f), 2.2);
+			}
+			else
+			{
+				Add(ETempleShape::Cylinder, ETempleSurface::Sandstone, FTransform(Facing + FRotator(0.0, Ruin.FRandRange(0.f, 180.f), 90.0), W(X, Y, 0.6), FVector(2.0, 2.0, Ruin.FRandRange(4.f, 8.f))));
+			}
+		}
+		// Lair: turquoise inlay lines on the walls and gold on the pillars.
+		const double LXc = TL::LairCenterX();
+		Box(ETempleSurface::FlameGhost, LXc - TL::LairHalf + 0.05, LXc - TL::LairHalf + 0.15, -TL::LairHalf, TL::LairHalf, TL::LairFloor + 6.0, TL::LairFloor + 6.25);
+		Box(ETempleSurface::FlameGhost, LXc - TL::LairHalf, LXc + TL::LairHalf, TL::LairHalf - 0.15, TL::LairHalf - 0.05, TL::LairFloor + 6.0, TL::LairFloor + 6.25);
+		Box(ETempleSurface::FlameGhost, LXc - TL::LairHalf, LXc + TL::LairHalf, -TL::LairHalf + 0.05, -TL::LairHalf + 0.15, TL::LairFloor + 6.0, TL::LairFloor + 6.25);
+		for (const double PX : { -15.0, 15.0 })
+		{
+			for (const double PY : { -15.0, 15.0 })
+			{
+				Column(ETempleSurface::Gold, LXc + PX, PY, TL::LairFloor + TL::LairHeight - 1.2, TL::LairFloor + TL::LairHeight, 3.6);
+				Column(ETempleSurface::Lapis, LXc + PX, PY, TL::LairFloor, TL::LairFloor + 1.0, 3.4);
+			}
+		}
+		for (const double Y : { -8.0, 8.0 })
+		{
+			Urn(LXc - 18.0, Y, TL::LairFloor, 1.3);
+		}
+	}
 
 	// --- Turn the pieces into instanced meshes.
 	for (TPair<int32, TArray<FTransform>>& It : Pieces)
