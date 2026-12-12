@@ -5,6 +5,8 @@
 #include "SnowmanFloatingIsland.h"
 #include "SnowmanUnderworld.h"
 #include "SnowmanScatter.h"
+#include "SnowmanCity.h"
+#include "SnowmanLamps.h"
 #include "CaveLayout.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -67,10 +69,25 @@ void ASnowmanWorldGameMode::StartPlay()
 			Under->Build(*Terrain->GetGenerator(), *Terrain->GetCave());
 		}
 	}
+	// The city hub.
+	ASnowmanCity* City = Terrain ? GetWorld()->SpawnActor<ASnowmanCity>(FVector::ZeroVector, FRotator::ZeroRotator) : nullptr;
+	if (City)
+	{
+		City->Build(*Terrain);
+	}
 	TuneSkyAndFog();
-	if (ASnowmanWeather* Weather = GetWorld()->SpawnActor<ASnowmanWeather>(FVector::ZeroVector, FRotator::ZeroRotator))
+	ASnowmanWeather* Weather = GetWorld()->SpawnActor<ASnowmanWeather>(FVector::ZeroVector, FRotator::ZeroRotator);
+	if (Weather)
 	{
 		Weather->Init(Terrain);
+	}
+	// Lanterns, campfires and street lamps for the nights.
+	if (Terrain)
+	{
+		if (ASnowmanLamps* Lamps = GetWorld()->SpawnActor<ASnowmanLamps>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Lamps->Build(*Terrain, City, Weather);
+		}
 	}
 	Super::StartPlay();
 	PlacePlayers();
@@ -111,6 +128,15 @@ void ASnowmanWorldGameMode::SetupNavigation()
 		}
 	}
 	Places.Add({ TEXT("Floating Island"), FVector(260000.f, -190000.f, 112000.f), FLinearColor(0.55f, 0.8f, 1.f), false });
+	if (Terrain && Terrain->GetGenerator())
+	{
+		using ZL = terrain::ZoneLayout;
+		auto At = [this](double XM, double YM, double UpM) { return FVector(XM * 100.0, YM * 100.0, Terrain->GroundZ(XM * 100.0, YM * 100.0) + UpM * 100.0); };
+		Places.Add({ TEXT("City"), At(ZL::CityX, ZL::CityY, 20.0), FLinearColor(1.f, 0.85f, 0.45f), false });
+		Places.Add({ TEXT("Wyvern Peak"), At(ZL::PeakX, ZL::PeakY, 10.0), FLinearColor(1.f, 0.4f, 0.3f), false });
+		Places.Add({ TEXT("Haunted Forest"), At(ZL::HauntedX, ZL::HauntedY, 10.0), FLinearColor(0.6f, 1.f, 0.75f), false });
+		Places.Add({ TEXT("Sunmeadow"), At(ZL::BrightX, ZL::BrightY, 10.0), FLinearColor(1.f, 0.95f, 0.5f), false });
+	}
 	Places.Add({ TEXT("Start camp"), FVector(0.f, 0.f, 200.f), FLinearColor(0.95f, 0.95f, 0.85f), false });
 
 	Nav = MakeShared<FNavState>();

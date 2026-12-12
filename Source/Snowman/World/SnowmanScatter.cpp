@@ -97,6 +97,10 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 				{
 					continue; // lakes and the start meadow stay clear
 				}
+				if (Gen->Zones(JX, JY).City > 0.15)
+				{
+					continue; // the city plateau has its own buildings
+				}
 				if (Cave && (Cave->InTunnel(JX, JY, H, -12.0) || Cave->InTunnel(JX, JY, H - 6.0, -12.0)))
 				{
 					continue; // keep the cave mouth open

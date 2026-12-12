@@ -13,7 +13,16 @@ $slots = [ordered]@{
   "rock"  = @("aerial_rocks_02", "rocky_terrain_02", "rock_face", "cliff_side")
   "snow"  = @("snow_02", "snow_field_aerial", "snow_03")
   "ash"   = @("burned_ground_01", "aerial_ground_rock", "dry_ground_rocks", "rocky_terrain_02")
+  # City buildings
+  "stonewall" = @("castle_wall_slates", "medieval_blocks_02", "stone_wall", "castle_brick_02_red")
+  "plaster"   = @("plastered_wall", "white_plaster_02", "painted_plaster_wall", "plastered_stone_wall")
+  "roof"      = @("roof_tiles_14", "clay_roof_tiles", "roof_09", "red_slate_roof_tiles_01")
+  "wood"      = @("wood_planks", "brown_planks_03", "old_planks_02", "weathered_planks")
+  "cobble"    = @("cobblestone_floor_01", "cobblestone_05", "cobblestone_floor_08", "cobblestone_pavement")
 }
+# Keyword fallback: if none of the named slugs exist, take the first texture whose name matches.
+$keywords = @{ "grass" = "forest|ground"; "rock" = "rock|cliff"; "snow" = "snow"; "ash" = "burn|ash|dry"; "stonewall" = "castle|stone_wall|blocks"; "plaster" = "plaster"; "roof" = "roof"; "wood" = "plank"; "cobble" = "cobble" }
+try { $allTex = Invoke-RestMethod -Headers @{ "User-Agent" = "snowman-prototype-asset-fetch" } -Uri "https://api.polyhaven.com/assets?t=textures" } catch { $allTex = $null }
 
 $credits = @("World ground textures - all from Poly Haven (https://polyhaven.com), license CC0 1.0.", "")
 foreach ($slot in $slots.Keys) {
@@ -31,6 +40,18 @@ foreach ($slot in $slots.Keys) {
       break
     } catch {
       Write-Host "skip $slot <- $slug : $($_.Exception.Message)"
+    }
+  }
+  if (-not $done -and $allTex) {
+    $match = $allTex.PSObject.Properties.Name | Where-Object { $_ -match $keywords[$slot] } | Select-Object -First 1
+    if ($match) {
+      try {
+        $files = Invoke-RestMethod -Headers $headers -Uri "https://api.polyhaven.com/files/$match"
+        Invoke-WebRequest -Headers $headers -Uri $files.Diffuse."2k".jpg.url -OutFile (Join-Path $out "$($slot)_diff.jpg")
+        Write-Host "OK   $slot <- $match (keyword match)"
+        $credits += "$($slot)_diff.jpg: $match  https://polyhaven.com/a/$match"
+        $done = $true
+      } catch { Write-Host "skip $slot <- $match : $($_.Exception.Message)" }
     }
   }
   if (-not $done) { Write-Host "FAIL $slot : no candidate downloaded" }
