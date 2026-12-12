@@ -49,6 +49,7 @@ private:
 	FVector CastPointOf(int32 CombatantIndex) const;
 	SnowmanVisuals::EWeapon WeaponFor(int32 CombatantIndex) const;
 	void SpawnAuras();
+	void UpdateHover();
 	void SyncAura(int32 CombatantIndex);
 	void ClearAuras();
 	void SpawnFirstEncounter();

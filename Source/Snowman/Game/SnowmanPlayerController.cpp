@@ -71,6 +71,7 @@ void ASnowmanPlayerController::PlayerTick(float DeltaTime)
 	if (Session.IsValid())
 	{
 		Session->Tick(DeltaTime);
+		UpdateHover();
 		// Between rounds, show exactly what's on everyone.
 		if (Session->IsPlanning() || Session->IsFinished())
 		{
@@ -455,6 +456,36 @@ SnowmanVisuals::EWeapon ASnowmanPlayerController::WeaponFor(int32 CombatantIndex
 	return SnowmanVisuals::EWeapon::Common;
 }
 
+void ASnowmanPlayerController::UpdateHover()
+{
+	// Which fighter is under the mouse? Project each body to the screen and
+	// test the cursor against a box from their feet to the top of their head.
+	int32 Best = INDEX_NONE;
+	TSharedPtr<SWidget> ViewportWidget = (GEngine && GEngine->GameViewport) ? GEngine->GameViewport->GetGameViewportWidget() : nullptr;
+	if (ViewportWidget.IsValid())
+	{
+		const FGeometry Geo = ViewportWidget->GetTickSpaceGeometry();
+		const FVector2D Mouse = Geo.AbsoluteToLocal(FSlateApplication::Get().GetCursorPos()) * Geo.Scale;
+		float BestDist = TNumericLimits<float>::Max();
+		const int32 Count = (int32)Session->GetDuel().GetCombatants().size();
+		for (int32 i = 0; i < Count; ++i)
+		{
+			const USkeletalMeshComponent* Body = FigureFor(i);
+			if (!Body) continue;
+			const FVector Feet = Body->GetComponentLocation();
+			const FVector Head = Feet + FVector(0.f, 0.f, 185.f * Body->GetComponentScale().Z);
+			FVector2D F, H;
+			if (!ProjectWorldLocationToScreen(Feet, F) || !ProjectWorldLocationToScreen(Head, H)) continue;
+			const float HalfWidth = FMath::Max(40.f, FMath::Abs(F.Y - H.Y) * 0.3f);
+			const float CenterX = (F.X + H.X) * 0.5f;
+			if (Mouse.Y < H.Y - 20.f || Mouse.Y > F.Y + 10.f || FMath::Abs(Mouse.X - CenterX) > HalfWidth) continue;
+			const float Dist = FMath::Abs(Mouse.X - CenterX);
+			if (Dist < BestDist) { BestDist = Dist; Best = i; }
+		}
+	}
+	Session->SetHover(Best);
+}
+
 void ASnowmanPlayerController::SpawnAuras()
 {
 	ClearAuras();
@@ -507,6 +538,7 @@ void ASnowmanPlayerController::SyncAura(int32 CombatantIndex)
 		Look.bHex = C.NegativeAura.has_value();
 		Look.bBlessing = C.PositiveAura.has_value();
 		Look.bStun = C.Stunned;
+		Look.Tags = DescribeStatus(C, false);
 	}
 	Aura->SetLook(Look);
 }

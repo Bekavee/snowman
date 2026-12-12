@@ -1,6 +1,9 @@
 #include "SpellFx.h"
 
 #include "Components/PointLightComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -1316,6 +1319,12 @@ AStatusAura::AStatusAura()
 	PrimaryActorTick.bCanEverTick = true;
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;
+	TagText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Tags"));
+	TagText->SetupAttachment(Root);
+	TagText->SetHorizontalAlignment(EHTA_Center);
+	TagText->SetVerticalAlignment(EVRTA_TextBottom);
+	TagText->SetWorldSize(22.f);
+	TagText->SetTextRenderColor(FColor(255, 225, 150));
 }
 
 int32 AStatusAura::Add(EShape Shape, const FLinearColor& C, float Strength)
@@ -1366,6 +1375,8 @@ void AStatusAura::SetLook(const FStatusLook& Look)
 	for (int32 P : Flames) Parts[P]->SetVisibility(Look.bBurn);
 	for (int32 P : HexRing) Parts[P]->SetVisibility(Look.bHex);
 	for (int32 P : Stars) Parts[P]->SetVisibility(Look.bStun);
+	TagText->SetText(FText::FromString(Look.Tags));
+	TagText->SetVisibility(!Look.Tags.IsEmpty());
 }
 
 void AStatusAura::Tick(float DeltaSeconds)
@@ -1411,6 +1422,15 @@ void AStatusAura::Tick(float DeltaSeconds)
 		const float H = 0.45f + 0.25f * FMath::Sin(Age * 17.f + i * 2.3f);
 		Parts[Flames[i]]->SetRelativeLocation(FVector(FMath::Cos(A) * 40.f * Width, FMath::Sin(A) * 40.f * Width, H * 50.f + Height * 0.15f * (i % 2)));
 		Parts[Flames[i]]->SetRelativeScale3D(FVector(0.18f, 0.18f, H));
+	}
+	TagText->SetRelativeLocation(FVector(0.f, 0.f, Height + 70.f));
+	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		if (PC->PlayerCameraManager)
+		{
+			const FVector ToCam = PC->PlayerCameraManager->GetCameraLocation() - TagText->GetComponentLocation();
+			TagText->SetWorldRotation(FRotator(0.f, ToCam.Rotation().Yaw, 0.f));
+		}
 	}
 	for (int32 i = 0; i < Stars.Num(); ++i)
 	{

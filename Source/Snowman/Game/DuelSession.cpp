@@ -228,3 +228,35 @@ void FDuelSession::Submit(const Choice& InChoice)
 	bPlayingBack = true;
 	++Version;
 }
+
+FString DescribeStatus(const SnowmanDuel::Combatant& C, bool bLong)
+{
+	using namespace SnowmanDuel;
+	auto S = [](const std::string& X) { return FString(UTF8_TO_TCHAR(X.c_str())); };
+	auto Elem = [](Element E) { return E == Element::Neutral ? FString() : FString(UTF8_TO_TCHAR(ElementName(E))) + TEXT(" "); };
+	TArray<FString> Lines;
+	if (C.Stunned) Lines.Add(bLong ? FString(TEXT("Stunned: skips the next turn.")) : FString(TEXT("STUN")));
+	for (const Shield& X : C.Shields)
+		Lines.Add(bLong ? FString::Printf(TEXT("%s: shield absorbs %d more %sdamage."), *S(X.Name), X.Amount, *Elem(X.Filter)) : FString::Printf(TEXT("Shield %d"), X.Amount));
+	for (const Modifier& X : C.Buffs)
+		Lines.Add(bLong ? FString::Printf(TEXT("%s: next %shit deals +%d%%."), *S(X.Name), *Elem(X.Filter), X.Percent) : FString::Printf(TEXT("+%d%% %s"), X.Percent, *Elem(X.Filter).TrimEnd()));
+	for (const Modifier& X : C.Weaknesses)
+		Lines.Add(bLong ? FString::Printf(TEXT("%s: takes +%d%% from the next %shit."), *S(X.Name), X.Percent, *Elem(X.Filter)) : FString::Printf(TEXT("Weak %d%%"), X.Percent));
+	for (const Burn& X : C.Burns)
+		Lines.Add(bLong ? FString::Printf(TEXT("%s: burning for %d a round, %d round(s) left%s."), *S(X.Name), X.Damage, X.RoundsLeft, X.Growth ? *FString::Printf(TEXT(", +%d each round"), X.Growth) : TEXT(""))
+			: FString::Printf(TEXT("Burn %d x%d"), X.Damage, X.RoundsLeft));
+	if (C.PositiveAura)
+		Lines.Add(bLong ? FString::Printf(TEXT("%s: aura, %d round(s) left."), *S(C.PositiveAura->Name), C.PositiveAura->RoundsLeft) : S(C.PositiveAura->Name));
+	if (C.NegativeAura)
+		Lines.Add(bLong ? FString::Printf(TEXT("%s: takes +%d%% damage from every hit, %d round(s) left."), *S(C.NegativeAura->Name), FMath::Abs(C.NegativeAura->Percent), C.NegativeAura->RoundsLeft)
+			: FString::Printf(TEXT("Hex %d"), C.NegativeAura->RoundsLeft));
+	if (bLong)
+	{
+		if (!C.RelicArmor.empty())
+			Lines.Add(FString::Printf(TEXT("Relic: %s. %s"), UTF8_TO_TCHAR(RelicArmorName(C.RelicArmor)), UTF8_TO_TCHAR(RelicArmorText(C.RelicArmor))));
+		const FString Head = FString::Printf(TEXT("%s   %d / %d HP"), *S(C.Name), C.Hp, C.MaxHp);
+		if (Lines.Num() == 0) Lines.Add(TEXT("No effects."));
+		return Head + TEXT("\n") + FString::Join(Lines, TEXT("\n"));
+	}
+	return FString::Join(Lines, TEXT("  "));
+}

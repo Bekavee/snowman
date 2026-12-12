@@ -157,12 +157,12 @@ void AEncounterActor::BuildCircle()
 				FVector(Seg / 100.f * 1.04f, Width, 0.02f), Color, Strength);
 		}
 	};
-	RingOf(CircleRoot, FVector::ZeroVector, 600.f, 90, 0.09f, Ice, 3.f);
-	RingOf(CircleRoot, FVector::ZeroVector, 530.f, 72, 0.04f, Pale, 2.f);
+	RingOf(CircleRoot, FVector::ZeroVector, 740.f, 110, 0.09f, Ice, 3.f);
+	RingOf(CircleRoot, FVector::ZeroVector, 660.f, 90, 0.04f, Pale, 2.f);
 	for (int32 i = 0; i < 16; ++i)
 	{
 		const float A = 2.f * PI * i / 16;
-		CirclePart(RuneRing, FVector(FMath::Cos(A) * 565.f, FMath::Sin(A) * 565.f, 0.f), FMath::RadiansToDegrees(A) + 45.f,
+		CirclePart(RuneRing, FVector(FMath::Cos(A) * 700.f, FMath::Sin(A) * 700.f, 0.f), FMath::RadiansToDegrees(A) + 45.f,
 			FVector(0.2f, 0.2f, 0.02f), Pale, 4.f);
 	}
 	// Six-pointed star: two triangles.
@@ -172,8 +172,8 @@ void AEncounterActor::BuildCircle()
 		{
 			const float A0 = FMath::DegreesToRadians(90.f + t * 60.f + k * 120.f);
 			const float A1 = FMath::DegreesToRadians(90.f + t * 60.f + (k + 1) * 120.f);
-			const FVector V0(FMath::Cos(A0) * 220.f, FMath::Sin(A0) * 220.f, 0.f);
-			const FVector V1(FMath::Cos(A1) * 220.f, FMath::Sin(A1) * 220.f, 0.f);
+			const FVector V0(FMath::Cos(A0) * 280.f, FMath::Sin(A0) * 280.f, 0.f);
+			const FVector V1(FMath::Cos(A1) * 280.f, FMath::Sin(A1) * 280.f, 0.f);
 			CirclePart(RuneRing, (V0 + V1) * 0.5f, (V1 - V0).Rotation().Yaw, FVector(FVector::Dist(V0, V1) / 100.f, 0.04f, 0.02f), Ice, 2.f);
 		}
 	}

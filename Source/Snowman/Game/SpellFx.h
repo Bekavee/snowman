@@ -162,6 +162,7 @@ struct FStatusLook
 	bool bHex = false;
 	bool bBlessing = false;
 	bool bStun = false;
+	FString Tags; // short text shown over their head
 };
 
 UCLASS()
@@ -187,6 +188,9 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> Mats;
+
+	UPROPERTY()
+	TObjectPtr<class UTextRenderComponent> TagText;
 
 	TWeakObjectPtr<USkeletalMeshComponent> Body;
 	FStatusLook Current;

@@ -18,6 +18,10 @@ public:
 	void CancelTargeting();
 	void Pass();
 
+	// Which fighter the mouse is over in the 3D view (INDEX_NONE for none).
+	void SetHover(int32 Index) { HoverIndex = Index; }
+	int32 GetHover() const { return HoverIndex; }
+
 	// What the screen shows.
 	const SnowmanDuel::Duel& GetDuel() const { return Duel; }
 	int32 GetPlayerIndex() const { return PlayerIndex; }
@@ -67,4 +71,10 @@ private:
 	FString SpotlightCard;
 	int32 SpotlightCaster = INDEX_NONE;
 	float SpotlightAge = 0.f;
+
+	int32 HoverIndex = INDEX_NONE;
 };
+
+// Everything on a fighter, in plain words. Short: one compact line of tags for
+// above their head. Long: one line per effect, for the hover box.
+FString DescribeStatus(const SnowmanDuel::Combatant& C, bool bLong);

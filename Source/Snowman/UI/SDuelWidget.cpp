@@ -229,7 +229,10 @@ void SDuelWidget::Rebuild()
 	{
 		if (D.Get(i).Side == Team::Enemies)
 		{
-			Enemies->AddSlot().AutoWidth().Padding(8.f, 0.f)[MakeCombatantPanel(i)];
+			Enemies->AddSlot().AutoWidth().Padding(8.f, 0.f)
+			[
+				SNew(SBox).ToolTipText(FText::FromString(DescribeStatus(D.Get(i), true)))[MakeCombatantPanel(i)]
+			];
 		}
 	}
 
@@ -245,6 +248,7 @@ void SDuelWidget::Rebuild()
 	}
 
 	TWeakPtr<FDuelSession> Weak = Session;
+	TWeakPtr<SDuelWidget> WeakSelf = SharedThis(this);
 	const FString GlobalText = D.GetGlobal()
 		? FString::Printf(TEXT("Global: %s (+%d%% %s)"), *Str(D.GetGlobal()->Name), D.GetGlobal()->Percent, UTF8_TO_TCHAR(ElementName(D.GetGlobal()->Filter)))
 		: FString(TEXT("Global: none"));
@@ -298,12 +302,46 @@ void SDuelWidget::Rebuild()
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 16.f)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 8.f)[MakePlayerBar()]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 8.f)[SNew(SBox).ToolTipText(FText::FromString(DescribeStatus(D.Get(S->GetPlayerIndex()), true)))[MakePlayerBar()]]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Hand]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
 			MakeResult()
+		]
+		// Hover box: what's on the fighter under the mouse in the 3D view.
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
+		[
+			SNew(SBox)
+			.Visibility_Lambda([Weak]()
+			{
+				TSharedPtr<FDuelSession> P = Weak.Pin();
+				return (P.IsValid() && P->GetHover() != INDEX_NONE) ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+			})
+			.RenderTransform_Lambda([WeakSelf]() -> TOptional<FSlateRenderTransform>
+			{
+				TSharedPtr<SDuelWidget> Me = WeakSelf.Pin();
+				if (!Me.IsValid()) return FSlateRenderTransform();
+				const FVector2D Local = Me->GetTickSpaceGeometry().AbsoluteToLocal(FSlateApplication::Get().GetCursorPos());
+				return FSlateRenderTransform(Local + FVector2D(22.f, 18.f));
+			})
+			[
+				SNew(SBorder)
+				.BorderImage(White())
+				.BorderBackgroundColor(FLinearColor(0.02f, 0.03f, 0.06f, 0.92f))
+				.Padding(12.f)
+				[
+					SNew(STextBlock)
+					.Font(Font(13.f, true))
+					.ColorAndOpacity(FLinearColor(1.f, 0.92f, 0.7f))
+					.Text_Lambda([Weak]()
+					{
+						TSharedPtr<FDuelSession> P = Weak.Pin();
+						if (!P.IsValid() || P->GetHover() == INDEX_NONE) return FText::GetEmpty();
+						return FText::FromString(DescribeStatus(P->GetDuel().Get(P->GetHover()), true));
+					})
+				]
+			]
 		]);
 }
 
