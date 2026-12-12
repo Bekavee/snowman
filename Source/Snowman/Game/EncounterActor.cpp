@@ -57,6 +57,7 @@ AEncounterActor::AEncounterActor()
 		Glow->SetIntensity(2500.f);
 		Glow->SetAttenuationRadius(260.f);
 		Glow->SetCastShadows(false);
+		Glow->SetVolumetricScatteringIntensity(0.2f);
 		return Glow;
 	};
 	BruteGlow = MakeGlow(TEXT("BruteGlow"), BruteBody);
@@ -72,6 +73,7 @@ AEncounterActor::AEncounterActor()
 	ArenaLight->SetSourceRadius(300.f);
 	ArenaLight->SetLightColor(FLinearColor(1.f, 0.93f, 0.82f));
 	ArenaLight->SetCastShadows(false);
+	ArenaLight->SetVolumetricScatteringIntensity(0.f);
 
 	// Fill light from the camera side, so the enemies' faces (they face the
 	// center, toward the camera) are lit and not silhouettes.
@@ -84,6 +86,7 @@ AEncounterActor::AEncounterActor()
 	FillLight->SetSourceRadius(200.f);
 	FillLight->SetLightColor(FLinearColor(0.85f, 0.9f, 1.f));
 	FillLight->SetCastShadows(false);
+	FillLight->SetVolumetricScatteringIntensity(0.f);
 
 
 	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
