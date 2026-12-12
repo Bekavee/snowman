@@ -11,8 +11,8 @@
 
 namespace
 {
-enum class EFloraShape : uint8 { Cylinder, Cone, Sphere, Count };
-enum class EFloraLook : uint8 { Bark, DeadBark, PineDark, PineLight, Leaf, LeafBright, LeafAutumn, Bush, Grass, GrassDry, SnowCap, Count };
+enum class EFloraShape : uint8 { Cylinder, Cone, Sphere, Cube, Count };
+enum class EFloraLook : uint8 { Bark, DeadBark, PineDark, PineLight, Leaf, LeafBright, LeafAutumn, Bush, Grass, GrassDry, SnowCap, Rock, MossRock, Grave, Count };
 const FLinearColor FloraTints[] = {
 	FLinearColor(0.22f, 0.15f, 0.10f),  // bark
 	FLinearColor(0.16f, 0.15f, 0.15f),  // dead grey bark
@@ -25,6 +25,9 @@ const FLinearColor FloraTints[] = {
 	FLinearColor(0.18f, 0.32f, 0.10f),  // grass
 	FLinearColor(0.34f, 0.32f, 0.16f),  // dry grass
 	FLinearColor(0.85f, 0.88f, 0.92f),  // snow on pines
+	FLinearColor(0.30f, 0.29f, 0.28f),  // grey rock
+	FLinearColor(0.20f, 0.24f, 0.15f),  // mossy rock
+	FLinearColor(0.24f, 0.24f, 0.25f),  // weathered gravestones
 };
 // Cull distances (cm): grass close, bushes mid, trees far.
 constexpr float GrassCull = 9000.f, BushCull = 30000.f, TreeCull = 150000.f;
@@ -50,6 +53,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 		LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")),
 		LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone")),
 		LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")),
+		LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")),
 	};
 	UMaterialInterface* Mats[static_cast<int32>(EFloraLook::Count)] = {};
 	if (UMaterialInterface* Base = snowman_world::BuildingMaterial())
@@ -146,6 +150,38 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 		}
 	};
 
+	// Boulders: lumpy clusters of squashed, tilted spheres half sunk in the ground.
+	auto Boulder = [&](double X, double Y, double Size, EFloraLook Look)
+	{
+		const FVector Foot = At(X, Y, 0.0);
+		const int32 N = 1 + Rng.RandHelper(3);
+		for (int32 I = 0; I < N; ++I)
+		{
+			const double S = Size * Rng.FRandRange(0.5f, 1.f);
+			const FVector Off(Rng.FRandRange(-0.5f, 0.5f) * Size * 100.0, Rng.FRandRange(-0.5f, 0.5f) * Size * 100.0, S * 15.0);
+			Add(EFloraShape::Sphere, Look, FTransform(FRotator(Rng.FRandRange(-25.f, 25.f), Rng.FRandRange(0.f, 360.f), Rng.FRandRange(-25.f, 25.f)), Foot + Off,
+				FVector(S * Rng.FRandRange(0.9f, 1.4f), S * Rng.FRandRange(0.7f, 1.1f), S * Rng.FRandRange(0.45f, 0.75f))), TreeCull, S > 1.2);
+		}
+	};
+	// Graveyards in the Haunted Forest: crooked headstones in loose rows.
+	auto Graveyard = [&](double X, double Y)
+	{
+		const double Yaw = Rng.FRandRange(0.f, 360.f);
+		const FVector2D Row = FVector2D(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw)));
+		const FVector2D Col(-Row.Y, Row.X);
+		for (int32 R = 0; R < 4; ++R)
+		{
+			for (int32 C = 0; C < 6; ++C)
+			{
+				if (Rng.FRand() < 0.25f) continue;
+				const FVector2D P = FVector2D(X, Y) + Row * (C * 3.0 - 7.5) + Col * (R * 4.0 - 6.0) + FVector2D(Rng.FRandRange(-0.6f, 0.6f), Rng.FRandRange(-0.6f, 0.6f));
+				const double H = Rng.FRandRange(0.9f, 1.7f);
+				Add(EFloraShape::Cube, EFloraLook::Grave, FTransform(FRotator(Rng.FRandRange(-12.f, 12.f), Yaw + Rng.FRandRange(-10.f, 10.f), Rng.FRandRange(-10.f, 10.f)),
+					At(P.X, P.Y, H * 0.4), FVector(0.25, Rng.FRandRange(0.7f, 1.0f), H)), BushCull, true);
+			}
+		}
+	};
+
 	const double Half = P.SizeMeters * 0.5 - 250.0;
 	constexpr double Cell = 12.0;
 	int32 Trees = 0, Dead = 0, Bushes = 0, Grass = 0;
@@ -183,9 +219,14 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			}
 			const double Forest = FMath::SmoothStep(-0.2, 0.3, Gen->Fbm(JX / 650.0 + 12.0, JY / 650.0 - 4.0, 3));
 			const float Roll = Rng.FRand();
+			if (Rng.FRand() < 0.012f + 0.03f * FMath::SmoothStep(0.2, 0.6, Slope))
+			{
+				Boulder(JX, JY, Rng.FRandRange(0.8f, 3.5f), H < 350.0 && Z.Haunted < 0.3 ? EFloraLook::MossRock : EFloraLook::Rock);
+			}
 			if (Z.Haunted > 0.45)
 			{
-				if (Roll < 0.16) { DeadTree(JX, JY); ++Dead; }
+				if (Slope < 0.2 && Rng.FRand() < 0.0012f) { Graveyard(JX, JY); }
+				if (Roll < 0.22) { DeadTree(JX, JY); ++Dead; }
 				else if (Roll < 0.24) { Bush(JX, JY, EFloraLook::GrassDry); ++Bushes; }
 				else if (Roll < 0.45) { GrassClump(JX, JY, EFloraLook::GrassDry); ++Grass; }
 				continue;
