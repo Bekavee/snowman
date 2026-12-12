@@ -111,8 +111,8 @@ void AEncounterActor::ResetFigures()
 
 SnowmanVisuals::EWeapon AEncounterActor::GetWeapon(int32 EnemyIndex) const
 {
-	// The brute swings a blade, the stormcaller carries a staff.
-	return EnemyIndex == 0 ? SnowmanVisuals::EWeapon::Blade : SnowmanVisuals::EWeapon::Staff;
+	// Everyone casts with a wand; the stormcaller's is a fancier one.
+	return EnemyIndex == 0 ? SnowmanVisuals::EWeapon::Common : SnowmanVisuals::EWeapon::Legendary;
 }
 
 UStaticMeshComponent* AEncounterActor::CirclePart(USceneComponent* Parent, const FVector& Loc, float Yaw, const FVector& Scale, const FLinearColor& Color, float Strength)

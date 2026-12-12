@@ -106,7 +106,7 @@ private:
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> Mats;
 
 	SpellFx::ESpell Kind = SpellFx::ESpell::None;
-	SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Staff;
+	SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Common;
 	FLinearColor Color = FLinearColor::White;
 	FVector From = FVector::ZeroVector;
 	FVector CasterFeet = FVector::ZeroVector;

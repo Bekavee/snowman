@@ -735,7 +735,9 @@ void ASpellCinematic::TickBloom()
 	Light->SetIntensity(40000.f * Rise * Fade);
 }
 
-// ---- Bolt: an ordinary spell in the weapon's style ----
+// ---- Bolt: an ordinary spell, a dart of light from the wand ----
+// Every wand casts the same way. Fancier wands only dress the dart up:
+// Legendary adds a brighter, thicker streak, Relic adds circling motes.
 
 void ASpellCinematic::SetupBolt()
 {
@@ -744,28 +746,15 @@ void ASpellCinematic::SetupBolt()
 	P0 = From;
 	P3 = Tg.Chest;
 	const float Scale = bBig ? 1.5f : 1.f;
-	switch (Weapon)
+	const bool bFancy = Weapon != EWeapon::Common;
+	PartA = AddPart(EShape::Sphere, FMath::Lerp(Color, FLinearColor::White, 0.4f), bFancy ? 22.f : 16.f);
+	PartB = AddPart(EShape::Cylinder, Color, bFancy ? 9.f : 6.f);
+	if (Weapon == EWeapon::Relic)
 	{
-	case EWeapon::Staff:
-		// A big orb with motes circling it.
-		PartA = AddPart(EShape::Sphere, Color, 8.f);
 		for (int32 i = 0; i < 3; ++i)
 		{
-			Group.Add(AddPart(EShape::Sphere, FMath::Lerp(Color, FLinearColor::White, 0.5f), 12.f));
+			Group.Add(AddPart(EShape::Sphere, FLinearColor(1.f, 0.8f, 0.3f), 14.f));
 		}
-		break;
-	case EWeapon::Wand:
-		// A small fast dart with a streak behind it.
-		PartA = AddPart(EShape::Sphere, FMath::Lerp(Color, FLinearColor::White, 0.4f), 16.f);
-		PartB = AddPart(EShape::Cylinder, Color, 6.f);
-		break;
-	case EWeapon::Blade:
-		// A crescent wave skimming the ground.
-		for (int32 i = 0; i < 7; ++i)
-		{
-			Group.Add(AddPart(EShape::Cube, Color, 6.f));
-		}
-		break;
 	}
 	Light->SetIntensity(15000.f * Scale);
 	Light->SetAttenuationRadius(600.f);
@@ -774,66 +763,22 @@ void ASpellCinematic::SetupBolt()
 void ASpellCinematic::TickBolt()
 {
 	const float Scale = bBig ? 1.5f : 1.f;
-	FVector Pos = P0;
-	float Start = 0.f;
-	switch (Weapon)
+	const float Start = ImpactAt - 0.35f;
+	const float T = FMath::Clamp((Age - Start) / (ImpactAt - Start), 0.f, 1.f);
+	// A slight arc so it reads as thrown, not a laser.
+	const FVector Pos = FMath::Lerp(P0, P3, T) + FVector(0.f, 0.f, 60.f * FMath::Sin(T * PI));
+	const bool bFlying = Age >= Start && !bImpacted;
+	const FVector Dir = (P3 - P0).GetSafeNormal();
+	const float Thick = (Weapon == EWeapon::Common ? 7.f : 11.f) * Scale;
+	Show(PartA, bFlying);
+	Show(PartB, bFlying);
+	Place(PartA, Pos, FRotator::ZeroRotator, FVector(0.18f * Scale));
+	Beam(PartB, Pos - Dir * 170.f * Scale, Pos, Thick);
+	for (int32 i = 0; i < Group.Num(); ++i)
 	{
-	case EWeapon::Staff:
-	{
-		// Rises over the caster, then drops onto the target.
-		Start = 0.15f;
-		const float RiseEnd = ImpactAt * 0.45f;
-		const FVector Over = P0 + FVector(0.f, 0.f, 220.f);
-		if (Age < RiseEnd)
-		{
-			Pos = FMath::Lerp(P0, Over, FMath::Clamp((Age - Start) / (RiseEnd - Start), 0.f, 1.f));
-		}
-		else
-		{
-			const float T = FMath::Clamp((Age - RiseEnd) / (ImpactAt - RiseEnd), 0.f, 1.f);
-			Pos = FMath::Lerp(Over, P3, T * T) + FVector(0.f, 0.f, 260.f * FMath::Sin(T * PI));
-		}
-		const float Grow = FMath::Clamp((Age - Start) / 0.2f, 0.f, 1.f);
-		Place(PartA, Pos, FRotator::ZeroRotator, FVector(0.45f * Scale * Grow));
-		for (int32 i = 0; i < Group.Num(); ++i)
-		{
-			const float A = Age * 14.f + i * 2.1f;
-			Place(Group[i], Pos + FVector(FMath::Cos(A), FMath::Sin(A), FMath::Sin(A * 0.5f)) * 45.f * Scale, FRotator::ZeroRotator, FVector(0.09f * Grow));
-		}
-		break;
-	}
-	case EWeapon::Wand:
-	{
-		Start = ImpactAt - 0.3f;
-		const float T = FMath::Clamp((Age - Start) / (ImpactAt - Start), 0.f, 1.f);
-		Pos = FMath::Lerp(P0, P3, T);
-		const bool bFlying = Age >= Start;
-		Show(PartA, bFlying);
-		Show(PartB, bFlying);
-		const FVector Dir = (P3 - P0).GetSafeNormal();
-		Place(PartA, Pos, FRotator::ZeroRotator, FVector(0.18f * Scale));
-		Beam(PartB, Pos - Dir * 160.f * Scale, Pos, 7.f * Scale);
-		break;
-	}
-	case EWeapon::Blade:
-	{
-		// Leaves from the caster's feet and races along the ground.
-		Start = ImpactAt - 0.5f;
-		const FVector A = FVector(P0.X, P0.Y, CasterFeet.Z + 60.f);
-		const float T = FMath::Clamp((Age - Start) / (ImpactAt - Start), 0.f, 1.f);
-		Pos = FMath::Lerp(A, P3, T);
-		const FVector Dir = (P3 - A).GetSafeNormal2D();
-		const FVector Side = FVector::CrossProduct(Up(), Dir).GetSafeNormal();
-		const bool bFlying = Age >= Start;
-		for (int32 i = 0; i < Group.Num(); ++i)
-		{
-			const float F = (float(i) / (Group.Num() - 1)) * 2.f - 1.f; // -1..1 across the crescent
-			const FVector P = Pos + Side * F * 110.f * Scale - Dir * (F * F) * 60.f * Scale;
-			Show(Group[i], bFlying);
-			Place(Group[i], P, FRotationMatrix::MakeFromXZ(Side, Up()).Rotator(), FVector(0.4f * Scale, 0.05f, (1.f - FMath::Abs(F) * 0.6f) * 0.9f * Scale));
-		}
-		break;
-	}
+		const float A = Age * 18.f + i * 2.1f;
+		Show(Group[i], bFlying);
+		Place(Group[i], Pos + FVector(FMath::Cos(A), FMath::Sin(A), FMath::Sin(A * 0.5f)) * 30.f * Scale, FRotator::ZeroRotator, FVector(0.06f));
 	}
 	Light->SetWorldLocation(Pos);
 	if (!bImpacted && Age >= ImpactAt)

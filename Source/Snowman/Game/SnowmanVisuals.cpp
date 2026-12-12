@@ -198,9 +198,9 @@ void ApplyRace(USkeletalMeshComponent* Mesh, ERace Race, float FeetZ)
 const TArray<FWeaponInfo>& Weapons()
 {
 	static const TArray<FWeaponInfo> All = {
-		{ EWeapon::Staff, TEXT("Staff"), TEXT("Slow, heavy casts. Spells rise as a big orb, then fall on the target.") },
-		{ EWeapon::Wand, TEXT("Wand"), TEXT("Quick flicks. Spells fly straight and fast.") },
-		{ EWeapon::Blade, TEXT("Spellblade"), TEXT("Sweeping slashes. Spells race along the ground as a cutting wave.") },
+		{ EWeapon::Common, TEXT("Common Wand"), TEXT("Plain wood with a glowing tip.") },
+		{ EWeapon::Legendary, TEXT("Legendary Wand"), TEXT("Silver bands and a bright crystal. Looks only.") },
+		{ EWeapon::Relic, TEXT("Relic Wand"), TEXT("Gold-wrapped, with a floating gem and sparks. Looks only.") },
 	};
 	return All;
 }
@@ -328,27 +328,32 @@ USceneComponent* AttachWeapon(USkeletalMeshComponent* Body, EWeapon Weapon, cons
 		M->RegisterComponent();
 	};
 	const FLinearColor Wood(0.16f, 0.08f, 0.03f);
-	const FLinearColor Steel(0.5f, 0.55f, 0.62f);
-	float TipZ = 0.f;
+	const FLinearColor Silver(0.6f, 0.65f, 0.75f);
+	const FLinearColor Gold(1.f, 0.72f, 0.2f);
+	float TipZ = 34.f;
 	switch (Weapon)
 	{
-	case EWeapon::Staff:
-		Part(EShape::Cylinder, FVector(0.f, 0.f, 45.f), FVector(0.05f, 0.05f, 1.75f), Wood, 0.6f);
-		Part(EShape::Sphere, FVector(0.f, 0.f, 138.f), FVector(0.22f), Glow, 6.f);
-		Part(EShape::Cone, FVector(0.f, 0.f, 122.f), FVector(0.14f, 0.14f, 0.18f), Steel, 0.8f);
-		TipZ = 138.f;
-		break;
-	case EWeapon::Wand:
+	case EWeapon::Common:
 		Part(EShape::Cylinder, FVector(0.f, 0.f, 12.f), FVector(0.025f, 0.025f, 0.42f), Wood, 0.6f);
-		Part(EShape::Sphere, FVector(0.f, 0.f, 34.f), FVector(0.07f), Glow, 10.f);
-		TipZ = 34.f;
+		Part(EShape::Sphere, FVector(0.f, 0.f, 34.f), FVector(0.07f), Glow, 8.f);
 		break;
-	case EWeapon::Blade:
-		Part(EShape::Cylinder, FVector(0.f, 0.f, 0.f), FVector(0.04f, 0.04f, 0.22f), Wood, 0.6f);
-		Part(EShape::Cube, FVector(0.f, 0.f, 12.f), FVector(0.06f, 0.26f, 0.04f), Steel, 0.8f);
-		Part(EShape::Cube, FVector(0.f, 0.f, 62.f), FVector(0.025f, 0.12f, 0.95f), Steel, 1.f);
-		Part(EShape::Cube, FVector(0.f, 0.f, 62.f), FVector(0.03f, 0.05f, 0.9f), Glow, 5.f);
-		TipZ = 110.f;
+	case EWeapon::Legendary:
+		Part(EShape::Cylinder, FVector(0.f, 0.f, 14.f), FVector(0.028f, 0.028f, 0.48f), Wood * 0.6f, 0.6f);
+		Part(EShape::Cylinder, FVector(0.f, 0.f, 4.f), FVector(0.036f, 0.036f, 0.03f), Silver, 2.f);
+		Part(EShape::Cylinder, FVector(0.f, 0.f, 24.f), FVector(0.036f, 0.036f, 0.03f), Silver, 2.f);
+		Part(EShape::Cone, FVector(0.f, 0.f, 42.f), FVector(0.07f, 0.07f, 0.14f), Glow, 14.f);
+		TipZ = 46.f;
+		break;
+	case EWeapon::Relic:
+		Part(EShape::Cylinder, FVector(0.f, 0.f, 14.f), FVector(0.03f, 0.03f, 0.5f), FLinearColor(0.05f, 0.03f, 0.06f), 0.6f);
+		for (int32 i = 0; i < 4; ++i)
+		{
+			Part(EShape::Cylinder, FVector(0.f, 0.f, 0.f + i * 9.f), FVector(0.04f, 0.04f, 0.025f), Gold, 3.f);
+		}
+		Part(EShape::Cone, FVector(0.f, 0.f, 38.f), FVector(0.06f, 0.06f, 0.08f), Gold, 3.f);
+		Part(EShape::Sphere, FVector(0.f, 0.f, 50.f), FVector(0.09f), Glow, 22.f);
+		Part(EShape::Sphere, FVector(0.f, 0.f, 50.f), FVector(0.16f), Gold, 1.2f);
+		TipZ = 50.f;
 		break;
 	}
 	USceneComponent* Tip = NewObject<USceneComponent>(Owner);
@@ -366,26 +371,9 @@ void PlayCast(USkeletalMeshComponent* Mesh, EWeapon Weapon, bool bBig)
 	{
 		return;
 	}
-	const TCHAR* Name = TEXT("MM_Attack_01");
-	float Rate = 1.f;
-	switch (Weapon)
-	{
-	case EWeapon::Staff:
-		// Overhead slam for everything; big spells wind up slower.
-		Name = TEXT("MM_ChargedAttack");
-		Rate = bBig ? 0.85f : 1.25f;
-		break;
-	case EWeapon::Wand:
-		// Fast flicks.
-		Name = bBig ? TEXT("MM_Attack_03") : TEXT("MM_Attack_01");
-		Rate = bBig ? 1.1f : 1.45f;
-		break;
-	case EWeapon::Blade:
-		// Wide slashes.
-		Name = bBig ? TEXT("MM_ChargedAttack") : (FMath::RandBool() ? TEXT("MM_Attack_02") : TEXT("MM_Attack_03"));
-		Rate = bBig ? 1.f : 1.1f;
-		break;
-	}
+	// Same for every wand: a quick flick, or a bigger two-handed cast for big spells.
+	const TCHAR* Name = bBig ? TEXT("MM_ChargedAttack") : TEXT("MM_Attack_01");
+	const float Rate = bBig ? 0.95f : 1.4f;
 	if (UAnimSequenceBase* Sequence = AnimByName(Name))
 	{
 		Anims->PlaySlotAnimationAsDynamicMontage(Sequence, TEXT("DefaultSlot"), 0.1f, 0.2f, Rate);

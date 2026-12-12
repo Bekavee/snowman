@@ -57,7 +57,7 @@ void SRacePicker::Construct(const FArguments& InArgs)
 	TSharedRef<SVerticalBox> Choices = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Heading(TEXT("Race"))]
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[RaceRow]
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 14.f, 0.f, 0.f)[Heading(TEXT("Weapon"))]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 14.f, 0.f, 0.f)[Heading(TEXT("Wand (looks only)"))]
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[WeaponRow]
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 22.f, 0.f, 0.f)
 		[

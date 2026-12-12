@@ -56,5 +56,5 @@ private:
 	TObjectPtr<UInputAction> JumpAction;
 
 	SnowmanVisuals::ERace Race = SnowmanVisuals::ERace::Human;
-	SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Staff;
+	SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Common;
 };

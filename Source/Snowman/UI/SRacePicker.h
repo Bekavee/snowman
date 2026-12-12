@@ -20,5 +20,5 @@ public:
 private:
 	FOnRacePicked OnPicked;
 	SnowmanVisuals::ERace Race = SnowmanVisuals::ERace::Human;
-	SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Staff;
+	SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Common;
 };

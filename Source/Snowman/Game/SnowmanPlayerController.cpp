@@ -200,7 +200,7 @@ void ASnowmanPlayerController::BeginPlay()
 	{
 		return;
 	}
-	// Test shortcut: -AutoBegin [-Race=Elf] [-Weapon=Wand] [-AutoDuel] skips the
+	// Test shortcut: -AutoBegin [-Race=Elf] [-Weapon=Relic] [-AutoDuel] skips the
 	// creation screen (and with -AutoDuel starts the first duel right away).
 	if (FParse::Param(FCommandLine::Get(), TEXT("AutoBegin")))
 	{
@@ -208,14 +208,14 @@ void ASnowmanPlayerController::BeginPlay()
 		FParse::Value(FCommandLine::Get(), TEXT("Race="), RaceName);
 		FParse::Value(FCommandLine::Get(), TEXT("Weapon="), WeaponName);
 		SnowmanVisuals::ERace Race = SnowmanVisuals::ERace::Human;
-		SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Staff;
+		SnowmanVisuals::EWeapon Weapon = SnowmanVisuals::EWeapon::Common;
 		for (const SnowmanVisuals::FRaceInfo& Info : SnowmanVisuals::Races())
 		{
 			if (RaceName.Equals(Info.Name, ESearchCase::IgnoreCase)) Race = Info.Race;
 		}
 		for (const SnowmanVisuals::FWeaponInfo& Info : SnowmanVisuals::Weapons())
 		{
-			if (WeaponName.Equals(Info.Name, ESearchCase::IgnoreCase)) Weapon = Info.Weapon;
+			if (!WeaponName.IsEmpty() && FString(Info.Name).StartsWith(WeaponName, ESearchCase::IgnoreCase)) Weapon = Info.Weapon;
 		}
 		if (ASnowmanCharacter* Char = Cast<ASnowmanCharacter>(GetPawn()))
 		{
@@ -437,7 +437,7 @@ SnowmanVisuals::EWeapon ASnowmanPlayerController::WeaponFor(int32 CombatantIndex
 	{
 		return Encounter->GetWeapon(CombatantIndex - Session->GetPlayerIndex() - 1);
 	}
-	return SnowmanVisuals::EWeapon::Staff;
+	return SnowmanVisuals::EWeapon::Common;
 }
 
 void ASnowmanPlayerController::SpawnFirstEncounter()
