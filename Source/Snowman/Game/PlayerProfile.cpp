@@ -2,16 +2,16 @@
 
 const TArray<FGearItem>& GearCatalog()
 {
-	// Common set totals +200 health, +2% damage, +7% resist (base 900 health).
+	// Every piece gives +2% damage (Branden). Common set: +200 health, +7% resist (base 900 health).
 	static const TArray<FGearItem> All = {
-		{ TEXT("leather_cap"), TEXT("Leather Cap"), EGearSlot::Hat, EGearTier::Common, TEXT(""), 40, 0, 2 },
+		{ TEXT("leather_cap"), TEXT("Leather Cap"), EGearSlot::Hat, EGearTier::Common, TEXT(""), 40, 2, 2 },
 		{ TEXT("leather_bracers"), TEXT("Leather Bracers"), EGearSlot::Arms, EGearTier::Common, TEXT(""), 30, 2, 0 },
-		{ TEXT("padded_vest"), TEXT("Padded Vest"), EGearSlot::Chest, EGearTier::Common, TEXT(""), 80, 0, 3 },
-		{ TEXT("leather_leggings"), TEXT("Leather Leggings and Boots"), EGearSlot::Legs, EGearTier::Common, TEXT(""), 50, 0, 2 },
-		{ TEXT("ember_crown"), TEXT("Ember Crown"), EGearSlot::Hat, EGearTier::Legendary, TEXT(""), 80, 5, 2 },
-		{ TEXT("steel_vambraces"), TEXT("Steel Vambraces"), EGearSlot::Arms, EGearTier::Legendary, TEXT(""), 60, 6, 2 },
+		{ TEXT("padded_vest"), TEXT("Padded Vest"), EGearSlot::Chest, EGearTier::Common, TEXT(""), 80, 2, 3 },
+		{ TEXT("leather_leggings"), TEXT("Leather Leggings and Boots"), EGearSlot::Legs, EGearTier::Common, TEXT(""), 50, 2, 2 },
+		{ TEXT("ember_crown"), TEXT("Ember Crown"), EGearSlot::Hat, EGearTier::Legendary, TEXT(""), 80, 2, 2 },
+		{ TEXT("steel_vambraces"), TEXT("Steel Vambraces"), EGearSlot::Arms, EGearTier::Legendary, TEXT(""), 60, 2, 2 },
 		{ TEXT("flamebound_greaves"), TEXT("Flamebound Greaves"), EGearSlot::Legs, EGearTier::Legendary, TEXT(""), 100, 2, 5 },
-		{ TEXT("cinderheart"), TEXT("Cinderheart Chestpiece"), EGearSlot::Chest, EGearTier::Relic, TEXT("cinderheart"), 120, 4, 3 },
+		{ TEXT("cinderheart"), TEXT("Cinderheart Chestpiece"), EGearSlot::Chest, EGearTier::Relic, TEXT("cinderheart"), 120, 2, 3 },
 	};
 	return All;
 }
