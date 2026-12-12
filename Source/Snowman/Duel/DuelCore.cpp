@@ -105,24 +105,24 @@ CardLibrary::CardLibrary()
 {
 	using T = TargetRule;
 	// Fire: damage over time
-	Add({"ember_bolt", "Ember Bolt", "90 damage.", Element::Fire, CardType::Strike, 1, false, {DmgFx(T::OneEnemy, 90)}});
-	Add({"kindle", "Kindle", "Burn 40 a round, +20 each round. 4 rounds.", Element::Fire, CardType::Burn, 2, false, {BurnFx(T::OneEnemy, 40, 4, 20)}});
+	Add({"ember_bolt", "Fireball", "90 damage.", Element::Fire, CardType::Strike, 1, false, {DmgFx(T::OneEnemy, 90)}});
+	Add({"kindle", "Lava Pool", "Burn 40 a round, +20 each round. 4 rounds.", Element::Fire, CardType::Burn, 2, false, {BurnFx(T::OneEnemy, 40, 4, 20)}});
 	Add({"scorch", "Scorch", "Target takes +25% from its next Fire hit.", Element::Fire, CardType::Weakness, 0, false, {WeakFx(T::OneEnemy, 25, Element::Fire)}});
-	Add({"stoke", "Stoke", "Your next Fire hit +30%.", Element::Fire, CardType::Buff, 0, false, {BuffFx(30, Element::Fire)}});
-	Add({"flame_lance", "Flame Lance", "230 damage.", Element::Fire, CardType::Strike, 3, false, {DmgFx(T::OneEnemy, 230)}});
+	Add({"stoke", "Red Fury", "Your next Fire hit +30%.", Element::Fire, CardType::Buff, 0, false, {BuffFx(30, Element::Fire)}});
+	Add({"flame_lance", "Greater Fireball", "230 damage.", Element::Fire, CardType::Strike, 3, false, {DmgFx(T::OneEnemy, 230)}});
 	Add({"smolder", "Smolder", "Enemies take +10% damage. 4 rounds.", Element::Fire, CardType::Aura, 3, false, {AuraFx(T::AllEnemies, 4, 10, 0)}});
 	Add({"heat_wave", "Heat Wave", "All Fire damage +25%.", Element::Fire, CardType::Global, 4, false, {GlobalFx(25, Element::Fire)}});
 	Add({"wildfire", "Wildfire", "Spread the target's burns to all enemies, then 60 damage to all.", Element::Fire, CardType::Burn, 5, false,
 		{Fx(EffectKind::SpreadBurns, T::OneEnemy), DmgFx(T::AllEnemies, 60)}});
-	Add({"inferno", "Inferno", "200 damage to all. Burn 50 a round, 3 rounds.", Element::Fire, CardType::Strike, 6, false,
+	Add({"inferno", "Fire Rain", "200 damage to all. Burn 50 a round, 3 rounds.", Element::Fire, CardType::Strike, 6, false,
 		{DmgFx(T::AllEnemies, 200), BurnFx(T::AllEnemies, 50, 3, 0)}});
-	Add({"ash_ward", "Ash Ward", "Shield 250.", Element::Fire, CardType::Shield, 2, false, {ShieldFx(T::Self, 250)}});
+	Add({"ash_ward", "Fire Shield", "Shield 250.", Element::Fire, CardType::Shield, 2, false, {ShieldFx(T::Self, 250)}});
 
  	Add({"cinder_flick", "Cinder Flick", "40 damage.", Element::Fire, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 40)}});
 
 	// Neutral
-	Add({"meditate", "Meditate", "+1 Focus.", Element::Neutral, CardType::Buff, 0, false, {FocusFx(1)}});
-	Add({"mend", "Mend", "Heal 220.", Element::Neutral, CardType::Heal, 2, false, {HealFx(T::Self, 220)}});
+	Add({"meditate", "Focus", "+1 Focus.", Element::Neutral, CardType::Buff, 0, false, {FocusFx(1)}});
+	Add({"mend", "Regenerate", "Heal 220.", Element::Neutral, CardType::Heal, 2, false, {HealFx(T::Self, 220)}});
 
 	// Relic weapon card (Legendary, reusable after a cooldown, not in the deck)
 	Add({"sunfall", "Sunfall", "300 damage to all. Burn 60 a round, 3 rounds.", Element::Fire, CardType::Strike, 5, true,
@@ -132,18 +132,18 @@ CardLibrary::CardLibrary()
 
 	// Stone (enemy): tank
 	Add({"boulder_toss", "Boulder Toss", "150 damage.", Element::Stone, CardType::Strike, 2, false, {DmgFx(T::OneEnemy, 150)}});
-	Add({"bulwark", "Bulwark", "Shield 300.", Element::Stone, CardType::Shield, 3, false, {ShieldFx(T::Self, 300)}});
+	Add({"bulwark", "Deflect", "Shield 300.", Element::Stone, CardType::Shield, 3, false, {ShieldFx(T::Self, 300)}});
 	Add({"quake", "Quake", "Stun all enemies for 1 round.", Element::Stone, CardType::Control, 4, false, {Fx(EffectKind::Stun, T::AllEnemies)}});
-	Add({"crush", "Crush", "330 damage.", Element::Stone, CardType::Strike, 5, false, {DmgFx(T::OneEnemy, 330)}});
-	Add({"pebble", "Pebble", "50 damage.", Element::Stone, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 50)}});
-	Add({"grit", "Grit", "Your next Stone hit +30%.", Element::Stone, CardType::Buff, 0, false, {BuffFx(30, Element::Stone)}});
+	Add({"crush", "Ground Slam", "330 damage.", Element::Stone, CardType::Strike, 5, false, {DmgFx(T::OneEnemy, 330)}});
+	Add({"pebble", "Stone Throw", "50 damage.", Element::Stone, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 50)}});
+	Add({"grit", "Rage", "Your next Stone hit +30%.", Element::Stone, CardType::Buff, 0, false, {BuffFx(30, Element::Stone)}});
 
 	// Storm (enemy): area burst
-	Add({"spark", "Spark", "110 damage.", Element::Storm, CardType::Strike, 1, false, {DmgFx(T::OneEnemy, 110)}});
-	Add({"static_pop", "Static Pop", "45 damage.", Element::Storm, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 45)}});
-	Add({"static_charge", "Static Charge", "Your next Storm hit +30%.", Element::Storm, CardType::Buff, 0, false, {BuffFx(30, Element::Storm)}});
-	Add({"chain_lightning", "Chain Lightning", "260 damage to all.", Element::Storm, CardType::Strike, 5, false, {DmgFx(T::AllEnemies, 260)}});
-	Add({"thunderstorm", "Thunderstorm", "All Storm damage +25%.", Element::Storm, CardType::Global, 6, false, {GlobalFx(25, Element::Storm)}});
+	Add({"spark", "Lightning Strike", "110 damage.", Element::Storm, CardType::Strike, 1, false, {DmgFx(T::OneEnemy, 110)}});
+	Add({"static_pop", "Zap", "45 damage.", Element::Storm, CardType::Strike, 0, false, {DmgFx(T::OneEnemy, 45)}});
+	Add({"static_charge", "Charge Up", "Your next Storm hit +30%.", Element::Storm, CardType::Buff, 0, false, {BuffFx(30, Element::Storm)}});
+	Add({"chain_lightning", "Lightning Storm", "260 damage to all.", Element::Storm, CardType::Strike, 5, false, {DmgFx(T::AllEnemies, 260)}});
+	Add({"thunderstorm", "Storm Call", "All Storm damage +25%.", Element::Storm, CardType::Global, 6, false, {GlobalFx(25, Element::Storm)}});
 	Add({"static_field", "Static Field", "Target takes +25% from its next Storm hit.", Element::Storm, CardType::Weakness, 0, false, {WeakFx(T::OneEnemy, 25, Element::Storm)}});
 
 }
