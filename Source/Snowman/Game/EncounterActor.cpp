@@ -159,6 +159,13 @@ void AEncounterActor::BeginPlay()
 		Caller = Pick({ EBody::Kwang, EBody::Greystone }, 7);
 		ZoneGlow = FLinearColor(0.55f, 0.8f, 1.f);
 		break;
+	case ETheme::Desert:  // mummies, sand wraiths and the scorpion queen, sandy light
+		// Closest installed looks: the armored dusk Minion as the mummy, Rampage as
+		// the scorpion-like beast, the hooded Countess or Shinbi as the sand wraith.
+		Brute = Pick({ EBody::Minion, EBody::Rampage }, 1);
+		Caller = Pick({ EBody::Countess, EBody::Shinbi }, 7);
+		ZoneGlow = FLinearColor(1.f, 0.7f, 0.3f);
+		break;
 	default:              // Wilds: the normal pool
 		Brute = Pick({ EBody::Rampage, EBody::Grux, EBody::Kwang, EBody::Greystone }, 1);
 		Caller = Pick({ EBody::Minion, EBody::Sparrow, EBody::Shinbi }, 7);
@@ -166,8 +173,10 @@ void AEncounterActor::BeginPlay()
 	}
 	// Rampage and Grux are huge; the others stand at about player size.
 	auto BruteScale = [](EBody B) { return (B == EBody::Rampage || B == EBody::Grux) ? 0.75f : 0.95f; };
-	SnowmanVisuals::ApplyBody(BruteBody, Brute, BruteScale(Brute), 0.f);
-	SnowmanVisuals::ApplyBody(CallerBody, Caller, Caller == EBody::Minion ? 1.1f : 1.f, 0.f);
+	// The temple and lair bosses stand about 1.4x bigger.
+	const float BossScale = (ActorHasTag(TEXT("TempleBoss")) || ActorHasTag(TEXT("LairBoss"))) ? 1.4f : 1.f;
+	SnowmanVisuals::ApplyBody(BruteBody, Brute, BruteScale(Brute) * BossScale, 0.f);
+	SnowmanVisuals::ApplyBody(CallerBody, Caller, (Caller == EBody::Minion ? 1.1f : 1.f) * BossScale, 0.f);
 	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
 	{
 		if (Body) Body->SetRelativeScale3D(Body->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale);
