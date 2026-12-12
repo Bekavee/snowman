@@ -60,6 +60,7 @@ public:
 
 	// The duel circle glows brighter while a duel is on.
 	void SetDueling(bool bOn);
+	float Darkness() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 
