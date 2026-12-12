@@ -395,6 +395,17 @@ void AEncounterActor::ClearCircle()
 	CircleRoot = nullptr;
 }
 
+float AEncounterActor::Darkness() const
+{
+	// 0 in full daylight, 1 at night or underground. No weather (plain duel map) = day.
+	if (IsUnderground()) return 1.f;
+	for (TActorIterator<ASnowmanWeather> It(GetWorld()); It; ++It)
+	{
+		return FMath::Clamp(It->GetNightAmount(), 0.f, 1.f);
+	}
+	return 0.f;
+}
+
 void AEncounterActor::SetDueling(bool bOn)
 {
 	// In daylight the circle is a subtle etched glow and the duel lights stay
