@@ -499,8 +499,8 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		else
 		{
 			LightFrom = SkyDir(FMath::Max(BigElev, 2.f), BigAz);
-			Intensity = 0.45f * Night * FMath::SmoothStep(0.f, 10.f, BigElev) * (1.f - 0.7f * Clouds);
-			Color = FLinearColor(0.55f, 0.65f, 1.f);
+			Intensity = 1.6f * Night * FMath::Max(FMath::SmoothStep(0.f, 10.f, BigElev), 0.35f) * (1.f - 0.6f * Clouds);
+			Color = FLinearColor(0.62f, 0.72f, 1.f);
 		}
 		Sun->SetActorRotation((-LightFrom).Rotation());
 		Light->SetIntensity(Intensity + Flash * 25.f);
@@ -509,7 +509,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	if (ASkyLight* Sky = SkyActor.Get())
 	{
 		// The sky light isn't blocked by rock, so turn it almost off underground.
-		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(0.07f, 1.f, Day) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
+		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(0.32f, 1.f, Day) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
 	}
 
 	// Stars and moons sit far out around the camera.
@@ -537,8 +537,8 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		}
 		else
 		{
-			Fog->SetFogDensity(L.Fog * FMath::Lerp(1.f, 1.8f, Night));
-			Fog->SetFogInscatteringColor(FMath::Lerp(L.FogColor, FLinearColor(0.015f, 0.022f, 0.04f), Night));
+			Fog->SetFogDensity(L.Fog * FMath::Lerp(1.f, 1.4f, Night));
+			Fog->SetFogInscatteringColor(FMath::Lerp(L.FogColor, FLinearColor(0.04f, 0.06f, 0.11f), Night));
 		}
 	}
 }
