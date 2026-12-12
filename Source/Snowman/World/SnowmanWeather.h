@@ -133,6 +133,7 @@ private:
 	float NightAmount = 0.f;
 	float NightExposure = 2.6f;   // extra stops at full night (-NightExposure=)
 	float ExposureNow = 0.f;
+	bool bFixedAmbient = false;  // sky light uses a fixed ambient cubemap
 	float Hour = 20.f;
 	float DayMinutes = 20.f; // Branden: 20 minute days
 };

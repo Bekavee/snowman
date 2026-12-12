@@ -11,6 +11,7 @@
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/SkyLight.h"
+#include "Engine/TextureCube.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -257,6 +258,38 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 	Exposure->RegisterComponent();
 	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It) { SunActor = *It; break; }
 	for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It) { SkyActor = *It; break; }
+	if (SkyActor.IsValid())
+	{
+		// The template's sky light captures the sky live, and the sky is black at
+		// night, so the ground got no ambient light at all. Light it from a fixed
+		// ambient cubemap instead and tint and scale it ourselves (blue-violet
+		// starlight at night).
+		USkyLightComponent* SkyC = SkyActor->GetLightComponent();
+		UTextureCube* Ambient = nullptr;
+		for (const TCHAR* Path : { TEXT("/Engine/MapTemplates/Sky/DaylightAmbientCubemap.DaylightAmbientCubemap"),
+			TEXT("/Engine/MapTemplates/Sky/SunsetAmbientCubemap.SunsetAmbientCubemap"),
+			TEXT("/Engine/MapTemplates/Sky/NightAmbientCubemap.NightAmbientCubemap") })
+		{
+			Ambient = LoadObject<UTextureCube>(nullptr, Path);
+			if (Ambient) break;
+		}
+		if (Ambient)
+		{
+			SkyC->SetMobility(EComponentMobility::Movable);
+			SkyC->bRealTimeCapture = false;
+			SkyC->SourceType = ESkyLightSourceType::SLS_SpecifiedCubemap;
+			SkyC->SetCubemap(Ambient);
+			SkyC->bLowerHemisphereIsBlack = false;
+			SkyC->SetLowerHemisphereColor(FLinearColor(0.08f, 0.08f, 0.1f));
+			SkyC->RecaptureSky();
+			SkyC->MarkRenderStateDirty();
+			bFixedAmbient = true;
+		}
+		else
+		{
+			UE_LOG(LogSnowmanWorld, Warning, TEXT("No engine ambient cubemap found; night ambient comes from the captured sky"));
+		}
+	}
 	for (TActorIterator<AExponentialHeightFog> It(GetWorld()); It; ++It) { FogActor = *It; break; }
 	if (FogActor.IsValid())
 	{
@@ -621,7 +654,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		else
 		{
 			LightFrom = SkyDir(FMath::Max(BigElev, 2.f), BigAz);
-			Intensity = 2.6f * Night * FMath::Max(FMath::SmoothStep(0.f, 10.f, BigElev), 0.5f) * (1.f - 0.45f * Clouds);
+			Intensity = 4.f * Night * FMath::Max(FMath::SmoothStep(0.f, 10.f, BigElev), 0.6f) * (1.f - 0.4f * Clouds);
 			Color = FLinearColor(0.58f, 0.58f, 1.f); // blue-violet starlight
 		}
 		Sun->SetActorRotation((-LightFrom).Rotation());
@@ -633,7 +666,9 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// The sky light isn't blocked by rock, so turn it almost off underground.
 		// Starlight: a cool blue-violet fill over the whole land at night.
 		Sky->GetLightComponent()->SetLightColor(FMath::Lerp(FLinearColor(0.7f, 0.78f, 1.f), FLinearColor(0.62f, 0.56f, 1.f), Night));
-		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(1.1f, 1.f, Day) * (1.f - 0.35f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
+		// With the fixed cubemap the night fill is a set level, not the black sky.
+		const float NightFill = bFixedAmbient ? 0.55f : 1.1f;
+		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, 1.f, Day) * (1.f - 0.35f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
 	}
 
 	// Eyes adjust: open the exposure up at night and underground. Eased so a
