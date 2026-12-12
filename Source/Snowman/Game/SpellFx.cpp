@@ -1875,15 +1875,17 @@ void ASpellCinematic::TickCloud()
 
 void ASpellCinematic::SetupCampfire()
 {
-	Duration = ImpactAt + 0.9f;
+	Duration = ImpactAt + 1.7f;
 	const SpellFx::FTarget Tg = Targets.Num() ? Targets[0] : SpellFx::FTarget{ From, From };
 	P0 = CasterFeet + FightDir() * 230.f;
 	P3 = Tg.Feet;
-	const FLinearColor Wood(0.22f, 0.12f, 0.05f);
-	for (int32 i = 0; i < 4; ++i) Group.Add(AddPart(EShape::Cylinder, Wood, 0.f, true));          // logs 0-3
-	for (int32 i = 0; i < 6; ++i) Group.Add(AddPart(EShape::Sphere, FLinearColor(0.3f, 0.3f, 0.32f), 0.f, true)); // stones 4-9
-	for (int32 i = 0; i < 7; ++i) Group.Add(AddPart(EShape::Cone, i % 2 ? FLinearColor(1.f, 0.6f, 0.1f) : FLinearColor(1.f, 0.25f, 0.03f), 9.f)); // flames 10-16
-	for (int32 i = 0; i < 6; ++i) Group.Add(AddPart(EShape::Sphere, FLinearColor(1.f, 0.7f, 0.2f), 20.f)); // embers 17-22
+	for (int32 i = 0; i < 4; ++i) Group.Add(AddPart(EShape::Cylinder, FLinearColor(0.7f, 0.12f, 0.02f), 2.5f));   // ember-cracked logs 0-3
+	for (int32 i = 0; i < 6; ++i) Group.Add(AddPart(EShape::Sphere, FLinearColor(1.f, 0.3f, 0.03f), 4.f));         // lava rocks 4-9
+	for (int32 i = 0; i < 7; ++i) Group.Add(AddPart(EShape::Cone, i == 0 ? FLinearColor(1.f, 0.9f, 0.5f) : i % 2 ? FLinearColor(1.f, 0.55f, 0.08f) : FLinearColor(0.95f, 0.12f, 0.02f), i == 0 ? 16.f : 10.f)); // flames 10-16
+	for (int32 i = 0; i < 6; ++i) Group.Add(AddPart(EShape::Sphere, FLinearColor(1.f, 0.75f, 0.25f), 22.f)); // embers 17-22
+	Group.Add(AddPart(EShape::Cylinder, FLinearColor(1.f, 0.42f, 0.04f), 12.f));  // lava pool 23
+	Group.Add(AddPart(EShape::Cylinder, FLinearColor(0.35f, 0.04f, 0.01f), 1.5f)); // cooling crust 24
+	for (int32 i = 0; i < 6; ++i) Group.Add(AddPart(EShape::Sphere, FLinearColor(1.f, 0.65f, 0.15f), 14.f)); // bubbles 25-30
 	Light->SetLightColor(FLinearColor(1.f, 0.45f, 0.1f));
 	Light->SetAttenuationRadius(1200.f);
 	Debris(P0, FLinearColor(1.f, 0.4f, 0.05f), Power);
@@ -1938,6 +1940,25 @@ void ASpellCinematic::TickCampfire()
 		const float Z = FMath::Fmod(Age * 220.f + i * 45.f, 260.f);
 		const float A = Age * 2.f + i;
 		Place(Group[17 + i], Base + FVector(FMath::Cos(A) * 30.f, FMath::Sin(A) * 30.f, 60.f + Z) * FVector(S, S, 1.f), FRotator::ZeroRotator, FVector(0.05f * S));
+	}
+	// Lava pool spreading where it lands, bubbling, then cooling.
+	{
+		const float Spread = Age < ImpactAt ? 0.f : FMath::Clamp((Age - ImpactAt) / 0.35f, 0.f, 1.f);
+		const float Cool = FMath::Clamp((Duration - Age) / 0.6f, 0.f, 1.f);
+		const float Rad = 170.f * S * FMath::InterpEaseOut(0.f, 1.f, Spread, 2.f);
+		Show(Group[23], Spread > 0.f);
+		Show(Group[24], Spread > 0.f);
+		Place(Group[24], P3 + FVector(0.f, 0.f, 2.f), FRotator::ZeroRotator, FVector(Rad * 2.3f / 100.f, Rad * 2.3f / 100.f, 0.03f));
+		Place(Group[23], P3 + FVector(0.f, 0.f, 4.f), FRotator(0.f, Age * 20.f, 0.f), FVector(Rad * 2.f / 100.f * Cool, Rad * 2.f / 100.f * Cool, 0.03f));
+		Glow(Group[23], (10.f + 4.f * FMath::Sin(Age * 9.f)) * Cool);
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const float P = FMath::Fmod(Age * 1.6f + i / 6.f, 1.f);
+			const float A = i * 1.9f;
+			const float Rr = Rad * 0.6f * ((i % 3) + 1) / 3.f;
+			Show(Group[25 + i], Spread > 0.5f && Cool > 0.f);
+			Place(Group[25 + i], P3 + FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, 6.f + 10.f * FMath::Sin(P * PI)), FRotator::ZeroRotator, FVector(0.14f * S * FMath::Sin(P * PI) * Cool + 0.001f));
+		}
 	}
 	Light->SetWorldLocation(Base + FVector(0.f, 0.f, 120.f));
 	Light->SetIntensity(60000.f * Flare * S);
@@ -2084,44 +2105,144 @@ void ASpellCinematic::TickTotem()
 
 // ---- Walls (shields): slabs of stone or ash burst up around the caster ----
 
+// Shields. Stone: a curved brick wall builds itself course by course between
+// you and the enemy, glowing runes along the top, then crumbles. Fire (and the
+// other elements, in their colors): a ring of flames erupts all around you.
+namespace
+{
+bool IsStoneColor(const FLinearColor& C) { return FMath::Abs(C.R - 0.75f) < 0.1f && FMath::Abs(C.G - 0.65f) < 0.1f && FMath::Abs(C.B - 0.5f) < 0.1f; }
+constexpr int32 WallSections = 5, WallRows = 6, WallCols = 3, FlameCols = 24;
+}
+
 void ASpellCinematic::SetupWalls()
 {
-	Duration = ImpactAt + 0.7f;
-	const bool bStone = Color.R < 0.9f;
-	const FLinearColor Slab = bStone ? FLinearColor(0.35f, 0.3f, 0.25f) : FLinearColor(0.12f, 0.1f, 0.1f);
-	for (int32 i = 0; i < 4; ++i)
+	const bool bStone = IsStoneColor(Color);
+	Light->SetLightColor(bStone ? FMath::Lerp(Color, FLinearColor(1.f, 0.8f, 0.45f), 0.5f) : Color);
+	Light->SetAttenuationRadius(1100.f);
+	if (bStone)
 	{
-		Group.Add(AddPart(EShape::Cube, Slab, 0.f, true));
-		Group.Add(AddPart(EShape::Cube, Color, 7.f)); // glowing edge
+		Duration = ImpactAt + 1.5f;
+		const FLinearColor Shades[3] = { FLinearColor(0.42f, 0.36f, 0.3f), FLinearColor(0.5f, 0.44f, 0.36f), FLinearColor(0.34f, 0.29f, 0.25f) };
+		for (int32 Sec = 0; Sec < WallSections; ++Sec)
+		{
+			for (int32 Row = 0; Row < WallRows; ++Row)
+			{
+				for (int32 Col = 0; Col < WallCols; ++Col)
+				{
+					Group.Add(AddPart(EShape::Cube, Shades[(Sec + Row * 2 + Col) % 3], 0.f, true));
+					Offsets.Add(FVector(-70.f + Sec * 35.f, Row, Col));
+				}
+			}
+		}
+		for (int32 Sec = 0; Sec < WallSections; ++Sec)
+		{
+			Group.Add(AddPart(EShape::Cube, Color * 1.2f, 9.f)); // rune band along the top
+			Group.Add(AddPart(EShape::Cube, Color, 5.f));        // glowing seam at the base
+			const FVector D = FightDir().RotateAngleAxis(-70.f + Sec * 35.f, Up());
+			Debris(CasterFeet + D * 170.f, Color, 0.4f * Power);
+		}
 	}
-	for (int32 i = 0; i < 4; ++i)
+	else
 	{
-		const float A = FMath::DegreesToRadians(-60.f + i * 40.f);
-		const FVector D = FightDir().RotateAngleAxis(FMath::RadiansToDegrees(A), Up());
-		Offsets.Add(CasterFeet + D * 150.f);
-		Debris(CasterFeet + D * 150.f, Color, 0.45f * Power);
+		Duration = ImpactAt + 1.6f;
+		const FLinearColor Deep = Color.R > 0.9f && Color.G < 0.5f ? FLinearColor(0.9f, 0.08f, 0.02f) : Color * 0.8f;
+		const FLinearColor Core = FMath::Lerp(Color, FLinearColor(1.f, 0.95f, 0.7f), 0.6f);
+		for (int32 i = 0; i < FlameCols; ++i)
+		{
+			Group.Add(AddPart(EShape::Cone, i % 2 ? Deep : Color, 9.f)); // outer flame
+			Group.Add(AddPart(EShape::Cone, Core, 16.f));               // hot core
+		}
+		for (int32 i = 0; i < 24; ++i) Group.Add(AddPart(EShape::Cube, Color, 8.f));   // burning ring on the ground
+		for (int32 i = 0; i < 18; ++i) Group.Add(AddPart(EShape::Sphere, Core, 22.f)); // embers
+		Spark(CasterFeet + FVector(0.f, 0.f, 60.f), Color, true, 1.4f * Power);
 	}
 }
 
 void ASpellCinematic::TickWalls()
 {
 	const float S = Power;
-	const float Rise = FMath::Clamp(Age / 0.3f, 0.f, 1.f);
-	const float Fold = FMath::Clamp((Age - ImpactAt) / 0.35f, 0.f, 1.f);
-	const float H = 190.f * S;
-	for (int32 i = 0; i < Offsets.Num(); ++i)
+	if (IsStoneColor(Color))
 	{
-		const FVector Out = (Offsets[i] - CasterFeet).GetSafeNormal2D();
-		const FVector Pos = FMath::Lerp(Offsets[i], CasterFeet + Out * 60.f, Fold) + FVector(0.f, 0.f, -H + H * Rise + H * 0.5f);
-		const FRotator Rot = FRotationMatrix::MakeFromXZ(Out, Up()).Rotator() + FRotator(-12.f * Fold, 0.f, 0.f);
-		const float Shrink = 1.f - Fold;
-		Place(Group[i * 2], Pos, Rot, FVector(0.25f, 1.1f, H / 100.f) * FVector(S, S, 1.f) * FMath::Max(0.01f, Shrink));
-		Place(Group[i * 2 + 1], Pos + FVector(0.f, 0.f, H * 0.5f * Shrink), Rot, FVector(0.28f, 1.12f * S, 0.06f) * FMath::Max(0.01f, Shrink));
+		const float Fall = FMath::Clamp((Age - (Duration - 0.6f)) / 0.6f, 0.f, 1.f);
+		const float BW = 44.f * S, BH = 24.f * S, BD = 28.f * S;
+		const int32 NB = Offsets.Num();
+		for (int32 i = 0; i < NB; ++i)
+		{
+			const float Ang = Offsets[i].X;
+			const int32 Row = (int32)Offsets[i].Y, Col = (int32)Offsets[i].Z;
+			const FVector D = FightDir().RotateAngleAxis(Ang, Up());
+			const FVector T(-D.Y, D.X, 0.f);
+			const float Rise = FMath::Clamp((Age - Row * 0.07f - (Ang + 70.f) / 140.f * 0.12f) / 0.14f, 0.f, 1.f);
+			Show(Group[i], Rise > 0.f && Fall < 1.f);
+			const float X = (Col - 1 + (Row % 2 ? 0.5f : 0.f)) * (BW + 2.f);
+			FVector P = CasterFeet + D * 170.f * S + T * X + FVector(0.f, 0.f, BH * 0.5f + Row * (BH + 1.5f) - (1.f - Rise) * 50.f);
+			P += D * Fall * 140.f * (Row + 1) / WallRows - FVector(0.f, 0.f, 380.f * Fall * Fall);
+			const FRotator Rot = FRotationMatrix::MakeFromXZ(D, Up()).Rotator() + FRotator(-Fall * 70.f * (Row + 1) / WallRows, Fall * 40.f * (Col - 1), 0.f);
+			Place(Group[i], P, Rot, FVector(BD, BW, BH) / 100.f * (1.f - 0.4f * Fall));
+		}
+		const float Top = FMath::Clamp((Age - WallRows * 0.07f - 0.1f) / 0.2f, 0.f, 1.f) * (1.f - Fall);
+		for (int32 Sec = 0; Sec < WallSections; ++Sec)
+		{
+			const FVector D = FightDir().RotateAngleAxis(-70.f + Sec * 35.f, Up());
+			const FRotator Rot = FRotationMatrix::MakeFromXZ(D, Up()).Rotator();
+			const FVector Base = CasterFeet + D * 170.f * S;
+			Show(Group[NB + Sec * 2], Top > 0.f);
+			Show(Group[NB + Sec * 2 + 1], Age > 0.05f && Fall < 1.f);
+			Place(Group[NB + Sec * 2], Base + D * 2.f + FVector(0.f, 0.f, WallRows * (BH + 1.5f) + 3.f), Rot, FVector(BD / 100.f * 1.05f, (3.f * BW) / 100.f * Top, 0.04f));
+			Place(Group[NB + Sec * 2 + 1], Base + FVector(0.f, 0.f, 3.f), Rot, FVector(BD / 100.f * 1.4f, 3.4f * BW / 100.f, 0.03f));
+			Glow(Group[NB + Sec * 2], (8.f + 3.f * FMath::Sin(Age * 6.f + Sec)) * (1.f - Fall));
+		}
+		Light->SetWorldLocation(CasterFeet + FightDir() * 120.f + FVector(0.f, 0.f, 200.f));
+		Light->SetIntensity(30000.f * Top + 10000.f);
+		if (!bImpacted && Age >= ImpactAt)
+		{
+			bImpacted = true;
+			Shake(9.f);
+		}
+		if (Fall > 0.f && Fall < 0.1f && Age >= NextTrail)
+		{
+			NextTrail = Duration;
+			Debris(CasterFeet + FightDir() * 170.f, Color, 0.6f * Power);
+		}
+		return;
 	}
+	// Ring of flames, erupting in a sweep around the caster, then sinking away.
+	const float Sink = FMath::Clamp((Duration - Age) / 0.45f, 0.f, 1.f);
+	const float R = 135.f * S;
+	for (int32 i = 0; i < FlameCols; ++i)
+	{
+		const float A = 2.f * PI * i / FlameCols + Age * 0.6f;
+		const float Up01 = FMath::Clamp((Age - float(i) / FlameCols * 0.35f) / 0.18f, 0.f, 1.f);
+		const float Flick = 0.75f + 0.25f * FMath::Sin(Age * 19.f + i * 2.7f) + 0.1f * FMath::Sin(Age * 41.f + i);
+		const float H = 2.3f * S * Up01 * Sink * Flick * (i % 3 == 0 ? 1.25f : 1.f);
+		const FVector P = CasterFeet + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 0.f);
+		const FRotator Lean(FMath::Sin(Age * 7.f + i) * 7.f, FMath::RadiansToDegrees(A), 0.f);
+		Show(Group[i * 2], H > 0.02f);
+		Show(Group[i * 2 + 1], H > 0.02f);
+		Place(Group[i * 2], P + FVector(0.f, 0.f, H * 50.f), Lean, FVector(0.42f * S, 0.42f * S, FMath::Max(H, 0.01f)));
+		Place(Group[i * 2 + 1], P + FVector(0.f, 0.f, H * 32.f), Lean, FVector(0.2f * S, 0.2f * S, FMath::Max(H * 0.62f, 0.01f)));
+	}
+	const int32 RingStart = FlameCols * 2;
+	for (int32 i = 0; i < 24; ++i)
+	{
+		const float A = 2.f * PI * i / 24;
+		const float On = FMath::Clamp(Age / 0.3f, 0.f, 1.f) * Sink;
+		Place(Group[RingStart + i], CasterFeet + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 3.f), FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, 0.f),
+			FVector(2.f * PI * R / 24 / 100.f * 0.9f * On, 0.12f, 0.03f));
+	}
+	for (int32 i = 0; i < 18; ++i)
+	{
+		const float P = FMath::Fmod(Age * 0.9f + i / 18.f, 1.f);
+		const float A = 2.f * PI * i / 18 + Age;
+		Place(Group[RingStart + 24 + i], CasterFeet + FVector(FMath::Cos(A) * R * (1.f + 0.2f * P), FMath::Sin(A) * R * (1.f + 0.2f * P), 40.f + P * 320.f * S),
+			FRotator::ZeroRotator, FVector(0.05f * (1.f - P) * Sink + 0.005f));
+	}
+	Light->SetWorldLocation(CasterFeet + FVector(0.f, 0.f, 150.f));
+	Light->SetIntensity((45000.f + 12000.f * FMath::Sin(Age * 23.f)) * Sink * FMath::Clamp(Age / 0.3f, 0.f, 1.f));
 	if (!bImpacted && Age >= ImpactAt)
 	{
 		bImpacted = true;
-		Shake(6.f);
+		Shake(7.f);
 	}
 }
 
