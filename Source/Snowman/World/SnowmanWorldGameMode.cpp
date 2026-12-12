@@ -402,11 +402,31 @@ void ASnowmanWorldGameMode::PlacePlayers()
 				At = FVector(X, Y, Terrain->GroundZ(X, Y) + 150.0);
 				It->Get()->SetControlRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(CY, CX)), 0.f));
 			}
+			else if (Start.Equals(TEXT("Haunted"), ESearchCase::IgnoreCase) || Start.Equals(TEXT("Desert"), ESearchCase::IgnoreCase) || Start.Equals(TEXT("Peak"), ESearchCase::IgnoreCase))
+			{
+				// Test starts in the middle of a zone, facing north.
+				using ZL = terrain::ZoneLayout;
+				const bool bH = Start.Equals(TEXT("Haunted"), ESearchCase::IgnoreCase), bD = Start.Equals(TEXT("Desert"), ESearchCase::IgnoreCase);
+				const double X = (bH ? ZL::HauntedX : bD ? ZL::DesertX : ZL::PeakX) * 100.0;
+				const double Y = (bH ? ZL::HauntedY : bD ? ZL::DesertY : ZL::PeakY) * 100.0;
+				At = FVector(X, Y, Terrain->GroundZ(X, Y) + 150.0);
+			}
 			else if (Start.Equals(TEXT("Island"), ESearchCase::IgnoreCase))
 			{
 				At = FVector(260000.f, -190000.f, 110000.f + 4000.f);
 			}
 			Pawn->SetActorLocation(At, false, nullptr, ETeleportType::TeleportPhysics);
+			// Test camera: -LookYaw=deg (0 = east, 90 = north... engine yaw) and -LookPitch=deg (up is positive).
+			float LookYaw = 0.f, LookPitch = 0.f;
+			const bool bYaw = FParse::Value(FCommandLine::Get(), TEXT("LookYaw="), LookYaw);
+			const bool bPitch = FParse::Value(FCommandLine::Get(), TEXT("LookPitch="), LookPitch);
+			if (bYaw || bPitch)
+			{
+				FRotator R = It->Get()->GetControlRotation();
+				if (bYaw) R.Yaw = LookYaw;
+				if (bPitch) R.Pitch = LookPitch;
+				It->Get()->SetControlRotation(R);
+			}
 		}
 	}
 	PlacedTime = GetWorld()->GetTimeSeconds();

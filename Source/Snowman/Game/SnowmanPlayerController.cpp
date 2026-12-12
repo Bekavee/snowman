@@ -1,5 +1,6 @@
 #include "SnowmanPlayerController.h"
 #include <algorithm>
+#include "Misc/App.h"
 
 #include "DuelSession.h"
 #include "EncounterActor.h"
@@ -117,6 +118,20 @@ void ASnowmanPlayerController::PlayerTick(float DeltaTime)
 		Interactor->Tick(DeltaTime, !Session.IsValid() && !RacePicker.IsValid() && !Backpack.IsValid());
 	}
 	TickWalkTest();
+	// Test: -LogFrameTime logs the average and worst frame time every 5 s.
+	static const bool bLogFrames = FParse::Param(FCommandLine::Get(), TEXT("LogFrameTime"));
+	if (bLogFrames)
+	{
+		FrameSum += FApp::GetDeltaTime();
+		FrameWorst = FMath::Max(FrameWorst, (float)FApp::GetDeltaTime());
+		++FrameCount;
+		if (FrameSum >= 5.f)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("FrameTime: avg %.1f ms (%.0f fps), worst %.1f ms over %d frames at %.0f s"),
+				1000.f * FrameSum / FrameCount, FrameCount / FrameSum, 1000.f * FrameWorst, FrameCount, GetWorld()->GetTimeSeconds());
+			FrameSum = 0.f; FrameWorst = 0.f; FrameCount = 0;
+		}
+	}
 	if (Session.IsValid())
 	{
 		Session->Tick(DeltaTime);

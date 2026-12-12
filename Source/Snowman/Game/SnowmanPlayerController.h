@@ -65,6 +65,9 @@ private:
 	TWeakObjectPtr<class AEncounterActor> TestEncounter;
 	int32 WalkStage = 0;
 	float WalkSince = 0.f;
+	float FrameSum = 0.f;
+	float FrameWorst = 0.f;
+	int32 FrameCount = 0;
 	TArray<FString> AutoCastIds;
 	int32 AutoCastNext = 0;
 	int32 AutoCastRound = -1;
