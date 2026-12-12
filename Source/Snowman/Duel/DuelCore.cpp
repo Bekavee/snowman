@@ -127,6 +127,8 @@ CardLibrary::CardLibrary()
 	// Relic weapon card (Legendary, reusable after a cooldown, not in the deck)
 	Add({"sunfall", "Sunfall", "300 damage to all. Burn 60 a round, 3 rounds.", Element::Fire, CardType::Strike, 5, true,
 		{DmgFx(T::AllEnemies, 300), BurnFx(T::AllEnemies, 60, 3, 0)}});
+	Add({"fire_demon", "Fire Demon", "260 damage to all. Burn 50 a round, 3 rounds.", Element::Fire, CardType::Strike, 5, true,
+		{DmgFx(T::AllEnemies, 260), BurnFx(T::AllEnemies, 50, 3, 0)}});
 
 	// Stone (enemy): tank
 	Add({"boulder_toss", "Boulder Toss", "150 damage.", Element::Stone, CardType::Strike, 2, false, {DmgFx(T::OneEnemy, 150)}});

@@ -78,7 +78,9 @@ struct FPlayerProfile
 	bool AddToDeck(const FString& Id, FString& OutWhy);
 	bool RemoveFromDeck(const FString& Id, FString& OutWhy);
 
-	// Only a Relic wand grants its Legendary card.
+	// Only a Relic wand grants a Legendary card; the player picks which one.
+	FString RelicSpell = TEXT("sunfall");
+	static const TArray<FString>& RelicSpells();
 	FString RelicCardForWand() const;
 
 	static constexpr int32 BaseHealth = 900;

@@ -280,7 +280,7 @@ TSharedRef<SWidget> SBackpack::MakeWands()
 		}
 		const SnowmanVisuals::EWeapon W = Info.Weapon;
 		const bool bOn = Profile->Wand == W;
-		const FString Extra = W == SnowmanVisuals::EWeapon::Relic ? FString(TEXT(" Grants the Legendary card Sunfall.")) : FString();
+		const FString Extra = W == SnowmanVisuals::EWeapon::Relic ? FString(TEXT(" Grants a Legendary card (pick below).")) : FString();
 		Box->AddSlot().AutoHeight().Padding(0.f, 3.f)
 		[
 			SNew(SButton)
@@ -299,6 +299,29 @@ TSharedRef<SWidget> SBackpack::MakeWands()
 				+ SVerticalBox::Slot().AutoHeight()[Text(FString(Info.Blurb) + Extra, 11.f, false, FLinearColor(0.85f, 0.9f, 1.f))]
 			]
 		];
+	}
+	if (Profile->Wands.Contains(SnowmanVisuals::EWeapon::Relic))
+	{
+		// The Relic wand's Legendary card: pick one.
+		TSharedRef<SHorizontalBox> Picks = SNew(SHorizontalBox);
+		for (const FString& Id : FPlayerProfile::RelicSpells())
+		{
+			const CardDef* Def = CardLibrary::Get().Find(TCHAR_TO_UTF8(*Id));
+			const bool bOn = Profile->RelicSpell == Id;
+			Picks->AddSlot().FillWidth(1.f).Padding(0.f, 0.f, 6.f, 0.f)
+			[
+				SNew(SButton)
+				.ButtonColorAndOpacity(bOn ? FLinearColor(0.95f, 0.7f, 0.15f) : FLinearColor(0.2f, 0.17f, 0.1f))
+				.HAlign(HAlign_Center)
+				.ToolTipText(FText::FromString(Def ? FString(UTF8_TO_TCHAR(Def->Text.c_str())) : Id))
+				.OnClicked_Lambda([this, Id]() { Profile->RelicSpell = Id; Rebuild(); return FReply::Handled(); })
+				[
+					Text(Def ? FString(UTF8_TO_TCHAR(Def->Name.c_str())) : Id, 13.f, true)
+				]
+			];
+		}
+		Box->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 4.f)[Text(TEXT("Relic wand Legendary card"), 12.f, true, FLinearColor(1.f, 0.82f, 0.3f))];
+		Box->AddSlot().AutoHeight()[Picks];
 	}
 	return Section(TEXT("Wand (looks only)"), Box);
 }

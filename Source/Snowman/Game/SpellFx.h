@@ -16,7 +16,7 @@ class UStaticMeshComponent;
 
 namespace SpellFx
 {
-enum class ESpell : uint8 { None, Bolt, Dragon, Comet, Lightning, Storm, Quake, Bloom, Sigil, Rock, Lance, Flames, Swirl, Brand, Barrier, Hex, Wave, Debris, Cloud, Campfire, Imp, Totem, Walls, Sprout, Lotus, Sun, FireTrail };
+enum class ESpell : uint8 { None, Bolt, Dragon, Comet, Lightning, Storm, Quake, Bloom, Sigil, Rock, Lance, Flames, Swirl, Brand, Barrier, Hex, Wave, Debris, Cloud, Campfire, Imp, Totem, Walls, Sprout, Lotus, Sun, FireTrail, Demon };
 
 struct FPlan
 {
@@ -35,6 +35,14 @@ struct FTarget
 // easier to follow. Slows the field effects, the cast animation and the
 // duel's wait for the hit together.
 constexpr float SpellSpeed = 0.6f;
+
+// Fire Demon summon (Relic Legendary card "fire_demon"): PolyReady "Infernal
+// Dragon Demon" from Fab, free, idle animation only. Paths are where the PC
+// imports it; if the mesh is missing the card falls back to the dragon.
+inline const TCHAR* DemonMeshPath = TEXT("/Game/PolyReady/InfernalDragonDemon/SK_InfernalDragonDemon.SK_InfernalDragonDemon");
+inline const TCHAR* DemonIdlePath = TEXT("/Game/PolyReady/InfernalDragonDemon/A_InfernalDragonDemon_Idle.A_InfernalDragonDemon_Idle");
+constexpr float DemonScale = 1.6f;      // tune to the mesh's import size
+constexpr float DemonYawOffset = -90.f; // turns the mesh's forward toward the enemies
 
 // Which field animation a card gets. The duel waits for ImpactAt before it
 // shows the card's damage, so numbers land with the hit.
@@ -131,6 +139,8 @@ private:
 	void TickSun();
 	void SetupFireTrail();
 	void TickFireTrail();
+	void SetupDemon();
+	void TickDemon();
 	// Spawns rocks and dust flying out of the ground at a spot.
 	void Debris(const FVector& Where, const FLinearColor& C, float Amount);
 	FVector FightDir() const;
@@ -143,6 +153,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UPointLightComponent> Light;
+
+	UPROPERTY()
+	TObjectPtr<USkeletalMeshComponent> Creature; // Fire Demon
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Parts;

@@ -6,6 +6,8 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Animation/AnimSequence.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraComponent.h"
@@ -76,6 +78,7 @@ namespace SpellFx
 FPlan PlanFor(const CardDef& Card)
 {
 	const std::string& Id = Card.Id;
+	if (Id == "fire_demon") return { ESpell::Demon, 2.6f, true };
 	if (Card.Legendary)
 	{
 		return { ESpell::Dragon, 1.6f, true };   // every Legendary brings the dragon
@@ -266,6 +269,7 @@ void ASpellCinematic::Init(ESpell InKind, EWeapon InWeapon, const FLinearColor& 
 	case ESpell::Lotus: SetupLotus(); break;
 	case ESpell::Sun: SetupSun(); break;
 	case ESpell::FireTrail: SetupFireTrail(); break;
+	case ESpell::Demon: SetupDemon(); break;
 	default: Duration = 0.f; break;
 	}
 	SetLifeSpan((Duration + 0.5f) / FMath::Max(0.1f, CustomTimeDilation)); // lifespan runs on real time
@@ -304,6 +308,7 @@ void ASpellCinematic::Tick(float DeltaSeconds)
 	case ESpell::Lotus: TickLotus(); break;
 	case ESpell::Sun: TickSun(); break;
 	case ESpell::FireTrail: TickFireTrail(); break;
+	case ESpell::Demon: TickDemon(); break;
 	default: break;
 	}
 	if (Age >= Duration)
@@ -1982,5 +1987,101 @@ void ASpellCinematic::TickFireTrail()
 	{
 		bImpacted = true;
 		Shake(10.f);
+	}
+}
+
+
+// ---- Fire Demon (Relic Legendary): a winged demon bursts out of the circle,
+// ---- hovers over the enemies, then slams down in a firestorm ----
+
+void ASpellCinematic::SetupDemon()
+{
+	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, SpellFx::DemonMeshPath);
+	if (!Mesh)
+	{
+		// Asset not imported on this machine: the dragon stands in.
+		Kind = SpellFx::ESpell::Dragon;
+		ImpactAt = FMath::Min(ImpactAt, 1.6f);
+		SetupDragon();
+		return;
+	}
+	Duration = ImpactAt + 1.3f;
+	Creature = NewObject<USkeletalMeshComponent>(this, TEXT("Demon"));
+	Creature->SetupAttachment(Root);
+	Creature->SetSkeletalMesh(Mesh);
+	Creature->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Creature->SetCastShadow(true);
+	Creature->RegisterComponent();
+	if (UAnimSequence* Idle = LoadObject<UAnimSequence>(nullptr, SpellFx::DemonIdlePath))
+	{
+		Creature->PlayAnimation(Idle, true);
+	}
+	P0 = CasterFeet + FightDir() * 320.f;                 // where it bursts out of the circle
+	P3 = Center() + FVector(0.f, 0.f, 260.f) - FightDir() * 120.f; // hover spot over the enemies
+	Light->SetLightColor(FLinearColor(1.f, 0.35f, 0.06f));
+	Light->SetAttenuationRadius(1600.f);
+	Debris(P0, FLinearColor(1.f, 0.35f, 0.05f), 1.4f * Power);
+	Spark(P0, FLinearColor(1.f, 0.4f, 0.05f), true, 2.2f);
+	Shake(8.f);
+}
+
+void ASpellCinematic::TickDemon()
+{
+	if (!Creature)
+	{
+		return;
+	}
+	const float Rise = 0.8f;                 // climbs out of the ground
+	const float Fly = ImpactAt - 0.45f;      // reaches the hover spot
+	const float Slam = ImpactAt;             // hits the ground
+	const FVector Ground = Center() - FightDir() * 60.f;
+	FVector Pos;
+	float Pitch = 0.f;
+	if (Age < Rise)
+	{
+		const float T = FMath::SmoothStep(0.f, 1.f, Age / Rise);
+		Pos = P0 + FVector(0.f, 0.f, FMath::Lerp(-420.f, 120.f, T));
+	}
+	else if (Age < Fly)
+	{
+		const float T = FMath::SmoothStep(0.f, 1.f, (Age - Rise) / FMath::Max(0.1f, Fly - Rise));
+		const FVector A = P0 + FVector(0.f, 0.f, 120.f);
+		Pos = FMath::Lerp(A, P3, T) + FVector(0.f, 0.f, 180.f * FMath::Sin(T * PI) + 25.f * FMath::Sin(Age * 5.f));
+		Pitch = -10.f * FMath::Sin(T * PI);
+	}
+	else if (Age < Slam)
+	{
+		const float T = (Age - Fly) / (Slam - Fly);
+		Pos = FMath::Lerp(P3, Ground, T * T);
+		Pitch = -25.f * T;
+	}
+	else
+	{
+		const float T = FMath::Clamp((Age - Slam) / (Duration - Slam), 0.f, 1.f);
+		Pos = FMath::Lerp(Ground, Ground + FVector(0.f, 0.f, 700.f) - FightDir() * 300.f, FMath::SmoothStep(0.f, 1.f, FMath::Max(0.f, T - 0.25f) / 0.75f));
+	}
+	const float Grow = FMath::Clamp(Age / 0.3f, 0.f, 1.f) * FMath::Clamp((Duration - Age) / 0.35f, 0.f, 1.f);
+	const float Yaw = FightDir().Rotation().Yaw + SpellFx::DemonYawOffset;
+	Creature->SetWorldLocationAndRotation(Pos, FRotator(Pitch, Yaw, 0.f));
+	Creature->SetWorldScale3D(FVector(SpellFx::DemonScale * Power * FMath::Max(0.01f, Grow)));
+	Light->SetWorldLocation(Pos + FVector(0.f, 0.f, 150.f));
+	Light->SetIntensity(90000.f * Grow * (bImpacted && Age < Slam + 0.3f ? 3.f : 1.f));
+	// Embers and flames pour off it while it flies.
+	if (Grow > 0.2f && Age >= NextTrail)
+	{
+		NextTrail = Age + 0.07f;
+		const FVector Off(Rng.FRandRange(-90.f, 90.f), Rng.FRandRange(-90.f, 90.f), Rng.FRandRange(40.f, 260.f));
+		Spark(Pos + Off, FLinearColor(1.f, Rng.FRandRange(0.25f, 0.5f), 0.04f), false, 0.7f);
+	}
+	if (!bImpacted && Age >= Slam)
+	{
+		bImpacted = true;
+		Spark(Ground, FLinearColor(1.f, 0.35f, 0.05f), true, 3.f);
+		Debris(Ground, FLinearColor(1.f, 0.3f, 0.04f), 2.f * Power);
+		for (const SpellFx::FTarget& Tg : Targets)
+		{
+			Spark(Tg.Chest, FLinearColor(1.f, 0.4f, 0.05f), true, 1.8f);
+		}
+		Shake(18.f);
 	}
 }

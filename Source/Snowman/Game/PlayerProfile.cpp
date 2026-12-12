@@ -164,9 +164,15 @@ bool FPlayerProfile::RemoveFromDeck(const FString& Id, FString& OutWhy)
 	return true;
 }
 
+const TArray<FString>& FPlayerProfile::RelicSpells()
+{
+	static const TArray<FString> All = { TEXT("sunfall"), TEXT("fire_demon") };
+	return All;
+}
+
 FString FPlayerProfile::RelicCardForWand() const
 {
-	return Wand == SnowmanVisuals::EWeapon::Relic ? FString(TEXT("sunfall")) : FString();
+	return Wand == SnowmanVisuals::EWeapon::Relic ? RelicSpell : FString();
 }
 
 FCharacterStats FPlayerProfile::Stats() const
