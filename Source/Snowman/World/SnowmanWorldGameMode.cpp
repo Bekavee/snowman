@@ -9,6 +9,7 @@
 #include "SnowmanLamps.h"
 #include "SnowmanZoneLife.h"
 #include "SnowmanTemple.h"
+#include "SnowmanFaeGlade.h"
 #include "CaveLayout.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -99,6 +100,14 @@ void ASnowmanWorldGameMode::StartPlay()
 			Temple->Build(*Terrain);
 		}
 	}
+	// The Fairy Glade with its caged fairies.
+	if (Terrain)
+	{
+		if (ASnowmanFaeGlade* Glade = GetWorld()->SpawnActor<ASnowmanFaeGlade>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Glade->Build(*Terrain);
+		}
+	}
 	// Themed encounters in each zone and the drake on Wyvern Peak.
 	if (Terrain)
 	{
@@ -157,6 +166,7 @@ void ASnowmanWorldGameMode::SetupNavigation()
 			using TL = terrain::TempleLayout;
 			Places.Add({ TEXT("Desert Temple"), At(TL::X, TL::Y, TL::Ground + 30.0), FLinearColor(1.f, 0.78f, 0.45f), false });
 		}
+		Places.Add({ TEXT("Fairy Glade"), At(ZL::FaeX, ZL::FaeY, 10.0), FLinearColor(0.85f, 0.6f, 1.f), false });
 		Places.Add({ TEXT("Sunmeadow"), At(ZL::BrightX, ZL::BrightY, 10.0), FLinearColor(1.f, 0.95f, 0.5f), false });
 	}
 	Places.Add({ TEXT("Start camp"), FVector(0.f, 0.f, 200.f), FLinearColor(0.95f, 0.95f, 0.85f), false });

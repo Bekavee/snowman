@@ -74,11 +74,12 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 		{ EZoneTheme::Bright, Zone::Bright, L::BrightX, L::BrightY, L::BrightR, 9 },
 		{ EZoneTheme::Wilds, Zone::Wilds, 0.0, 0.0, 2600.0, 8 },
 		{ EZoneTheme::Desert, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 9 },
+		{ EZoneTheme::Fae, Zone::Fae, L::FaeX, L::FaeY, L::FaeR, 4 },
 	};
 
 	FRandomStream Rng(4242);
 	TArray<FVector2D> Taken;
-	int32 Counts[4] = { 0, 0, 0, 0 };
+	int32 Counts[5] = { 0, 0, 0, 0, 0 };
 	for (int32 PlanIndex = 0; PlanIndex < UE_ARRAY_COUNT(Plans); ++PlanIndex)
 	{
 		const FZonePlan& Plan = Plans[PlanIndex];
@@ -132,7 +133,7 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 			}
 		}
 	}
-	UE_LOG(LogSnowmanWorld, Log, TEXT("Zone encounters: %d haunted, %d sunmeadow, %d wilds, %d desert"), Counts[0], Counts[1], Counts[2], Counts[3]);
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Zone encounters: %d haunted, %d sunmeadow, %d wilds, %d desert, %d fairy"), Counts[0], Counts[1], Counts[2], Counts[3], Counts[4]);
 }
 
 void ASnowmanZoneLife::SpawnWyvern(const ASnowmanTerrain& Terrain)

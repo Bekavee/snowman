@@ -22,10 +22,10 @@ struct Params
 struct Rgb { float R, G, B; }; // sRGB, 0..1
 
 // Distinct regions of the map.
-enum class Zone { Wilds, Haunted, Bright, Peak, City, Desert };
+enum class Zone { Wilds, Haunted, Bright, Peak, City, Desert, Fae };
 
 // How strongly each zone applies at a point, 0..1 (soft borders).
-struct ZoneWeights { double Haunted = 0, Bright = 0, Peak = 0, City = 0, Desert = 0; };
+struct ZoneWeights { double Haunted = 0, Bright = 0, Peak = 0, City = 0, Desert = 0, Fae = 0; };
 
 // Zone centers in meters (map is centered on the start camp at 0,0).
 struct ZoneLayout
@@ -38,6 +38,7 @@ struct ZoneLayout
 	static constexpr double CityGround = 40;                                      // plateau height
 	static constexpr double DesertX = -2100, DesertY = -2850, DesertR = 950;      // dune desert, south-west
 	static constexpr double DesertGround = 20;                                    // base height of the dunes
+	static constexpr double FaeX = 900, FaeY = 3100, FaeR = 650;                  // Fairy Glade, far north valley
 };
 
 // The sunken temple in the middle of the desert. Its own frame: origin at the
