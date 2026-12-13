@@ -101,6 +101,7 @@ private:
 	float StateTime = 0.f;
 	bool bWalking = false;
 	bool bChasing = false;
+	bool bFar = false;
 	bool bEngaged = false;
 	float RespawnAt = 0.f;
 	TWeakObjectPtr<AEncounterActor> Fight;

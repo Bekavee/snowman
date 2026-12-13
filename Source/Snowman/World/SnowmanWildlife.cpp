@@ -170,7 +170,7 @@ USkeletalMesh* FindMesh(const TCHAR* Root, const TCHAR* Keyword, const TCHAR* Pr
 		{
 			Score += 10;
 		}
-		if (Path.Contains(TEXT("/Skins/")) || Name.Contains(TEXT("Physics")) || Name.Contains(TEXT("LOD")))
+		if (Path.Contains(TEXT("/Skins/")) || Path.Contains(TEXT("Separated")) || Path.Contains(TEXT("/Weapon")) || Name.Contains(TEXT("Physics")) || Name.Contains(TEXT("LOD")))
 		{
 			Score -= 30;
 		}
@@ -385,7 +385,8 @@ TArray<FSource> SourcesFor(EKind K)
 			{ TEXT("/Game/Characters/Mannequins"), TEXT("SKM_Manny"), TEXT("Simple"), 1.3f, -90.f, ELook::Wraps } };
 	case EKind::Sentinel:
 		return { { TEXT("/Game/Creatures"), TEXT("Sentinel"), nullptr, 1.f, -90.f, N },
-			{ TEXT("/Game/ParagonMinions"), TEXT("Super"), nullptr, 2.6f, -90.f, N }, { TEXT("/Game/ParagonMinions"), TEXT("Siege"), nullptr, 2.2f, -90.f, N } };
+			{ TEXT("/Game/Fab/Creatures/GiangDemon"), TEXT("Giang"), nullptr, 1.f, -90.f, N, 4.5f },
+			{ TEXT("/Game/Monster"), TEXT("SKM_Monster"), nullptr, 1.f, -90.f, N, 3.6f } };
 	case EKind::StoneGiant:
 		return { { TEXT("/Game/Creatures"), TEXT("Golem"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Golem"), nullptr, 1.f, -90.f, N },
 			{ TEXT("/Game/ParagonRampage"), TEXT("Rampage"), nullptr, 3.4f, -90.f, ELook::Stone } };
@@ -420,7 +421,7 @@ TArray<FSource> SourcesFor(EKind K)
 	case EKind::Spider:
 		return { { TEXT("/Game/PolyReady/DemonicSpider"), TEXT(""), nullptr, 1.f, -90.f, N, 1.8f } };
 	case EKind::Centaur:
-		return { { TEXT("/Game/Kentaur"), TEXT(""), nullptr, 1.f, -90.f, N, 2.7f } };
+		return { { TEXT("/Game/Kentaur/Mesh"), TEXT("SK_kentaur"), TEXT("without_weapon"), 1.f, -90.f, N, 2.7f } };
 	case EKind::Reptilian:
 		return { { TEXT("/Game/Reptilian_monster"), TEXT(""), nullptr, 1.f, -90.f, N, 2.6f } };
 	case EKind::SakuraDragon:
@@ -820,6 +821,7 @@ AWildCreature::AWildCreature()
 	RootComponent = Body;
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	Body->bEnableUpdateRateOptimizations = true; // fewer anim updates further away
 	Body->bCastDynamicShadow = true;
 }
 
@@ -979,10 +981,18 @@ void AWildCreature::Tick(float DeltaSeconds)
 		Wings[I]->SetRelativeRotation(FRotator(0.f, 0.f, Side * (20.f + 35.f * FMath::Sin(Clock * 22.f))));
 	}
 	FVector Here = GetActorLocation();
-	// Far from the player nobody sees them wander: skip the work.
+	// Beyond ~110 m nobody can tell they're wandering: freeze the pose,
+	// stop moving and only wake twice a second to check the distance.
 	if (const APawn* P = PlayerPawn(GetWorld()))
 	{
-		if (FVector::DistSquared2D(P->GetActorLocation(), Here) > FMath::Square(Setup.ViewDistance * 1.1f))
+		const bool bNowFar = !bEngaged && FVector::DistSquared2D(P->GetActorLocation(), Here) > FMath::Square(11000.f);
+		if (bNowFar != bFar)
+		{
+			bFar = bNowFar;
+			Body->bPauseAnims = bFar;
+			SetActorTickInterval(bFar ? 0.5f : 0.f);
+		}
+		if (bFar)
 		{
 			return;
 		}
@@ -1434,7 +1444,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 				S.MeshYaw = B.MeshYaw;
 				S.WalkSpeed = B.Anims.WalkSpeed;
 				S.RoamRadius = Plan.Roam * WildUU;
-				S.ViewDistance = 45000.f;
+				S.ViewDistance = 30000.f;
 				S.Home = (P + FVector2D(Rng.FRandRange(-6.f, 6.f), Rng.FRandRange(-6.f, 6.f))) * WildUU;
 				{
 					using T = AEncounterActor::ETheme;
