@@ -300,7 +300,7 @@ void ASnowmanRuins::Build(const ASnowmanTerrain& Terrain)
 		{
 			return false;
 		}
-		if (Cave && FVector2D::Distance(FVector2D(X, Y), FVector2D(Cave->Entrance().X, Cave->Entrance().Y)) < 90.0)
+		if (Cave && FVector2D::Distance(FVector2D(X, Y), FVector2D(Cave->Entrance().X, Cave->Entrance().Y)) < 160.0)
 		{
 			return false;
 		}
@@ -387,6 +387,7 @@ void ASnowmanRuins::Build(const ASnowmanTerrain& Terrain)
 		double TX, TY;
 		terrain::TempleLayout::ToLocal(X, Y, TX, TY);
 		if (TX * TX + TY * TY < 150.0 * 150.0) continue;
+		if (Cave && FVector2D::Distance(FVector2D(X, Y), FVector2D(Cave->Entrance().X, Cave->Entrance().Y)) < 160.0) continue; // clear of the cave outcrop
 		if (FMath::Abs(Gen->Height(X + 3.0, Y) - H) > 1.2 || FMath::Abs(Gen->Height(X, Y + 3.0) - H) > 1.2) continue;
 		Stone = Z.Desert > 0.3 ? ERuinStone::Sand : Z.Haunted > 0.4 ? ERuinStone::Dark : ERuinStone::Stone;
 		C = FVector2D(X, Y);
