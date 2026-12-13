@@ -2,6 +2,7 @@
 # kind      folder                                          [name filter]
 # Main grass, whole map (Project Nature foliage collection)
 grass     /Game/PN_FoliageCollection/Meshes/grassMesh
+grass     /Game/PN_FoliageCollection/Meshes/flowerMesh
 # Dead grass, Haunted Forest (Quixel dead shrubs)
 deadgrass /Game/Fab/DeadTrees/DeadShrubs
 # Green woods
