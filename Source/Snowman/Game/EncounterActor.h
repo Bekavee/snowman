@@ -60,6 +60,8 @@ public:
 
 	// The duel circle glows brighter while a duel is on.
 	void SetDueling(bool bOn);
+	// How big each enemy stands relative to a normal fighter (by theme and boss tags).
+	float EnemyScale(int32 EnemyIndex) const;
 	float Darkness() const;
 
 	virtual void Tick(float DeltaSeconds) override;

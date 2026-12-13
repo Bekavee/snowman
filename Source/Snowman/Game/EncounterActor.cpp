@@ -202,16 +202,16 @@ void AEncounterActor::BeginPlay()
 	auto BruteScale = [](EBody B) { return (B == EBody::Rampage || B == EBody::Grux) ? 0.75f : 0.95f; };
 	// The temple and lair bosses stand about 1.4x bigger.
 	// Fairy cage guards about 1.15x.
-	const float BossScale = (ActorHasTag(TEXT("TempleBoss")) || ActorHasTag(TEXT("LairBoss"))) ? 1.4f
-		: ActorHasTag(TEXT("CageGuard")) ? 1.15f : 1.f;
+	// (Boss size now comes from EnemyScale; only cage guards get a small bump.)
+	const float BossScale = ActorHasTag(TEXT("CageGuard")) ? 1.15f : 1.f;
 	SnowmanVisuals::ApplyBody(BruteBody, Brute, BruteScale(Brute) * BossScale, 0.f);
 	// In Sunmeadow the Minion is the leprechaun-like trickster: knee-high.
 	const float CallerSize = Caller == EBody::Minion ? (Zone == ETheme::Bright ? 0.7f : 1.1f) : 1.f;
 	SnowmanVisuals::ApplyBody(CallerBody, Caller, CallerSize * BossScale, 0.f);
-	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
-	{
-		if (Body) Body->SetRelativeScale3D(Body->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale);
-	}
+	// Monster size on top of the body's own scale: brutes about 2x the player,
+	// casters 1.5x, bosses up to 2.8x, fairy sprites small (see EnemyScale).
+	if (BruteBody) BruteBody->SetRelativeScale3D(BruteBody->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale * EnemyScale(0));
+	if (CallerBody) CallerBody->SetRelativeScale3D(CallerBody->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale * EnemyScale(1));
 	// Each enemy's feet on the ground under it so nobody floats or sinks on a
 	// slope (after ApplyBody, which resets the height).
 	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
@@ -247,6 +247,22 @@ void AEncounterActor::BeginPlay()
 	// The circle stays hidden until a duel starts here.
 	CircleGlow = 0.f;
 	CircleTarget = 0.f;
+}
+
+float AEncounterActor::EnemyScale(int32 EnemyIndex) const
+{
+	// Monsters tower over you: brutes (ogres, orcs, mummies, demons) about 2x the
+	// player, casters about 1.5x. Fairy-folk stay small; bosses are huge.
+	const bool bBrute = EnemyIndex == 0;
+	if (ActorHasTag(TEXT("HellLord")) || ActorHasTag(TEXT("LairBoss"))) return bBrute ? 2.8f : 2.0f;
+	if (ActorHasTag(TEXT("TempleBoss")) || ActorHasTag(TEXT("CastleGate"))) return bBrute ? 2.4f : 1.8f;
+	switch (GetTheme())
+	{
+	case ETheme::Fae: return bBrute ? 1.5f : 0.7f;   // thorn dryad, tiny wild sprite
+	case ETheme::Bright: return bBrute ? 1.4f : 0.9f;
+	case ETheme::Peak: return bBrute ? 2.2f : 1.5f;
+	default: return bBrute ? 2.0f : 1.5f;
+	}
 }
 
 TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
@@ -503,8 +519,8 @@ void AEncounterActor::SetDueling(bool bOn)
 		for (int32 i = 0; i < CircleMats.Num(); ++i) SnowmanVisuals::SetGlow(CircleMats[i], 0.f);
 		CircleRoot->SetVisibility(true, true);
 	}
-	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 2000.f * Dark : 0.f);
-	if (FillLight) FillLight->SetIntensity(bOn ? 1200.f * Dark : 0.f);
+	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 4000.f * Dark : 0.f);
+	if (FillLight) FillLight->SetIntensity(bOn ? 2400.f * Dark : 0.f);
 	for (UPointLightComponent* Glow : { BruteGlow.Get(), CallerGlow.Get() })
 	{
 		if (Glow) { Glow->SetIntensity(bOn ? FMath::Lerp(800.f, 4000.f, Dark) : 2500.f); Glow->SetAttenuationRadius(bOn ? 450.f : 260.f); }

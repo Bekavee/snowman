@@ -125,6 +125,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<class UPointLightComponent> StrikeLight;
 	UPROPERTY()
+	TObjectPtr<class UPointLightComponent> PlayerFill;
+	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> StarMat;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> BigMoonMat;
@@ -152,7 +154,7 @@ private:
 
 	bool bEmbers = false;
 	float NightAmount = 0.f;
-	float NightExposure = 1.6f;   // extra stops at full night (-NightExposure=)
+	float NightExposure = 2.0f;   // extra stops at full night (-NightExposure=)
 	float ExposureNow = 0.f;
 	float FogScale = 0.25f;       // overall fog thickness (-Fog=)
 	bool bFixedAmbient = false;  // sky light uses a fixed ambient cubemap

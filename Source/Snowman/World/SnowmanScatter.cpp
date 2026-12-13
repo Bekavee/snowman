@@ -4,6 +4,7 @@
 #include "SnowmanTerrain.h"
 #include "TerrainGen.h"
 
+#include "Algo/StablePartition.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/PlatformTime.h"
@@ -94,11 +95,16 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 		}
 		TArray<TArray<FTransform>> PerMesh;
 		PerMesh.SetNum(Meshes->Num());
-		int32 Placed = 0;
+		// Gather every candidate first and trim to the cap afterwards, so the cap
+		// thins the whole map evenly (it used to fill rows from the south edge and
+		// leave the north, including the start area, bare). Spots near the start
+		// camp are always kept.
+		struct FCandidate { int32 Mesh; FTransform Xf; bool bNear; };
+		TArray<FCandidate> Candidates;
 		const FString KindName(Rule.Kind);
-		for (double Y = -Half; Y < Half && Placed < Rule.Max; Y += Rule.Spacing)
+		for (double Y = -Half; Y < Half; Y += Rule.Spacing)
 		{
-			for (double X = -Half; X < Half && Placed < Rule.Max; X += Rule.Spacing)
+			for (double X = -Half; X < Half; X += Rule.Spacing)
 			{
 				const double JX = X + Rng.FRandRange(-0.45f, 0.45f) * Rule.Spacing;
 				const double JY = Y + Rng.FRandRange(-0.45f, 0.45f) * Rule.Spacing;
@@ -119,10 +125,12 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 				const double DY = (Gen->Height(JX, JY + 3.0) - Gen->Height(JX, JY - 3.0)) / 6.0;
 				const double Slope = 1.0 - 1.0 / FMath::Sqrt(DX * DX + DY * DY + 1.0);
 				const double Forest = FMath::SmoothStep(-0.15, 0.35, Gen->Fbm(JX / 650.0 + 12.0, JY / 650.0 - 4.0, 3)) * 0.8 + Gen->Gloom(JX, JY, H) * 0.5;
+				// The start area is a lush wood around the camp meadow.
+				const double Near = 1.0 - FMath::SmoothStep(250.0, 1100.0, FMath::Sqrt(JX * JX + JY * JY));
 				double Chance = 0.0;
 				if (KindName == TEXT("tree"))
 				{
-					Chance = (H < 480.0 && Slope < 0.3) ? Forest * 0.7 * (1.0 - FMath::SmoothStep(380.0, 480.0, H)) : 0.0;
+					Chance = (H < 480.0 && Slope < 0.3) ? FMath::Max(Forest * 0.7, Near * 0.6) * (1.0 - FMath::SmoothStep(380.0, 480.0, H)) : 0.0;
 				}
 				else if (KindName == TEXT("rock"))
 				{
@@ -130,7 +138,7 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 				}
 				else if (KindName == TEXT("bush"))
 				{
-					Chance = (H < 450.0 && Slope < 0.35) ? Forest * 0.45 + 0.04 : 0.0;
+					Chance = (H < 450.0 && Slope < 0.35) ? FMath::Max(Forest * 0.45, Near * 0.5) + 0.04 : 0.0;
 				}
 				else
 				{
@@ -156,9 +164,19 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 				}
 				const double Sink = bRock ? 0.3 * Scale : 0.4;
 				const FVector At = Base + FVector(JX, JY, H - Sink) * 100.0;
-				PerMesh[Rng.RandRange(0, Meshes->Num() - 1)].Add(FTransform(Rot, At, FVector(Scale)));
-				++Placed;
+				Candidates.Add({ Rng.RandRange(0, Meshes->Num() - 1), FTransform(Rot, At, FVector(Scale)), Near > 0.3 });
 			}
+		}
+		// Near-start spots first, the rest shuffled, then cut to the cap.
+		for (int32 I = Candidates.Num() - 1; I > 0; --I)
+		{
+			Candidates.Swap(I, Rng.RandRange(0, I));
+		}
+		Algo::StablePartition(Candidates.GetData(), Candidates.Num(), [](const FCandidate& C) { return C.bNear; });
+		const int32 Placed = FMath::Min(Candidates.Num(), Rule.Max);
+		for (int32 I = 0; I < Placed; ++I)
+		{
+			PerMesh[Candidates[I].Mesh].Add(Candidates[I].Xf);
 		}
 		for (int32 M = 0; M < Meshes->Num(); ++M)
 		{

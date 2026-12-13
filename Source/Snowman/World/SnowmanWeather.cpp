@@ -18,6 +18,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "SnowmanPlayerController.h"
@@ -377,6 +378,22 @@ ASnowmanWeather::ASnowmanWeather()
 	// The bolt and its light stay where they strike while the actor follows the camera.
 	Bolt->SetUsingAbsoluteLocation(true);
 	Bolt->SetUsingAbsoluteRotation(true);
+	// "Hero light": a soft, shadowless light that follows the player so you can
+	// always see your character at night and underground (most MMOs do this).
+	// Cool moonlight-colored up top; warm lava glow from below underground,
+	// since the lava itself doesn't cast light without Lumen.
+	PlayerFill = CreateDefaultSubobject<UPointLightComponent>(TEXT("PlayerFill"));
+	PlayerFill->SetupAttachment(Root);
+	PlayerFill->SetUsingAbsoluteLocation(true);
+	PlayerFill->SetMobility(EComponentMobility::Movable);
+	PlayerFill->SetIntensityUnits(ELightUnits::Candelas);
+	PlayerFill->SetIntensity(0.f);
+	PlayerFill->SetAttenuationRadius(2500.f);
+	PlayerFill->SetSourceRadius(150.f);
+	PlayerFill->SetCastShadows(false);
+	PlayerFill->SetVolumetricScatteringIntensity(0.f);
+	PlayerFill->SetSpecularScale(0.3f);
+
 	StrikeLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("StrikeLight"));
 	StrikeLight->SetupAttachment(Root);
 	StrikeLight->SetUsingAbsoluteLocation(true);
@@ -939,7 +956,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		else
 		{
 			LightFrom = SkyDir(FMath::Max(BigElev, 2.f), BigAz);
-			Intensity = 0.7f * Night * FMath::Max(FMath::SmoothStep(0.f, 10.f, BigElev), 0.6f) * (1.f - 0.4f * Clouds);
+			Intensity = 1.1f * Night * FMath::Max(FMath::SmoothStep(0.f, 10.f, BigElev), 0.6f) * (1.f - 0.4f * Clouds);
 			Color = FLinearColor(0.62f, 0.68f, 1.f); // cool moonlight
 		}
 		Sun->SetActorRotation((-LightFrom).Rotation());
@@ -973,9 +990,14 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// With the fixed cubemap the night fill is a set level, not the black sky.
 		// The ambient cubemap is far brighter than the live-captured sky was, so
 		// by day it is scaled way down (it washed noon out to white).
-		const float NightFill = bFixedAmbient ? 1.1f : 1.0f;
+		const float NightFill = bFixedAmbient ? 1.4f : 1.1f;
 		const float DayFill = bFixedAmbient ? DayAmbient : 1.f;
-		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.35f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.04f : 1.f));
+		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.35f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.f : 1.f) + (bUnderground ? 0.3f : 0.f));
+		if (bUnderground)
+		{
+			// Underground the "sky" light is the glow of the lava sea: warm and low.
+			Sky->GetLightComponent()->SetLightColor(bHell ? FLinearColor(1.f, 0.42f, 0.2f) : FLinearColor(0.9f, 0.7f, 0.5f));
+		}
 	}
 
 	// Eyes adjust: open the exposure up at night and underground. Eased so a
@@ -984,10 +1006,35 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	{
 		// Underground: the hellish cavern is lit by lava and fire, so it needs
 		// less help than the sealed desert lair (and lava mustn't blow out).
-		const float Below = bUnderground ? (bHell ? 0.8f : 1.5f) : 0.f;
+		const float Below = bUnderground ? (bHell ? 1.2f : 1.5f) : 0.f;
 		const float Target = (bUnderground ? DayExposure : FMath::Lerp(DayExposure, NightExposure * (1.f - 0.25f * Haunted), Night)) + Below;
 		ExposureNow = FMath::FInterpTo(ExposureNow, Target, DeltaSeconds, 1.5f);
 		Exposure->Settings.AutoExposureBias = ExposureNow;
+		// Night vision is less colorful: desaturate and cool the night so it
+		// reads as moonlit instead of a dim, bright-green day.
+		const float NightLook = bUnderground ? 0.f : Night;
+		const float Sat = FMath::Lerp(1.05f, 0.72f, NightLook);
+		Exposure->Settings.ColorSaturation = FVector4(Sat, Sat, Sat, 1.f);
+		Exposure->Settings.bOverride_WhiteTemp = true;
+		Exposure->Settings.WhiteTemp = FMath::Lerp(6500.f, 7600.f, NightLook);
+	}
+	if (PlayerFill)
+	{
+		const APawn* Pawn = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
+		const float Dark = bUnderground ? 1.f : FMath::Clamp(NightAmount, 0.f, 1.f);
+		if (Pawn && Dark > 0.02f)
+		{
+			const FVector At = Pawn->GetActorLocation();
+			// Night: above and toward the camera. Underground: below, like lava light.
+			const FVector ToCam = (Cam - At).GetSafeNormal2D();
+			PlayerFill->SetWorldLocation(bUnderground ? At + ToCam * 150.f - FVector(0.f, 0.f, 120.f) : At + ToCam * 250.f + FVector(0.f, 0.f, 220.f));
+			PlayerFill->SetLightColor(bUnderground ? FLinearColor(1.f, 0.5f, 0.22f) : FLinearColor(0.7f, 0.78f, 1.f));
+			PlayerFill->SetIntensity((bUnderground ? 40.f : 20.f) * Dark * (1.f - 0.3f * Haunted));
+		}
+		else
+		{
+			PlayerFill->SetIntensity(0.f);
+		}
 	}
 
 	const bool bWantClouds = Night < 0.5f;
