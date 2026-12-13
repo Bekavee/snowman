@@ -421,7 +421,7 @@ TArray<FSource> SourcesFor(EKind K)
 	case EKind::Spider:
 		return { { TEXT("/Game/PolyReady/DemonicSpider"), TEXT(""), nullptr, 1.f, -90.f, N, 1.8f } };
 	case EKind::Centaur:
-		return { { TEXT("/Game/Kentaur/Mesh"), TEXT("SK_kentaur"), TEXT("without_weapon"), 1.f, -90.f, N, 2.7f } };
+		return { { TEXT("/Game/Kentaur"), TEXT("SK_kentaur"), TEXT("without_weapon"), 1.f, -90.f, N, 2.7f } };
 	case EKind::Reptilian:
 		return { { TEXT("/Game/Reptilian_monster"), TEXT(""), nullptr, 1.f, -90.f, N, 2.6f } };
 	case EKind::SakuraDragon:
