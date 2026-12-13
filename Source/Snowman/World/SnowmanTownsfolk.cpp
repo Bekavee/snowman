@@ -58,6 +58,38 @@ int32 SpawnFolk(UWorld* World, const TArray<FFolkSpot>& Spots, int32 Seed)
 	}
 	FRandomStream Rng(Seed);
 	int32 Count = 0;
+	// Bodies: every installed Paragon hero that passes for a townsperson, each in
+	// a different outfit from its pack's skins (successive uses of a hero take the
+	// next outfit), with its own height and build. The deck is reshuffled when
+	// it runs out and never repeats a hero twice in a row.
+	using SnowmanVisuals::EBody;
+	const TArray<EBody> CityBodies = { EBody::Greystone, EBody::Greystone, EBody::Greystone, EBody::Countess, EBody::Countess,
+		EBody::Kwang, EBody::Kwang, EBody::Sparrow, EBody::Sparrow, EBody::Shinbi, EBody::Shinbi, EBody::Grux };
+	const TArray<EBody> ElfBodies = { EBody::Sparrow, EBody::Sparrow, EBody::Sparrow, EBody::Shinbi, EBody::Shinbi, EBody::Shinbi,
+		EBody::Countess, EBody::Countess };
+	TArray<EBody> CityDeck, ElfDeck;
+	TMap<EBody, int32> NextLook;
+	EBody LastBody = EBody::Manny;
+	auto Draw = [&Rng, &LastBody](TArray<EBody>& Deck, const TArray<EBody>& Pool)
+	{
+		if (Deck.Num() == 0)
+		{
+			Deck = Pool;
+			for (int32 I = Deck.Num() - 1; I > 0; --I)
+			{
+				Deck.Swap(I, Rng.RandRange(0, I));
+			}
+		}
+		int32 DeckAt = Deck.Num() - 1;
+		for (int32 I = Deck.Num() - 1; I >= 0 && Deck[DeckAt] == LastBody; --I)
+		{
+			DeckAt = I;
+		}
+		const EBody Got = Deck[DeckAt];
+		Deck.RemoveAt(DeckAt);
+		LastBody = Got;
+		return Got;
+	};
 	int32 CityTrade = Rng.RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(CityTrades)) - 1), ElfTrade = 0;
 	for (const FFolkSpot& Spot : Spots)
 	{
@@ -68,13 +100,23 @@ int32 SpawnFolk(UWorld* World, const TArray<FFolkSpot>& Spots, int32 Seed)
 			Trade = &ElfTrades[ElfTrade++ % static_cast<int32>(UE_ARRAY_COUNT(ElfTrades))];
 			Info.Name = FString::Printf(TEXT("%s %s"), ElfFirst[Rng.RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(ElfFirst)) - 1)], ElfLast[Rng.RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(ElfLast)) - 1)]);
 			Info.Race = SnowmanVisuals::ERace::Elf;
+			Info.Body = Draw(ElfDeck, ElfBodies);
+			// Elves run tall and slender.
+			const float W = Rng.FRandRange(0.88f, 0.98f);
+			Info.BodyScale = FVector(W, W, Rng.FRandRange(1.02f, 1.1f));
 		}
 		else
 		{
 			Trade = &CityTrades[CityTrade++ % static_cast<int32>(UE_ARRAY_COUNT(CityTrades))];
 			Info.Name = FString::Printf(TEXT("%s %s"), HumanFirst[Rng.RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(HumanFirst)) - 1)], HumanLast[Rng.RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(HumanLast)) - 1)]);
 			Info.Race = SnowmanVisuals::ERace::Human;
+			Info.Body = Draw(CityDeck, CityBodies);
+			const float W = Rng.FRandRange(0.92f, 1.12f) * (Info.Body == EBody::Grux ? 0.82f : 1.f);
+			Info.BodyScale = FVector(W, W, Rng.FRandRange(0.93f, 1.07f) * (Info.Body == EBody::Grux ? 0.82f : 1.f));
 		}
+		Info.bCustomBody = true;
+		Info.bWand = false;
+		Info.Look = NextLook.FindOrAdd(Info.Body)++;
 		Info.Title = Trade->Title;
 		Info.Greeting = { Trade->Line1, Trade->Line2 };
 		const FTransform T(FRotator(0.f, Spot.Yaw, 0.f), Spot.At);
