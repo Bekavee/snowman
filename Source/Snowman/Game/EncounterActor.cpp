@@ -334,6 +334,36 @@ TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 			for (SnowmanDuel::Combatant& E : Enemies) { E.Hp = E.MaxHp = FMath::RoundToInt(E.MaxHp * 1.3f); E.GearDamage += 10; }
 		}
 	}
+	// Difficulty by place, Elden Ring style: easy near the start camp (the world
+	// origin), harder the farther you roam, and hard mode on Wyvern Peak and the
+	// floating island (the underworld has its own hard mode above).
+	if (GetTheme() != ETheme::Demon)
+	{
+		float HpScale = 1.f;
+		int32 ExtraDamage = 0;
+		const float DistM = FVector2D(GetActorLocation()).Size() / 100.f;
+		if (GetTheme() == ETheme::Peak || ActorHasTag(TEXT("FloatingIsland")) || ActorHasTag(TEXT("HardZone")))
+		{
+			for (SnowmanDuel::Combatant& E : Enemies) E.Name = (GetTheme() == ETheme::Peak ? "Peak " : "Sky ") + E.Name;
+			HpScale = 2.5f;
+			ExtraDamage = 40;
+		}
+		else if (DistM < 900.f)
+		{
+			HpScale = 0.75f;   // tutorial ring around the camp
+			ExtraDamage = -10;
+		}
+		else if (DistM > 2000.f)
+		{
+			HpScale = 1.3f;
+			ExtraDamage = 15;
+		}
+		for (SnowmanDuel::Combatant& E : Enemies)
+		{
+			E.Hp = E.MaxHp = FMath::Max(50, FMath::RoundToInt(E.MaxHp * HpScale));
+			E.GearDamage += ExtraDamage;
+		}
+	}
 	return Enemies;
 }
 
