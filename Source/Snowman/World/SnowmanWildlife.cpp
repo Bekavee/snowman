@@ -250,6 +250,8 @@ FFoundAnims FindAnims(const TCHAR* Root, const USkeletalMesh* Mesh)
 	const FString SkelPath = Skel->GetPathName();
 	const FAssetData* BestIdle = nullptr;
 	const FAssetData* BestWalk = nullptr;
+	const FAssetData* AnyClip = nullptr; // for packs whose single clip isn't named Idle
+
 	int32 IdleBest = -1, WalkBest = -1;
 	const TArray<FAssetData> Anims = AssetsUnder(Root, UAnimSequence::StaticClass());
 	for (const FAssetData& A : Anims)
@@ -260,6 +262,10 @@ FFoundAnims FindAnims(const TCHAR* Root, const USkeletalMesh* Mesh)
 			continue;
 		}
 		const FString N = A.AssetName.ToString();
+		if (!AnyClip && !OddClip(N))
+		{
+			AnyClip = &A;
+		}
 		const int32 I = IdleScore(N);
 		const int32 W = WalkScore(N);
 		if (I > IdleBest) { IdleBest = I; BestIdle = &A; }
@@ -268,6 +274,10 @@ FFoundAnims FindAnims(const TCHAR* Root, const USkeletalMesh* Mesh)
 	if (BestIdle && IdleBest >= 0)
 	{
 		Out.Idle = Cast<UAnimationAsset>(BestIdle->GetAsset());
+	}
+	else if (AnyClip && AnyClip != BestWalk)
+	{
+		Out.Idle = Cast<UAnimationAsset>(AnyClip->GetAsset());
 	}
 	if (BestWalk && WalkBest >= 0)
 	{
@@ -284,7 +294,8 @@ FFoundAnims FindAnims(const TCHAR* Root, const USkeletalMesh* Mesh)
 // /Game/Creatures) replaces the Paragon stand-ins as soon as it's there.
 
 enum class EKind : uint8 { Ogre, Orc, Troll, Cyclops, Leprechaun, Unicorn, Wraith, Ghoul, Banshee, Shrine, Lizard, Mummy, Sentinel, StoneGiant,
-	Zombie, Skeleton, Fairy, HellBrute, HellSorcerer, PlagueReaper, Chitin, MushroomDemon, Count };
+	Zombie, Skeleton, Fairy, HellBrute, HellSorcerer, PlagueReaper, Chitin, MushroomDemon,
+	Grimhound, Spider, Centaur, Reptilian, SakuraDragon, Swordfiend, Sorceress, DragonDemon, Count };
 
 const TCHAR* KindName(EKind K)
 {
@@ -312,6 +323,14 @@ const TCHAR* KindName(EKind K)
 	case EKind::PlagueReaper: return TEXT("plague reaper");
 	case EKind::Chitin: return TEXT("chitin stalker");
 	case EKind::MushroomDemon: return TEXT("mushroom demon");
+	case EKind::Grimhound: return TEXT("grimhound");
+	case EKind::Spider: return TEXT("demonic spider");
+	case EKind::Centaur: return TEXT("centaur");
+	case EKind::Reptilian: return TEXT("reptilian");
+	case EKind::SakuraDragon: return TEXT("blossom drake");
+	case EKind::Swordfiend: return TEXT("swordfiend");
+	case EKind::Sorceress: return TEXT("draconic sorceress");
+	case EKind::DragonDemon: return TEXT("dragon demon");
 	default: return TEXT("?");
 	}
 }
@@ -320,7 +339,11 @@ const TCHAR* KindName(EKind K)
 // ghost, painted as rotting flesh, or turned into a leprechaun.
 enum class ELook : uint8 { Natural, Ghost, Rot, Leprechaun, Wraps, Stone, Bone, Fire, Fairy };
 
-struct FSource { const TCHAR* Root; const TCHAR* Keyword; const TCHAR* Prefer; float Scale; float MeshYaw; ELook Look; };
+// Fit: if set, the scale is chosen so the model stands this many meters
+// tall (for packs whose import size we don't know). Parts: the model was
+// imported as several skeletal meshes sharing one skeleton (Sketchfab-style
+// "Object_6", "Object_8"...); all of them are shown, following the first.
+struct FSource { const TCHAR* Root; const TCHAR* Keyword; const TCHAR* Prefer; float Scale; float MeshYaw; ELook Look; float Fit = 0.f; bool bParts = false; };
 
 TArray<FSource> SourcesFor(EKind K)
 {
@@ -339,7 +362,8 @@ TArray<FSource> SourcesFor(EKind K)
 		return { { TEXT("/Game/Creatures"), TEXT("Troll"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Troll"), nullptr, 1.f, -90.f, N },
 			{ TEXT("/Game/ParagonRampage"), TEXT("Rampage"), nullptr, 2.4f, -90.f, N } };
 	case EKind::Cyclops:
-		return { { TEXT("/Game/Creatures"), TEXT("Cyclops"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Cyclops"), nullptr, 1.f, -90.f, N },
+		return { { TEXT("/Game/Fab/Creatures/Cyclops"), TEXT("Object"), nullptr, 1.f, -90.f, N, 5.5f, true },
+			{ TEXT("/Game/Creatures"), TEXT("Cyclops"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Cyclops"), nullptr, 1.f, -90.f, N },
 			{ TEXT("/Game/ParagonRampage"), TEXT("Rampage"), nullptr, 3.0f, -90.f, N } };
 	case EKind::Leprechaun:
 		return { { TEXT("/Game/Creatures"), TEXT("Leprechaun"), nullptr, 1.f, -90.f, N },
@@ -370,23 +394,43 @@ TArray<FSource> SourcesFor(EKind K)
 		return { { TEXT("/Game/Creatures"), TEXT("Zombie"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Zombie"), nullptr, 1.f, -90.f, N },
 			{ TEXT("/Game/Characters/Mannequins"), TEXT("SKM_Manny"), TEXT("Simple"), 1.15f, -90.f, ELook::Rot } };
 	case EKind::Skeleton:
-		return { { TEXT("/Game/Creatures"), TEXT("Skeleton"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Skeleton"), TEXT("Undead"), 1.2f, -90.f, N },
+		return { { TEXT("/Game/SkeletonsFree"), TEXT(""), TEXT("Skeleton"), 1.f, -90.f, N, 1.95f },
+			{ TEXT("/Game/PolyReady/UndeadSkeleton"), TEXT(""), TEXT("Skeleton"), 1.f, -90.f, N, 1.95f },
+			{ TEXT("/Game/Creatures"), TEXT("Skeleton"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Skeleton"), TEXT("Undead"), 1.2f, -90.f, N },
 			{ TEXT("/Game/Characters/Mannequins"), TEXT("SKM_Quinn"), TEXT("Simple"), 1.15f, -90.f, ELook::Bone } };
 	case EKind::Fairy:
 		return { { TEXT("/Game/Creatures"), TEXT("Fairy"), nullptr, 1.f, -90.f, N },
 			{ TEXT("/Game/Characters/Mannequins"), TEXT("SKM_Quinn"), TEXT("Simple"), 0.4f, -90.f, ELook::Fairy } };
 	case EKind::HellBrute:
-		return { { TEXT("/Game/Creatures"), TEXT("Demon"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Bull"), TEXT("Demon"), 1.6f, -90.f, N },
+		return { { TEXT("/Game/Fab/Creatures/GiangDemon"), TEXT("Giang"), nullptr, 1.f, -90.f, N, 6.f },
+			{ TEXT("/Game/Creatures"), TEXT("Demon"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Bull"), TEXT("Demon"), 1.6f, -90.f, N },
 			{ TEXT("/Game/ParagonRampage"), TEXT("Rampage"), nullptr, 2.6f, -90.f, ELook::Fire } };
 	case EKind::HellSorcerer:
-		return { { TEXT("/Game/PolyReady"), TEXT("Ram"), TEXT("Sorcerer"), 1.5f, -90.f, N },
+		return { { TEXT("/Game/PolyReady/AbyssalReaper"), TEXT(""), TEXT("Reaper"), 1.f, -90.f, N, 3.2f },
+			{ TEXT("/Game/PolyReady"), TEXT("Ram"), TEXT("Sorcerer"), 1.5f, -90.f, N },
 			{ TEXT("/Game/ParagonCountess"), TEXT("Countess"), nullptr, 1.7f, -90.f, ELook::Fire } };
 	case EKind::PlagueReaper:
 		return { { TEXT("/Game/PolyReady"), TEXT("Corvus"), nullptr, 1.4f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Reaper"), TEXT("Abyssal"), 1.4f, -90.f, N } };
 	case EKind::Chitin:
 		return { { TEXT("/Game/PolyReady"), TEXT("Chitin"), nullptr, 1.4f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Xerath"), nullptr, 1.4f, -90.f, N } };
 	case EKind::MushroomDemon:
-		return { { TEXT("/Game/PolyReady"), TEXT("Mushroom"), nullptr, 1.3f, -90.f, N } };
+		return { { TEXT("/Game/PolyReady/MushroomDemon"), TEXT(""), nullptr, 1.f, -90.f, N, 2.4f }, { TEXT("/Game/PolyReady"), TEXT("Mushroom"), nullptr, 1.3f, -90.f, N } };
+	case EKind::Grimhound:
+		return { { TEXT("/Game/Fab/Creatures/Grimhound"), TEXT("Object"), nullptr, 1.f, -90.f, N, 1.7f, true } };
+	case EKind::Spider:
+		return { { TEXT("/Game/PolyReady/DemonicSpider"), TEXT(""), nullptr, 1.f, -90.f, N, 1.8f } };
+	case EKind::Centaur:
+		return { { TEXT("/Game/Kentaur"), TEXT(""), nullptr, 1.f, -90.f, N, 2.7f } };
+	case EKind::Reptilian:
+		return { { TEXT("/Game/Reptilian_monster"), TEXT(""), nullptr, 1.f, -90.f, N, 2.6f } };
+	case EKind::SakuraDragon:
+		return { { TEXT("/Game/SakuraDragon"), TEXT(""), nullptr, 1.f, -90.f, N, 4.5f } };
+	case EKind::Swordfiend:
+		return { { TEXT("/Game/Monster"), TEXT("SKM_Monster"), nullptr, 1.f, -90.f, N, 2.5f } };
+	case EKind::Sorceress:
+		return { { TEXT("/Game/Fab/Creatures/DraconicSorceress"), TEXT("Object"), nullptr, 1.f, -90.f, N, 2.3f, true } };
+	case EKind::DragonDemon:
+		return { { TEXT("/Game/PolyReady/InfernalDragonDemon"), TEXT(""), nullptr, 1.f, -90.f, N, 5.f } };
 	default:
 		return {}; // the shrine and the lizards are built from shapes
 	}
@@ -395,6 +439,7 @@ TArray<FSource> SourcesFor(EKind K)
 struct FKindBody
 {
 	USkeletalMesh* Mesh = nullptr;
+	TArray<USkeletalMesh*> Parts;
 	FFoundAnims Anims;
 	float Scale = 1.f;
 	float MeshYaw = -90.f;
@@ -414,6 +459,23 @@ FKindBody ResolveKind(EKind K)
 		B.Mesh = Mesh;
 		B.Anims = FindAnims(S.Root, Mesh);
 		B.Scale = S.Scale;
+		FBox Box = Mesh->GetBounds().GetBox();
+		if (S.bParts && Mesh->GetSkeleton())
+		{
+			for (const FAssetData& A : AssetsUnder(S.Root, USkeletalMesh::StaticClass()))
+			{
+				USkeletalMesh* Part = Cast<USkeletalMesh>(A.GetAsset());
+				if (Part && Part != Mesh && Part->GetSkeleton() == Mesh->GetSkeleton())
+				{
+					B.Parts.Add(Part);
+					Box += Part->GetBounds().GetBox();
+				}
+			}
+		}
+		if (S.Fit > 0.f && Box.GetSize().Z > 1.f)
+		{
+			B.Scale = S.Fit * 100.f / Box.GetSize().Z;
+		}
 		B.MeshYaw = S.MeshYaw;
 		B.Look = S.Look;
 		if (!B.Anims.Idle && !B.Anims.Walk)
@@ -421,7 +483,7 @@ FKindBody ResolveKind(EKind K)
 			UE_LOG(LogSnowmanWorld, Warning, TEXT("Wildlife: %s mesh %s has no idle or walk clip, trying the next source"), KindName(K), *Mesh->GetPathName());
 			continue;
 		}
-		UE_LOG(LogSnowmanWorld, Log, TEXT("Wildlife: %s = %s (idle %s, walk %s)"), KindName(K), *Mesh->GetPathName(),
+		UE_LOG(LogSnowmanWorld, Log, TEXT("Wildlife: %s = %s +%d parts, scale %.2f (idle %s, walk %s)"), KindName(K), *Mesh->GetPathName(), B.Parts.Num(), B.Scale,
 			B.Anims.Idle ? *B.Anims.Idle->GetName() : TEXT("none"), B.Anims.Walk ? *B.Anims.Walk->GetName() : TEXT("none"));
 		return B;
 	}
@@ -774,6 +836,15 @@ void AWildCreature::Init(const terrain::Generator* InGen, const FSetup& InSetup,
 	Body->SetSkeletalMesh(Setup.Mesh);
 	Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 	Body->SetWorldScale3D(FVector(Setup.Scale));
+	for (USkeletalMesh* Part : Setup.Parts)
+	{
+		USkeletalMeshComponent* P = NewObject<USkeletalMeshComponent>(this);
+		P->SetupAttachment(Body);
+		P->SetSkeletalMesh(Part);
+		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		P->SetLeaderPoseComponent(Body);
+		P->RegisterComponent();
+	}
 	Body->SetCachedMaxDrawDistance(Setup.ViewDistance);
 
 	Yaw = Rng.FRandRange(0.f, 360.f);
@@ -1253,6 +1324,8 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 		{ EKind::Zombie, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.9, 14, 4, 30.f },
 		{ EKind::Skeleton, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.9, 12, 3, 35.f },
 		{ EKind::PlagueReaper, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.9, 4, 1, 50.f },
+		{ EKind::Grimhound, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.9, 8, 3, 60.f },
+		{ EKind::Spider, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.9, 7, 2, 35.f },
 		{ EKind::Shrine, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.8, 3, 1, 60.f },
 		{ EKind::Troll, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.9, 3, 2, 50.f },
 		// Sunmeadow, the bright whimsical side: leprechaun folk and unicorn herds.
@@ -1260,6 +1333,9 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 		{ EKind::Unicorn, Zone::Bright, L::BrightX, L::BrightY, L::BrightR * 0.9, 5, 3, 60.f },
 		// The wilds between zones: orc warbands, lone ogres, a few cyclopes.
 		{ EKind::Orc, Zone::Wilds, 0, 0, 2600, 6, 3, 45.f },
+		{ EKind::Swordfiend, Zone::Wilds, 0, 0, 2600, 5, 2, 50.f },
+		{ EKind::Centaur, Zone::Wilds, 0, 0, 2600, 4, 3, 70.f },
+		{ EKind::Reptilian, Zone::Wilds, 0, 0, 2600, 3, 2, 50.f },
 		{ EKind::Ogre, Zone::Wilds, 0, 0, 2600, 4, 1, 60.f },
 		{ EKind::Cyclops, Zone::Wilds, 0, 0, 2600, 2, 1, 80.f },
 		// Wyvern Peak belongs to its white dragon alone (Branden): no roamers there.
@@ -1267,13 +1343,17 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 		{ EKind::Lizard, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 12, 2, 50.f },
 		{ EKind::Mummy, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 6, 3, 30.f },
 		{ EKind::Chitin, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 5, 2, 45.f },
+		{ EKind::Reptilian, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 7, 2, 50.f },
 		{ EKind::Orc, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 4, 3, 45.f },
 		{ EKind::Cyclops, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 1, 1, 80.f },
 		// The Fairy Glade: unicorns.
 		{ EKind::Unicorn, Zone::Fae, L::FaeX, L::FaeY, L::FaeR, 3, 2, 40.f },
 		// Evil fairies swarming the glade, and mushroom demons if claimed.
 		{ EKind::Fairy, Zone::Fae, L::FaeX, L::FaeY, L::FaeR, 9, 3, 30.f },
-		{ EKind::MushroomDemon, Zone::Fae, L::FaeX, L::FaeY, L::FaeR, 3, 1, 30.f },
+		{ EKind::MushroomDemon, Zone::Fae, L::FaeX, L::FaeY, L::FaeR, 5, 2, 30.f },
+		{ EKind::Sorceress, Zone::Fae, L::FaeX, L::FaeY, L::FaeR, 3, 1, 35.f },
+		{ EKind::SakuraDragon, Zone::Bright, L::BrightX, L::BrightY, L::BrightR * 0.9, 3, 1, 80.f },
+		{ EKind::Centaur, Zone::Bright, L::BrightX, L::BrightY, L::BrightR * 0.9, 5, 3, 70.f },
 	};
 
 	// Branden wants every area full of mobs: scale the band counts (-WildDensity=).
@@ -1347,6 +1427,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 			{
 				AWildCreature::FSetup S;
 				S.Mesh = B.Mesh;
+				S.Parts = B.Parts;
 				S.Idle = B.Anims.Idle;
 				S.Walk = B.Anims.Walk;
 				S.Scale = B.Scale * Rng.FRandRange(0.92f, 1.08f);
@@ -1417,6 +1498,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 		}
 		AWildCreature::FSetup S;
 		S.Mesh = B.Mesh;
+		S.Parts = B.Parts;
 		S.Idle = B.Anims.Walk ? B.Anims.Walk : B.Anims.Idle;
 		S.Scale = FMath::Min(B.Scale, 2.4f);
 		S.MeshYaw = B.MeshYaw;
@@ -1449,6 +1531,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 			}
 			AWildCreature::FSetup S;
 			S.Mesh = B.Mesh;
+			S.Parts = B.Parts;
 			S.Idle = B.Anims.Idle;
 			S.Walk = B.Anims.Walk;
 			S.Scale = B.Scale * Rng.FRandRange(0.94f, 1.06f);
@@ -1498,6 +1581,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 				}
 				AWildCreature::FSetup S;
 				S.Mesh = B.Mesh;
+				S.Parts = B.Parts;
 				S.Idle = B.Anims.Idle;
 				S.Walk = B.Anims.Walk;
 				S.Scale = B.Scale * (IP.Kind == EKind::Troll ? 1.25f : 1.f) * Rng.FRandRange(0.95f, 1.1f);
@@ -1773,7 +1857,7 @@ void ASnowmanWildlife::SpawnLavaLife(const ASnowmanTerrain& Terrain)
 	// Demons walking the dry rock along the causeway: big hell brutes and
 	// sorcerers (free PolyReady demons once claimed; burning stand-ins until then).
 	int32 Fiends = 0;
-	for (const EKind Kind : { EKind::HellBrute, EKind::HellSorcerer })
+	for (const EKind Kind : { EKind::HellBrute, EKind::HellSorcerer, EKind::DragonDemon, EKind::Spider })
 	{
 		const FKindBody B = ResolveKind(Kind);
 		if (!B.Mesh)
@@ -1799,6 +1883,7 @@ void ASnowmanWildlife::SpawnLavaLife(const ASnowmanTerrain& Terrain)
 			}
 			AWildCreature::FSetup S;
 			S.Mesh = B.Mesh;
+			S.Parts = B.Parts;
 			S.Idle = B.Anims.Idle;
 			S.Walk = B.Anims.Walk;
 			S.Scale = B.Scale * Rng.FRandRange(0.95f, 1.1f);
