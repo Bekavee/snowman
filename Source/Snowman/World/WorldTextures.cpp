@@ -3,6 +3,7 @@
 #include "Engine/Texture2D.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "SnowmanTerrain.h"
 
@@ -11,6 +12,29 @@ namespace snowman_world
 UTexture2D* LoadWorldTexture(const FString& Slot, float& OutAvgLuma)
 {
 	OutAvgLuma = 0.18f;
+	// Branden's Fab packs first: Content/World/FabTextures.txt maps a slot to a
+	// texture asset, "<slot> </Game/Pack/T_Name.T_Name> [average brightness]".
+	{
+		TArray<FString> Lines;
+		if (FFileHelper::LoadFileToStringArray(Lines, *(FPaths::ProjectContentDir() / TEXT("World/FabTextures.txt"))))
+		{
+			for (const FString& Raw : Lines)
+			{
+				TArray<FString> Parts;
+				Raw.TrimStartAndEnd().ParseIntoArrayWS(Parts);
+				if (Parts.Num() >= 2 && !Parts[0].StartsWith(TEXT("#")) && Parts[0] == Slot)
+				{
+					if (UTexture2D* Asset = LoadObject<UTexture2D>(nullptr, *Parts[1]))
+					{
+						OutAvgLuma = Parts.Num() > 2 ? FCString::Atof(*Parts[2]) : 0.2f;
+						UE_LOG(LogSnowmanWorld, Log, TEXT("World texture %s from Fab: %s"), *Slot, *Parts[1]);
+						return Asset;
+					}
+					UE_LOG(LogSnowmanWorld, Warning, TEXT("Fab texture for %s not found: %s"), *Slot, *Parts[1]);
+				}
+			}
+		}
+	}
 	const FString Path = FPaths::ProjectContentDir() / TEXT("WorldTextures") / (Slot + TEXT("_diff.jpg"));
 	if (!FPaths::FileExists(Path))
 	{

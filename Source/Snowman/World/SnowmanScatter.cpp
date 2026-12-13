@@ -1,5 +1,7 @@
 #include "SnowmanScatter.h"
 
+TSet<FString> ASnowmanScatter::KindsFound;
+
 #include "SnowmanRuins.h"
 
 #include "CaveLayout.h"
@@ -12,6 +14,9 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "AssetRegistry/IAssetRegistry.h"
+#include "Modules/ModuleManager.h"
 
 namespace
 {
@@ -29,6 +34,10 @@ const FKindRule Rules[] = {
 	{ TEXT("rock"), 26.0, 11000, 50000.f, true },
 	{ TEXT("bush"), 10.0, 20000, 9000.f, false },
 	{ TEXT("debris"), 40.0, 2500, 25000.f, true },
+	{ TEXT("deadtree"), 14.0, 9000, 70000.f, false },
+	{ TEXT("snowtree"), 16.0, 8000, 70000.f, false },
+	{ TEXT("grass"), 0.0, 160000, 6000.f, false },     // spacing 0: random sampling
+	{ TEXT("deadgrass"), 0.0, 50000, 6000.f, false },
 };
 } // namespace
 
@@ -37,7 +46,6 @@ ASnowmanScatter::ASnowmanScatter()
 	PrimaryActorTick.bCanEverTick = false;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent->SetMobility(EComponentMobility::Static); // its instanced parts are static
-	RootComponent->SetMobility(EComponentMobility::Static);
 }
 
 void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
@@ -49,37 +57,117 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 		return;
 	}
 	const double Start = FPlatformTime::Seconds();
+	TMap<FString, TArray<UStaticMesh*>> ByKind;
+	// Heavy scans only draw well through Nanite; skip a heavy mesh without it.
+	auto Usable = [](UStaticMesh* Mesh, const FString& Path)
+	{
+		const int32 Tris = Mesh->GetNumTriangles(0);
+		if (!Mesh->HasValidNaniteData() && Tris > 60000)
+		{
+			UE_LOG(LogSnowmanWorld, Warning, TEXT("World model %s skipped: %d triangles and no Nanite data"), *Path, Tris);
+			return false;
+		}
+		UE_LOG(LogSnowmanWorld, Log, TEXT("World model %s: %d triangles, Nanite %s"), *Path, Tris, Mesh->HasValidNaniteData() ? TEXT("on") : TEXT("off"));
+		return true;
+	};
+
+	// 1) CC0 Poly Haven models (Tools/import_world_models.py writes the manifest).
 	const FString Manifest = FPaths::ProjectContentDir() / TEXT("World/PolyHaven/manifest.txt");
 	TArray<FString> Lines;
-	if (!FFileHelper::LoadFileToStringArray(Lines, *Manifest))
+	if (FFileHelper::LoadFileToStringArray(Lines, *Manifest))
 	{
-		UE_LOG(LogSnowmanWorld, Log, TEXT("No world models yet (%s). Run Tools/fetch_world_models.ps1 then Tools/import_world_models.py."), *Manifest);
-		return;
-	}
-	TMap<FString, TArray<UStaticMesh*>> ByKind;
-	for (const FString& Line : Lines)
-	{
-		FString Kind, Path;
-		if (Line.TrimStartAndEnd().Split(TEXT(" "), &Kind, &Path))
+		for (const FString& Line : Lines)
 		{
-			if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path))
+			FString Kind, Path;
+			if (Line.TrimStartAndEnd().Split(TEXT(" "), &Kind, &Path))
 			{
-				// Poly Haven scans can be millions of triangles: only Nanite can
-				// draw thousands of those. A heavy mesh without Nanite data is skipped.
-				const int32 Tris = Mesh->GetNumTriangles(0);
-				if (!Mesh->HasValidNaniteData() && Tris > 60000)
+				if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path))
 				{
-					UE_LOG(LogSnowmanWorld, Warning, TEXT("World model %s skipped: %d triangles and no Nanite data"), *Path, Tris);
-					continue;
+					if (Usable(Mesh, Path)) ByKind.FindOrAdd(Kind).Add(Mesh);
 				}
-				UE_LOG(LogSnowmanWorld, Log, TEXT("World model %s: %d triangles, Nanite %s"), *Path, Tris, Mesh->HasValidNaniteData() ? TEXT("on") : TEXT("off"));
-				ByKind.FindOrAdd(Kind).Add(Mesh);
-			}
-			else
-			{
-				UE_LOG(LogSnowmanWorld, Warning, TEXT("World model missing: %s"), *Path);
+				else
+				{
+					UE_LOG(LogSnowmanWorld, Warning, TEXT("World model missing: %s"), *Path);
+				}
 			}
 		}
+	}
+	else
+	{
+		UE_LOG(LogSnowmanWorld, Log, TEXT("No Poly Haven models (%s)."), *Manifest);
+	}
+
+	// 2) Fab packs from Branden's library: Content/World/FabFolders.txt lists
+	//    "<kind> </Game/folder> [name filter]" per line (# for comments). Every
+	//    static mesh under a folder (recursive) whose name contains the filter
+	//    joins that kind, and a kind with Fab meshes uses only those (they
+	//    replace the Poly Haven ones). Kinds: tree, rock, bush, debris, grass.
+	{
+		const FString FabList = FPaths::ProjectContentDir() / TEXT("World/FabFolders.txt");
+		TArray<FString> FabLines;
+		if (FFileHelper::LoadFileToStringArray(FabLines, *FabList))
+		{
+			IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+			TMap<FString, TArray<UStaticMesh*>> FabByKind;
+			for (const FString& Raw : FabLines)
+			{
+				const FString Line = Raw.TrimStartAndEnd();
+				if (Line.IsEmpty() || Line.StartsWith(TEXT("#")))
+				{
+					continue;
+				}
+				TArray<FString> Parts;
+				Line.ParseIntoArrayWS(Parts);
+				if (Parts.Num() < 2)
+				{
+					continue;
+				}
+				const FString& Kind = Parts[0];
+				FString Folder = Parts[1];
+				Folder.RemoveFromEnd(TEXT("/"));
+				const FString Filter = Parts.Num() > 2 ? Parts[2] : FString();
+				Registry.ScanPathsSynchronous({ Folder }, false);
+				FARFilter F;
+				F.PackagePaths.Add(FName(*Folder));
+				F.bRecursivePaths = true;
+				F.ClassPaths.Add(UStaticMesh::StaticClass()->GetClassPathName());
+				TArray<FAssetData> Found;
+				Registry.GetAssets(F, Found);
+				int32 Added = 0;
+				for (const FAssetData& A : Found)
+				{
+					const FString Name = A.AssetName.ToString();
+					// Skip impostor cards and collision helpers that come with tree packs.
+					if ((!Filter.IsEmpty() && !Name.Contains(Filter)) || Name.Contains(TEXT("Billboard")) || Name.Contains(TEXT("Impostor")) || Name.Contains(TEXT("Imposter")) || Name.StartsWith(TEXT("UCX_")))
+					{
+						continue;
+					}
+					if (UStaticMesh* Mesh = Cast<UStaticMesh>(A.GetAsset()))
+					{
+						if (Usable(Mesh, A.GetObjectPathString()))
+						{
+							FabByKind.FindOrAdd(Kind).Add(Mesh);
+							++Added;
+						}
+					}
+				}
+				UE_LOG(LogSnowmanWorld, Log, TEXT("Fab %s: %d meshes from %s"), *Kind, Added, *Folder);
+			}
+			for (TPair<FString, TArray<UStaticMesh*>>& It : FabByKind)
+			{
+				ByKind.Add(It.Key, It.Value);
+			}
+		}
+	}
+	KindsFound.Reset();
+	for (const TPair<FString, TArray<UStaticMesh*>>& It : ByKind)
+	{
+		KindsFound.Add(It.Key);
+	}
+	if (ByKind.Num() == 0)
+	{
+		UE_LOG(LogSnowmanWorld, Log, TEXT("No world models; the basic flora stands in."));
+		return;
 	}
 
 	const terrain::Params& P = Gen->GetParams();
@@ -104,18 +192,31 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 		struct FCandidate { int32 Mesh; FTransform Xf; bool bNear; };
 		TArray<FCandidate> Candidates;
 		const FString KindName(Rule.Kind);
-		for (double Y = -Half; Y < Half; Y += Rule.Spacing)
+		// Grid candidates, or (spacing 0, for grass) random spots, twice the cap.
+		const bool bRandom = Rule.Spacing <= 0.0;
+		const int32 GridN = bRandom ? 0 : FMath::CeilToInt(2.0 * Half / Rule.Spacing);
+		const int64 SampleCount = bRandom ? static_cast<int64>(Rule.Max) * 2 : static_cast<int64>(GridN) * GridN;
+		for (int64 Sample = 0; Sample < SampleCount; ++Sample)
 		{
-			for (double X = -Half; X < Half; X += Rule.Spacing)
 			{
-				const double JX = X + Rng.FRandRange(-0.45f, 0.45f) * Rule.Spacing;
-				const double JY = Y + Rng.FRandRange(-0.45f, 0.45f) * Rule.Spacing;
+				double JX, JY;
+				if (bRandom)
+				{
+					JX = Rng.FRandRange(-Half, Half);
+					JY = Rng.FRandRange(-Half, Half);
+				}
+				else
+				{
+					JX = -Half + static_cast<double>(Sample % GridN) * Rule.Spacing + Rng.FRandRange(-0.45f, 0.45f) * Rule.Spacing;
+					JY = -Half + static_cast<double>(Sample / GridN) * Rule.Spacing + Rng.FRandRange(-0.45f, 0.45f) * Rule.Spacing;
+				}
 				const double H = Gen->Height(JX, JY);
 				if (H < P.WaterLevel + 1.5 || JX * JX + JY * JY < 70.0 * 70.0)
 				{
 					continue; // lakes and the start meadow stay clear
 				}
-				if (Gen->Zones(JX, JY).City > 0.15 || Gen->Zones(JX, JY).Desert > 0.35 || terrain::ZoneLayout::InElfVillage(JX, JY, 10.0) || Gen->TrailDistance(JX, JY) < terrain::Generator::TrailHalfWidth + 3.0)
+				const terrain::ZoneWeights ZW = Gen->Zones(JX, JY);
+				if (ZW.City > 0.15 || ZW.Desert > 0.35 || terrain::ZoneLayout::InElfVillage(JX, JY, 10.0) || Gen->TrailDistance(JX, JY) < terrain::Generator::TrailHalfWidth + 3.0)
 				{
 					continue; // the city plateau has its own buildings
 				}
@@ -133,12 +234,34 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 				const double Forest = FMath::SmoothStep(-0.15, 0.35, Gen->Fbm(JX / 650.0 + 12.0, JY / 650.0 - 4.0, 3)) * 0.8 + Gen->Gloom(JX, JY, H) * 0.5;
 				// The start area is a lush wood around the camp meadow.
 				const double Near = 1.0 - FMath::SmoothStep(250.0, 1100.0, FMath::Sqrt(JX * JX + JY * JY));
+				const terrain::ZoneWeights& Z = ZW;
+				const bool bSnowy = Z.Peak > 0.3 || H > 450.0;
 				double Chance = 0.0;
-				if (KindName == TEXT("tree"))
+				if (KindName == TEXT("deadtree"))
+				{
+					Chance = (Z.Haunted > 0.35 && Slope < 0.35) ? 0.4 * Z.Haunted : 0.0;
+				}
+				else if (KindName == TEXT("snowtree"))
+				{
+					Chance = (bSnowy && H < 900.0 && Slope < 0.4) ? 0.3 : 0.0;
+				}
+				else if (KindName == TEXT("grass"))
+				{
+					Chance = (Z.Haunted < 0.45 && Z.Peak < 0.4 && H < 560.0 && Slope < 0.35) ? 0.9 : 0.0;
+				}
+				else if (KindName == TEXT("deadgrass"))
+				{
+					Chance = (Z.Haunted > 0.4 && Slope < 0.4) ? 0.9 : 0.0;
+				}
+				else if (KindName == TEXT("tree") && ((Has(TEXT("deadtree")) && Z.Haunted > 0.4) || (Has(TEXT("snowtree")) && bSnowy)))
+				{
+					Chance = 0.0; // those areas get their own trees
+				}
+				else if (KindName == TEXT("tree"))
 				{
 					// Real trees everywhere below the snowline now (the cone trees are gone), thick in woods,
 					// scattered groves in Sunmeadow, a full wood near the start.
-					Chance = (H < 480.0 && Slope < 0.3) ? FMath::Max3(Forest * 0.7, Near * 0.6, 0.12 + Gen->Zones(JX, JY).Bright * 0.15) * (1.0 - FMath::SmoothStep(380.0, 480.0, H)) : 0.0;
+					Chance = (H < 480.0 && Slope < 0.3) ? FMath::Max3(Forest * 0.7, Near * 0.6, 0.12 + Z.Bright * 0.15) * (1.0 - FMath::SmoothStep(380.0, 480.0, H)) : 0.0;
 				}
 				else if (KindName == TEXT("rock"))
 				{
@@ -157,7 +280,8 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 					continue;
 				}
 				const bool bRock = KindName == TEXT("rock");
-				const float Scale = bRock ? Rng.FRandRange(0.6f, 2.8f) : Rng.FRandRange(0.75f, 1.35f);
+				const bool bGrass = KindName.EndsWith(TEXT("grass"));
+				const float Scale = bRock ? Rng.FRandRange(0.6f, 2.8f) : bGrass ? Rng.FRandRange(0.8f, 1.3f) : Rng.FRandRange(0.75f, 1.35f);
 				FRotator Rot(0.f, Rng.FRandRange(0.f, 360.f), 0.f);
 				if (bRock || KindName == TEXT("debris"))
 				{
@@ -170,7 +294,7 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 					Rot.Pitch = Rng.FRandRange(-3.f, 3.f);
 					Rot.Roll = Rng.FRandRange(-3.f, 3.f);
 				}
-				const double Sink = bRock ? 0.3 * Scale : 0.4;
+				const double Sink = bRock ? 0.3 * Scale : bGrass ? 0.05 : 0.4;
 				const FVector At = Base + FVector(JX, JY, H - Sink) * 100.0;
 				Candidates.Add({ Rng.RandRange(0, Meshes->Num() - 1), FTransform(Rot, At, FVector(Scale)), Near > 0.3 });
 			}

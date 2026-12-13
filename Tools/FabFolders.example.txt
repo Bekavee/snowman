@@ -1,0 +1,13 @@
+# Copy to Content/World/FabFolders.txt and fill in the folders where the Fab
+# packs from Branden's library landed. One line per folder:
+#   <kind> </Game/folder> [name filter]
+# Kinds: tree (green woods), deadtree (Haunted Forest), snowtree (Wyvern Peak and
+# the snowy heights), rock, bush, debris, grass (green grass over the whole map),
+# deadgrass (Haunted Forest). A kind listed here replaces the Poly Haven meshes
+# of that kind. The optional filter keeps only meshes whose name contains it.
+# Examples (made-up paths):
+# tree      /Game/FabForest/Meshes/Trees
+# deadtree  /Game/FabForest/Meshes/Trees  Dead
+# snowtree  /Game/FabWinter/Meshes        Snow
+# grass     /Game/FabGrass/Meshes         Grass
+# deadgrass /Game/FabGrass/Meshes         Dry

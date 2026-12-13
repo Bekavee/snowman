@@ -1,6 +1,7 @@
 #include "SnowmanFlora.h"
 
 #include "SnowmanRuins.h"
+#include "SnowmanScatter.h"
 
 #include "CaveLayout.h"
 #include "SnowmanTerrain.h"
@@ -384,10 +385,15 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 
 	// Once the real CC0 models are imported (SnowmanScatter places them), the
 	// basic-shape trees and bushes in the plain wilds step back to a few.
-	const bool bRealModels = FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("World/PolyHaven/manifest.txt"));
+	// Real meshes (Poly Haven, or Branden's Fab packs via SnowmanScatter) replace the basic shapes kind by kind.
+	const bool bRealModels = ASnowmanScatter::Has(TEXT("tree")) || FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("World/PolyHaven/manifest.txt"));
+	const bool bRealDeadTrees = ASnowmanScatter::Has(TEXT("deadtree"));
+	const bool bRealSnowTrees = ASnowmanScatter::Has(TEXT("snowtree"));
+	const bool bRealGrass = ASnowmanScatter::Has(TEXT("grass"));
+	const bool bRealDeadGrass = ASnowmanScatter::Has(TEXT("deadgrass"));
 	const double WildsKeep = bRealModels ? 0.0 : 1.0; // real CC0 trees replace the cone trees
 	// Basic cone grass is the biggest instance count; real grass models replace most of it.
-	const double GrassKeep = bRealModels ? 0.35 : 1.0;
+	const double GrassKeep = bRealGrass ? 0.0 : bRealModels ? 0.35 : 1.0;
 	const double Half = P.SizeMeters * 0.5 - 250.0;
 	constexpr double Cell = 12.0;
 	int32 Trees = 0, Dead = 0, Bushes = 0, Grass = 0;
@@ -470,9 +476,9 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 				else if (Extra < 0.009f) { Skulls(JX, JY); }
 				else if (Extra < 0.0105f) { BlueFire(JX, JY); }
 				else if (Extra < 0.0135f && Slope < 0.08) { Bog(JX, JY); }
-				if (Roll < 0.07) { DeadTree(JX, JY); ++Dead; }
+				if (!bRealDeadTrees && Roll < 0.07) { DeadTree(JX, JY); ++Dead; }
 				else if (Roll < 0.085) { Bush(JX, JY, EFloraLook::GrassDry); ++Bushes; }
-				else if (Roll < 0.085 + 0.12 * GrassKeep) { GrassClump(JX, JY, EFloraLook::GrassDry); ++Grass; }
+				else if (!bRealDeadGrass && Roll < 0.085 + 0.12 * (bRealModels ? 0.35 : 1.0)) { GrassClump(JX, JY, EFloraLook::GrassDry); ++Grass; }
 				continue;
 			}
 			if (Z.Bright > 0.45)
@@ -485,7 +491,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			// Wyvern Peak and the high snowfields: snow-laden pines and frozen creatures.
 			if (Z.Peak > 0.3 || H > 560.0)
 			{
-				if (H < 900.0 && Slope < 0.35 && Roll < 0.07f) { Pine(JX, JY, H, true); ++Trees; }
+				if (!bRealSnowTrees && H < 900.0 && Slope < 0.35 && Roll < 0.07f) { Pine(JX, JY, H, true); ++Trees; }
 				else if (Slope < 0.25 && Roll < 0.074f) { IceBlock(JX, JY); }
 				continue;
 			}

@@ -1,0 +1,6 @@
+# Copy to Content/World/FabTextures.txt to give the terrain Fab textures
+# (instead of the Poly Haven photos). One line per slot:
+#   <slot> </Game/Pack/Textures/T_Name.T_Name> [average brightness, default 0.2]
+# Slots used by the ground: grass, rock (mountain cliffs), snow. Others: stonewall,
+# sandstone, cobble, plaster, roof, wood, slate, timber, marble, bark.
+# rock /Game/FabMountain/Textures/T_Cliff_BaseColor.T_Cliff_BaseColor 0.18
