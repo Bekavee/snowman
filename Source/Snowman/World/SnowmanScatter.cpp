@@ -1,5 +1,7 @@
 #include "SnowmanScatter.h"
 
+#include "SnowmanRuins.h"
+
 #include "CaveLayout.h"
 #include "SnowmanTerrain.h"
 #include "TerrainGen.h"
@@ -116,6 +118,10 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 				if (Gen->Zones(JX, JY).City > 0.15 || Gen->Zones(JX, JY).Desert > 0.35 || terrain::ZoneLayout::InElfVillage(JX, JY, 10.0) || Gen->TrailDistance(JX, JY) < terrain::Generator::TrailHalfWidth + 3.0)
 				{
 					continue; // the city plateau has its own buildings
+				}
+				if (ASnowmanRuins::NearSite(JX, JY, 20.0))
+				{
+					continue; // keep the ruins clear
 				}
 				if (Cave && (Cave->InTunnel(JX, JY, H, -12.0) || Cave->InTunnel(JX, JY, H - 6.0, -12.0)))
 				{

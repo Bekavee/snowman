@@ -20,7 +20,7 @@ public:
 	ASnowmanFloatingIsland();
 
 	// Radius and underside depth in meters. Gen supplies noise and ground colors.
-	void Build(const terrain::Generator& Gen, UMaterialInterface* Material, float RadiusM = 260.f, float DepthM = 230.f);
+	void Build(const terrain::Generator& Gen, UMaterialInterface* Material, float RadiusM = 420.f, float DepthM = 300.f);
 
 private:
 	UPROPERTY(VisibleAnywhere)
