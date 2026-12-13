@@ -10,6 +10,7 @@
 #include "Materials/MaterialExpressionTextureObjectParameter.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
+#include "Materials/MaterialExpressionTextureCoordinate.h"
 #endif
 #include "Engine/Texture.h"
 
@@ -98,6 +99,51 @@ return HasTex > 0.5 ? t * Tint * 2.0 : Tint;
 	AddIn(TEXT("HasTex"), HasTex);
 	Mat->GetEditorOnlyData()->BaseColor.Connect(0, Tri);
 	Mat->GetEditorOnlyData()->Roughness.Constant = 0.88f;
+	Mat->PreEditChange(nullptr);
+	Mat->PostEditChange();
+	Cached.Reset(Mat);
+#endif
+	return Cached.Get();
+}
+
+UMaterialInterface* PoolMaterial()
+{
+	static TStrongObjectPtr<UMaterialInterface> Cached;
+	static bool bTried = false;
+	if (Cached.IsValid() || bTried)
+	{
+		return Cached.Get();
+	}
+	bTried = true;
+#if WITH_EDITOR
+	UMaterial* Mat = NewObject<UMaterial>(GetTransientPackage(), TEXT("M_SnowmanPool"));
+	Mat->bUsedWithInstancedStaticMeshes = true;
+	Mat->BlendMode = BLEND_Additive;
+	Mat->SetShadingModel(MSM_Unlit);
+	UMaterialExpressionVectorParameter* Color = NewExpr<UMaterialExpressionVectorParameter>(Mat);
+	Color->ParameterName = TEXT("Color");
+	Color->DefaultValue = FLinearColor(0.3f, 0.13f, 0.03f);
+	UMaterialExpressionTextureCoordinate* UV = NewExpr<UMaterialExpressionTextureCoordinate>(Mat);
+	UMaterialExpressionCustom* Falloff = NewExpr<UMaterialExpressionCustom>(Mat);
+	Falloff->OutputType = CMOT_Float3;
+	Falloff->Description = TEXT("SoftPool");
+	// On the engine sphere V runs pole to pole, so sin(V * pi) is the distance from
+	// the middle of a flattened sphere as a fraction of its radius (0 middle, 1 rim).
+	Falloff->Code = TEXT(R"HLSL(
+float r = sin(saturate(Coord.y) * 3.14159265);
+float f = saturate(1.0 - r);
+return Tint * (f * f);
+)HLSL");
+	Falloff->Inputs.Reset();
+	FCustomInput InCoord;
+	InCoord.InputName = TEXT("Coord");
+	InCoord.Input.Connect(0, UV);
+	Falloff->Inputs.Add(InCoord);
+	FCustomInput InTint;
+	InTint.InputName = TEXT("Tint");
+	InTint.Input.Connect(0, Color);
+	Falloff->Inputs.Add(InTint);
+	Mat->GetEditorOnlyData()->EmissiveColor.Connect(0, Falloff);
 	Mat->PreEditChange(nullptr);
 	Mat->PostEditChange();
 	Cached.Reset(Mat);

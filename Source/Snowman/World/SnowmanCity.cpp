@@ -138,8 +138,11 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		Mats[static_cast<int32>(ECitySurface::GlowGold)] = GoldGlow;
 		Mats[static_cast<int32>(ECitySurface::GlowPale)] = PaleGlow;
 		Mats[static_cast<int32>(ECitySurface::GlowEmber)] = EmberGlow;
-		PoolGlow = UMaterialInstanceDynamic::Create(Glow, this);
-		Mats[static_cast<int32>(ECitySurface::GlowPool)] = PoolGlow;
+		if (UMaterialInterface* Pool = snowman_world::PoolMaterial())
+		{
+			PoolGlow = UMaterialInstanceDynamic::Create(Pool, this);
+			Mats[static_cast<int32>(ECitySurface::GlowPool)] = PoolGlow;
+		}
 		UpdateGlow(0.f);
 	}
 
@@ -863,14 +866,10 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 			// The crystal: two glowing cones point to point, hanging under the cap.
 			Put(ECityShape::Cone, Glow, Tip + FVector(0, 0, Z + 360.0), FRotator::ZeroRotator, FVector(0.6, 0.6, 0.5), ECityKind::Loose);
 			Put(ECityShape::Cone, Glow, Tip + FVector(0, 0, Z + 310.0), FRotator(180.0, 0.0, 0.0), FVector(0.6, 0.6, 0.5), ECityKind::Loose);
-			// Soft halo around the crystal, and a warm pool of light on the street below
-			// (three faint additive discs, brightest in the middle).
-			Put(ECityShape::Sphere, ECitySurface::GlowPool, Tip + FVector(0, 0, Z + 335.0), FRotator::ZeroRotator, FVector(1.4, 1.4, 1.4), ECityKind::Loose);
-			const FVector PoolAt = P + ArmDir * 150.0;
-			const double PZ = Grd(PoolAt) + 6.0;
-			Put(ECityShape::Cylinder, ECitySurface::GlowPool, PoolAt + FVector(0, 0, PZ), FRotator::ZeroRotator, FVector(8.0, 8.0, 0.02), ECityKind::Loose);
-			Put(ECityShape::Cylinder, ECitySurface::GlowPool, PoolAt + FVector(0, 0, PZ + 1.0), FRotator::ZeroRotator, FVector(5.0, 5.0, 0.02), ECityKind::Loose);
-			Put(ECityShape::Cylinder, ECitySurface::GlowPool, PoolAt + FVector(0, 0, PZ + 2.0), FRotator::ZeroRotator, FVector(2.6, 2.6, 0.02), ECityKind::Loose);
+			// A warm pool of light on the street below: a flattened sphere with a soft
+			// radial falloff (PoolMaterial), brightest under the lamp.
+			const FVector PoolAt = P + ArmDir * 120.0;
+			Put(ECityShape::Sphere, ECitySurface::GlowPool, PoolAt + FVector(0, 0, Grd(PoolAt) + 4.0), FRotator::ZeroRotator, FVector(9.0, 9.0, 0.04), ECityKind::Loose);
 			if (bLight)
 			{
 				AddLanternLight(Tip + FVector(0, 0, Z + 260.0), LightColor, LanternCd);
@@ -976,7 +975,7 @@ void ASnowmanCity::UpdateGlow(float Night)
 	if (GoldGlow) { GoldGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(14.f, 7.5f, 2.6f) * Lantern); }
 	if (PaleGlow) { PaleGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(7.f, 9.f, 12.f) * Lantern); }
 	if (EmberGlow) { EmberGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(15.f, 4.5f, 1.f) * Lantern); }
-	if (PoolGlow) { PoolGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.22f, 0.12f, 0.045f) * Night); }
+	if (PoolGlow) { PoolGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.32f, 0.13f, 0.03f) * Night); }
 	const float LightScale = 0.05f + 0.95f * Night;
 	for (FLanternLight& L : LanternLights)
 	{
