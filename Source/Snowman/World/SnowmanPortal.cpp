@@ -30,8 +30,8 @@ ASnowmanPortal::ASnowmanPortal()
 	Frame = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Frame"));
 	Frame->SetupAttachment(Root);
 	Frame->bUseAsyncCooking = false;
-	Frame->bUseComplexAsSimpleCollision = true;
-	Frame->SetCollisionProfileName(TEXT("BlockAll"));
+	// No collision: you walk straight through the ring and over its base.
+	Frame->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	Sheet = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Sheet"));
@@ -61,7 +61,7 @@ void ASnowmanPortal::Setup(const FLinearColor& Color, const FVector& InDestinati
 	// Frame in local meters: a ring of dark stone standing upright (in the
 	// actor's YZ plane), studded with glowing rune stones, on a stepped base.
 	procmesh::FSection Stone, Runes;
-	const FVector C(0.0, 0.0, R + 1.0);
+	const FVector C(0.0, 0.0, R + 0.3); // ring's inner edge sits on the base
 	Stone.Ring(C, FVector(0, 1, 0), FVector(0, 0, 1), R, R + 1.6, 2.2, 36, procmesh::Col(0.07f, 0.06f, 0.06f));
 	for (int32 K = 0; K < 9; ++K)
 	{
@@ -69,9 +69,9 @@ void ASnowmanPortal::Setup(const FLinearColor& Color, const FVector& InDestinati
 		const FVector P = C + FVector(0.0, FMath::Cos(A) * (R + 0.8), FMath::Sin(A) * (R + 0.8));
 		Runes.Box(P, FVector(1.3, 0.55, 0.55), 0.f, procmesh::Col(Color.R / 4.f, Color.G / 4.f, Color.B / 4.f, 1.f));
 	}
-	Stone.Box(FVector(0.0, 0.0, 0.5), FVector(3.0, R + 3.0, 0.5), 0.f, procmesh::Col(0.09f, 0.08f, 0.075f), true);
-	Stone.Box(FVector(0.0, 0.0, 0.0), FVector(5.0, R + 5.0, 0.5), 0.f, procmesh::Col(0.07f, 0.06f, 0.06f), true);
-	Stone.Commit(Frame, 0, true);
+	// A low base slab you walk over (no step to climb).
+	Stone.Box(FVector(0.0, 0.0, 0.12), FVector(4.0, R + 3.0, 0.15), 0.f, procmesh::Col(0.09f, 0.08f, 0.075f), true);
+	Stone.Commit(Frame, 0, false);
 	Runes.Commit(Frame, 1, false);
 	if (UMaterialInterface* M = snowman_underworld::CaveMaterial())
 	{

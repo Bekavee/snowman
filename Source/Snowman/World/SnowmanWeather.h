@@ -161,6 +161,7 @@ private:
 	float DayAmbient = 0.3f;     // sky light scale by day with the fixed cubemap (-DayAmbient=)
 	float DayExposure = 0.f;   // exposure bias at noon (-DayExposure=)
 	float FogFalloff = 0.2f;   // the fog actor's own height falloff, restored above ground
+	float FogBaseZ = 0.f;   // the fog actor's starting height
 	bool bCloudsShown = true;
 	float LastFaeTint = -1.f;
 	TArray<TWeakObjectPtr<AActor>> CloudActors; // the template's volumetric cloud layer
