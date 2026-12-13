@@ -829,15 +829,18 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		};
 		auto AddLanternLight = [&](const FVector& At, const FLinearColor& Color, float Cd)
 		{
+			// Everything is set before the light is registered; no shadows, no volumetric fog.
 			UPointLightComponent* Light = NewObject<UPointLightComponent>(this);
 			Light->SetupAttachment(RootComponent);
-			Light->RegisterComponent();
-			Light->SetWorldLocation(At);
+			Light->SetMobility(EComponentMobility::Movable);
+			Light->SetCastShadows(false);
+			Light->SetVolumetricScatteringIntensity(0.f);
 			Light->SetIntensityUnits(ELightUnits::Candelas);
+			Light->SetIntensity(0.f);
 			Light->SetLightColor(Color);
 			Light->SetAttenuationRadius(1800.f);
-			Light->SetCastShadows(false);
-			Light->SetVolumetricScatteringIntensity(2.f);
+			Light->SetWorldLocation(At);
+			Light->RegisterComponent();
 			LanternLights.Add({ Light, Cd });
 		};
 		// One lantern at ground point P; its arm reaches toward ArmDir (unit, horizontal).
@@ -893,7 +896,7 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 					// The arm reaches out over the street.
 					const FVector Arm = (UV(Dir == 0 ? U : Line, Dir == 0 ? Line : V) - UV(U, V)).GetSafeNormal2D();
 					const bool bOnSquare = bSquareEdge && FMath::Abs(T) < SquareHalf;
-					const bool bLight = (bAvenue && N % 2 == 0) || (bOnSquare && N % 2 == 0);
+					const bool bLight = (bAvenue || bOnSquare) && N % 4 == 0;
 					Lantern(UV(U, V), Arm, bLight);
 					++NumLanterns;
 				}
@@ -901,7 +904,7 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		}
 		// Rings of lit lanterns around the landmarks of each quarter.
 		struct FRingSpot { FVector At; double RadiusM; int32 Count; };
-		const FRingSpot LandmarkRings[] = { { ArenaQ, 108.0, 12 }, { MageQ, 30.0, 6 }, { ChurchQ, 52.0, 6 }, { UV(330.0, 0.0), 52.0, 6 } };
+		const FRingSpot LandmarkRings[] = { { ArenaQ, 108.0, 8 }, { MageQ, 30.0, 4 }, { ChurchQ, 52.0, 4 }, { UV(330.0, 0.0), 52.0, 4 } };
 		for (const FRingSpot& RS : LandmarkRings)
 		{
 			for (int32 I = 0; I < RS.Count; ++I)

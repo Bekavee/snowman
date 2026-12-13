@@ -24,6 +24,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "Engine/HitResult.h"
+#include "CollisionQueryParams.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -407,10 +410,22 @@ void ASnowmanWorldGameMode::PlacePlayers()
 				using ZL = terrain::ZoneLayout;
 				const bool bCity = Start.Equals(TEXT("City"), ESearchCase::IgnoreCase);
 				const double CX = bCity ? ZL::CityX : ZL::ElfX, CY = bCity ? ZL::CityY : ZL::ElfY;
-				const double Out = bCity ? ZL::CityR - 120.0 : ZL::ElfR + 25.0;
 				const double Len = FMath::Max(FMath::Sqrt(CX * CX + CY * CY), 1.0);
-				const double X = (CX - CX / Len * Out) * 100.0, Y = (CY - CY / Len * Out) * 100.0;
-				At = FVector(X, Y, Terrain->GroundZ(X, Y) + 150.0);
+				// Walk in from the start distance until nothing stands over the spot (no roof, wall or tower).
+				for (double Out = bCity ? 480.0 : ZL::ElfR + 25.0; Out > 0.0; Out -= 10.0)
+				{
+					const double X = (CX - CX / Len * Out) * 100.0, Y = (CY - CY / Len * Out) * 100.0;
+					const float GZ = Terrain->GroundZ(X, Y);
+					At = FVector(X, Y, GZ + 150.0);
+					FHitResult Hit;
+					FCollisionQueryParams Q(TEXT("StartSpot"), false, Pawn);
+					const bool bBlocked = GetWorld()->LineTraceSingleByChannel(Hit, FVector(X, Y, GZ + 6000.0), FVector(X, Y, GZ - 100.0), ECC_Visibility, Q)
+						&& Hit.ImpactPoint.Z > GZ + 300.0;
+					if (!bBlocked)
+					{
+						break;
+					}
+				}
 				It->Get()->SetControlRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(CY, CX)), 0.f));
 			}
 			else if (Start.Equals(TEXT("Haunted"), ESearchCase::IgnoreCase) || Start.Equals(TEXT("Desert"), ESearchCase::IgnoreCase) || Start.Equals(TEXT("Peak"), ESearchCase::IgnoreCase))

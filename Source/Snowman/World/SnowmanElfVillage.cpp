@@ -63,15 +63,18 @@ ASnowmanElfVillage::ASnowmanElfVillage()
 
 void ASnowmanElfVillage::AddLight(const FVector& At, const FLinearColor& Color, float Candelas, float Radius)
 {
+	// Everything is set before the light is registered; no shadows, no volumetric fog.
 	UPointLightComponent* Light = NewObject<UPointLightComponent>(this);
 	Light->SetupAttachment(RootComponent);
-	Light->RegisterComponent();
-	Light->SetWorldLocation(At);
+	Light->SetMobility(EComponentMobility::Movable);
+	Light->SetCastShadows(false);
+	Light->SetVolumetricScatteringIntensity(0.f);
 	Light->SetIntensityUnits(ELightUnits::Candelas);
+	Light->SetIntensity(0.f);
 	Light->SetLightColor(Color);
 	Light->SetAttenuationRadius(Radius);
-	Light->SetCastShadows(false);
-	Light->SetVolumetricScatteringIntensity(2.5f);
+	Light->SetWorldLocation(At);
+	Light->RegisterComponent();
 	// -ElfLightScale=N multiplies every village light (default 2) for tuning on the PC.
 	static float Scale = -1.f;
 	if (Scale < 0.f)
