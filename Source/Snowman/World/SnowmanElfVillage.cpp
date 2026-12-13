@@ -10,6 +10,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -70,7 +72,14 @@ void ASnowmanElfVillage::AddLight(const FVector& At, const FLinearColor& Color, 
 	Light->SetAttenuationRadius(Radius);
 	Light->SetCastShadows(false);
 	Light->SetVolumetricScatteringIntensity(2.5f);
-	VillageLights.Add({ Light, Candelas });
+	// -ElfLightScale=N multiplies every village light (default 2) for tuning on the PC.
+	static float Scale = -1.f;
+	if (Scale < 0.f)
+	{
+		Scale = 2.f;
+		FParse::Value(FCommandLine::Get(), TEXT("ElfLightScale="), Scale);
+	}
+	VillageLights.Add({ Light, Candelas * Scale });
 }
 
 void ASnowmanElfVillage::Build(const ASnowmanTerrain& Terrain, ASnowmanWeather* InWeather)
@@ -533,7 +542,7 @@ void ASnowmanElfVillage::Build(const ASnowmanTerrain& Terrain, ASnowmanWeather* 
 	const double PavilionYaws[] = { GateYaw + 60.0, GateYaw + 120.0, GateYaw - 60.0, GateYaw - 120.0 };
 	for (const double PY : PavilionYaws)
 	{
-		const FVector P = OnGround(Polar(128.0, PY), -0.6);
+		const FVector P = OnGround(Polar(170.0, PY), -0.6);
 		// Stepped base.
 		CylAt(EElfSurface::Marble, P - FVector(0, 0, 60.0), 19.0, 1.2);
 		CylAt(EElfSurface::Marble, P, 16.0, 1.2);
@@ -558,14 +567,20 @@ void ASnowmanElfVillage::Build(const ASnowmanTerrain& Terrain, ASnowmanWeather* 
 		HangLantern(DrumAt, 2.4, EElfGlow::Teal);
 		BoxAt(EElfSurface::Marble, Floor, 1.6, 1.0, 1.0, PY);
 		AddLight(DrumAt - FVector(0, 0, 320.0), ElfTealLight, 16.f, 1800.f);
-		PathTo(PY, 24.0, 121.0, 3.0);
+		PathTo(PY, 24.0, 163.0, 3.0);
+		for (double R = 105.0; R < 160.0; R += 26.0)
+		{
+			const FVector Side = ElfDir(PY + 90.0) * 260.0;
+			LanternPost(OnGround(Polar(R, PY) + Side), EElfGlow::Teal);
+			LanternPost(OnGround(Polar(R, PY) - Side), EElfGlow::Gold);
+		}
 	}
 
 	// ---------------------------------------------------------------- Paddock for the unicorn steeds
 	{
 		const double PaddockYaw = GateYaw + 180.0;
-		const FVector PC = Polar(190.0, PaddockYaw);
-		constexpr double FenceR = 36.0;
+		const FVector PC = Polar(280.0, PaddockYaw);
+		constexpr double FenceR = 46.0;
 		const double OpenYaw = PaddockYaw + 180.0; // gate toward the village
 		constexpr int32 Posts = 56;
 		for (int32 I = 0; I < Posts; ++I)
@@ -603,16 +618,20 @@ void ASnowmanElfVillage::Build(const ASnowmanTerrain& Terrain, ASnowmanWeather* 
 		{
 			CreatureSpots.Add(OnGround(PC + ElfDir(PaddockYaw + 30.0 + I * 72.0) * (I == 0 ? 600.0 : 1800.0)));
 		}
-		PathTo(PaddockYaw, 24.0, 190.0 - FenceR, 3.0);
+		PathTo(PaddockYaw, 24.0, 280.0 - FenceR, 3.0);
+		for (double R = 110.0; R < 280.0 - FenceR; R += 30.0)
+		{
+			LanternPost(OnGround(Polar(R, PaddockYaw) + ElfDir(PaddockYaw + 90.0) * 260.0), EElfGlow::Gold);
+		}
 	}
 
 	// ---------------------------------------------------------------- Trickster folk's huts at the edge
 	{
 		int32 Huts = 0;
-		for (int32 I = 0; I < 14; ++I)
+		for (int32 I = 0; I < 26; ++I)
 		{
-			const double HY = GateYaw + (I < 7 ? 1.0 : -1.0) * (60.0 + (I % 7) * 10.5) + Rng.FRandRange(-3.f, 3.f);
-			const FVector P = OnGround(Polar(Rng.FRandRange(205.f, 238.f), HY), -0.3);
+			const double HY = GateYaw + (I < 13 ? 1.0 : -1.0) * (50.0 + (I % 13) * 8.5) + Rng.FRandRange(-2.f, 2.f);
+			const FVector P = OnGround(Polar(Rng.FRandRange(318.f, 362.f), HY), -0.3);
 			const double Dia = Rng.FRandRange(4.f, 6.f);
 			const double WallH = Rng.FRandRange(2.2f, 2.9f);
 			CylAt(Rng.FRand() < 0.5f ? EElfSurface::Plaster : EElfSurface::Cobble, P, Dia, WallH);
@@ -628,8 +647,11 @@ void ASnowmanElfVillage::Build(const ASnowmanTerrain& Terrain, ASnowmanWeather* 
 			AddGlow(EElfShape::Sphere, EElfGlow::Gold, FTransform(FRotator::ZeroRotator, P + FRotator(0.0, DoorYaw + 50.0, 0.0).RotateVector(FVector(Dia * 50.0, 0.0, 150.0)), FVector(0.35)));
 			++Huts;
 		}
-		AddLight(OnGround(Polar(220.0, GateYaw + 92.0), 4.0), ElfGoldLight, 12.f, 2400.f);
-		AddLight(OnGround(Polar(220.0, GateYaw - 92.0), 4.0), ElfGoldLight, 12.f, 2400.f);
+		for (int32 S = -1; S <= 1; S += 2)
+		{
+			AddLight(OnGround(Polar(340.0, GateYaw + S * 75.0), 4.0), ElfGoldLight, 12.f, 2600.f);
+			AddLight(OnGround(Polar(340.0, GateYaw + S * 125.0), 4.0), ElfGoldLight, 12.f, 2600.f);
+		}
 		UE_LOG(LogSnowmanWorld, Log, TEXT("Elf village: %d trees, %d huts"), Trees.Num(), Huts);
 	}
 
@@ -663,10 +685,10 @@ void ASnowmanElfVillage::Build(const ASnowmanTerrain& Terrain, ASnowmanWeather* 
 		};
 		// Slender marble tower-homes with steep slate roofs and lit windows.
 		int32 Homes = 0;
-		for (int32 I = 0; I < 120 && Homes < 14; ++I)
+		for (int32 I = 0; I < 400 && Homes < 32; ++I)
 		{
 			const double HY = GateYaw + Rng.FRandRange(0.f, 360.f);
-			const double HR = Rng.FRandRange(150.f, 192.f);
+			const double HR = Rng.FRandRange(200.f, 300.f);
 			const FVector P = OnGround(Polar(HR, HY), -0.6);
 			if (!Clear(HY, 4.0) || !Free(P, 12.0))
 			{
@@ -691,14 +713,18 @@ void ASnowmanElfVillage::Build(const ASnowmanTerrain& Terrain, ASnowmanWeather* 
 				AddGlow(EElfShape::Cube, EElfGlow::Gold, FTransform(FRotator(0.0, WY, 0.0), P + FRotator(0.0, WY, 0.0).RotateVector(FVector(WR, 0.0, WZ)), FVector(0.12, 0.7, 1.4)));
 			}
 			LanternPost(OnGround(P + In * (Dia * 50.0 + 250.0) + FRotator(0.0, DoorYaw + 90.0, 0.0).RotateVector(FVector(180.0, 0.0, 0.0))), EElfGlow::Gold);
+			if (Homes % 4 == 0)
+			{
+				AddLight(P + In * (Dia * 50.0 + 300.0) + FVector(0, 0, 350.0), ElfGoldLight, 10.f, 2000.f);
+			}
 			++Homes;
 		}
 		// Ancient trees on the outer ring: no platforms, just huge trunks and crowns.
 		int32 Outer = 0;
-		for (int32 I = 0; I < 120 && Outer < 9; ++I)
+		for (int32 I = 0; I < 400 && Outer < 22; ++I)
 		{
 			const double TY = GateYaw + Rng.FRandRange(0.f, 360.f);
-			const FVector B = OnGround(Polar(Rng.FRandRange(160.f, 196.f), TY));
+			const FVector B = OnGround(Polar(Rng.FRandRange(205.f, 305.f), TY));
 			if (!Clear(TY, 3.0) || !Free(B, 16.0))
 			{
 				continue;

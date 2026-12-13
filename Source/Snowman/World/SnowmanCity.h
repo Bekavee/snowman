@@ -8,6 +8,7 @@ class ASnowmanTerrain;
 class ASnowmanWeather;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UPointLightComponent;
 
 // The capital, a walled rain city on its plateau north-east of the start, about
 // 1.2 km across. A high outer wall with 4 gatehouses (the main gate faces the
@@ -48,6 +49,20 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> ArcaneGlow;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> WaterGlow;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> GoldGlow;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> PaleGlow;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> EmberGlow;
+
+	// Street lantern lights: full strength at night, faint by day.
+	struct FLanternLight
+	{
+		TObjectPtr<UPointLightComponent> Light;
+		float Base = 0.f;
+	};
+	TArray<FLanternLight> LanternLights;
 
 	TArray<FVector> LampSpots;
 	TArray<FVector> BrazierSpots;
