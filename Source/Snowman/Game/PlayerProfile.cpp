@@ -20,6 +20,17 @@ const TArray<FGearItem>& GearCatalog()
 		{ TEXT("trail_breeches"), TEXT("Trail Breeches and Boots"), EGearSlot::Legs, EGearTier::Common, TEXT(""), 55, 2, 2, true },
 		{ TEXT("stormglass_circlet"), TEXT("Stormglass Circlet"), EGearSlot::Hat, EGearTier::Legendary, TEXT(""), 70, 2, 4, true },
 		{ TEXT("ironbark_bracers"), TEXT("Ironbark Bracers"), EGearSlot::Arms, EGearTier::Legendary, TEXT(""), 75, 2, 3, true },
+		// More armor (Branden, 2026-12-13): a plain iron set, then Legendary pieces from each zone.
+		{ TEXT("iron_helm"), TEXT("Iron Helm"), EGearSlot::Hat, EGearTier::Common, TEXT(""), 55, 2, 3, true },
+		{ TEXT("chain_sleeves"), TEXT("Chainmail Sleeves"), EGearSlot::Arms, EGearTier::Common, TEXT(""), 40, 2, 2, true },
+		{ TEXT("chain_hauberk"), TEXT("Chain Hauberk"), EGearSlot::Chest, EGearTier::Common, TEXT(""), 100, 2, 3, true },
+		{ TEXT("iron_greaves"), TEXT("Iron Greaves and Sabatons"), EGearSlot::Legs, EGearTier::Common, TEXT(""), 60, 2, 3, true },
+		{ TEXT("gravewarden_hood"), TEXT("Gravewarden Hood"), EGearSlot::Hat, EGearTier::Legendary, TEXT(""), 85, 2, 4, true },
+		{ TEXT("bonegrip_gauntlets"), TEXT("Bonegrip Gauntlets"), EGearSlot::Arms, EGearTier::Legendary, TEXT(""), 70, 2, 4, true },
+		{ TEXT("sandstrider_wraps"), TEXT("Sandstrider Wraps"), EGearSlot::Legs, EGearTier::Legendary, TEXT(""), 90, 2, 4, true },
+		{ TEXT("abyssal_plate"), TEXT("Abyssal Plate"), EGearSlot::Chest, EGearTier::Legendary, TEXT(""), 150, 2, 6, true },
+		{ TEXT("faewoven_mantle"), TEXT("Fae-Woven Mantle"), EGearSlot::Chest, EGearTier::Legendary, TEXT(""), 110, 2, 5, true },
+		{ TEXT("frostwing_crown"), TEXT("Frostwing Crown"), EGearSlot::Hat, EGearTier::Legendary, TEXT(""), 120, 2, 6, true },
 	};
 	return All;
 }

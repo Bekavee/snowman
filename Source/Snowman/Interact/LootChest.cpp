@@ -1,4 +1,5 @@
 #include "LootChest.h"
+#include "PlayerProfile.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -31,7 +32,7 @@ void ALootChest::SetKind(EChestKind InKind)
 
 FString ALootChest::ChestName() const
 {
-	return Kind == EChestKind::Ancient ? TEXT("Ancient Chest") : Kind == EChestKind::Gilded ? TEXT("Gilded Chest") : TEXT("Wooden Chest");
+	return Kind == EChestKind::Armory ? TEXT("Armory Chest (every armor piece)") : Kind == EChestKind::Ancient ? TEXT("Ancient Chest") : Kind == EChestKind::Gilded ? TEXT("Gilded Chest") : TEXT("Wooden Chest");
 }
 
 void ALootChest::BeginPlay()
@@ -44,7 +45,7 @@ void ALootChest::Build()
 {
 	using namespace SnowmanVisuals;
 	bBuilt = true;
-	const bool bAncient = Kind == EChestKind::Ancient;
+	const bool bAncient = Kind == EChestKind::Ancient || Kind == EChestKind::Armory;
 	const bool bGilded = Kind == EChestKind::Gilded || bAncient;
 	const FLinearColor Wood = bAncient ? FLinearColor(0.08f, 0.07f, 0.07f) : bGilded ? FLinearColor(0.35f, 0.08f, 0.06f) : FLinearColor(0.33f, 0.19f, 0.09f);
 	const FLinearColor Trim = bAncient ? FLinearColor(1.f, 0.38f, 0.06f) : bGilded ? FLinearColor(1.f, 0.75f, 0.2f) : FLinearColor(0.45f, 0.45f, 0.5f);
@@ -125,8 +126,21 @@ void ALootChest::Tick(float DeltaSeconds)
 		bSpilled = true;
 		std::mt19937 Rng(SnowmanInteract::NewSeed());
 		const SnowmanLoot::Table& Table = Kind == EChestKind::Ancient ? SnowmanLoot::RelicTestChest() : Kind == EChestKind::Gilded ? SnowmanLoot::GildedChest() : SnowmanLoot::WoodenChest();
-		const std::vector<SnowmanLoot::Drop> Drops = SnowmanLoot::Roll(Table, Rng);
+		std::vector<SnowmanLoot::Drop> Drops = SnowmanLoot::Roll(Table, Rng);
+		if (Kind == EChestKind::Armory)
+		{
+			// Every armor piece in the game, to look them all over (Branden).
+			Drops.clear();
+			for (const FGearItem& G : GearCatalog())
+			{
+				SnowmanLoot::Drop D;
+				D.What = SnowmanLoot::Drop::Kind::Gear;
+				D.Id = TCHAR_TO_UTF8(*G.Id);
+				D.Rank = G.Tier == EGearTier::Relic ? SnowmanLoot::Tier::Relic : G.Tier == EGearTier::Legendary ? SnowmanLoot::Tier::Legendary : SnowmanLoot::Tier::Common;
+				Drops.push_back(D);
+			}
+		}
 		SnowmanVisuals::Burst(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 60.f), Kind == EChestKind::Gilded ? FLinearColor(1.f, 0.7f, 0.2f) : FLinearColor(1.f, 0.9f, 0.6f), true);
-		SnowmanInteract::SpillLoot(GetWorld(), GetActorLocation(), Drops, 200.f);
+		SnowmanInteract::SpillLoot(GetWorld(), GetActorLocation(), Drops, Kind == EChestKind::Armory ? 520.f : 200.f);
 	}
 }

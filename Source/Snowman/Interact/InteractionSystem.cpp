@@ -569,6 +569,14 @@ void FInteractor::SpawnTestCamp()
 		Chest->FinishSpawning(FTransform(FacingPlayer(AncientAt), AncientAt));
 	}
 
+	// Armory chest: every armor piece in the game spills out (Branden, 2026-12-13).
+	const FVector ArmoryAt = Camp + Fwd * 300.f + Right * 420.f;
+	if (ALootChest* Chest = World->SpawnActorDeferred<ALootChest>(ALootChest::StaticClass(), FTransform(FacingPlayer(ArmoryAt), ArmoryAt)))
+	{
+		Chest->SetKind(EChestKind::Armory);
+		Chest->FinishSpawning(FTransform(FacingPlayer(ArmoryAt), ArmoryAt));
+	}
+
 	auto SpawnNpc = [&](const FVector& Where, const FNpcInfo& Info)
 	{
 		const FTransform T(FacingPlayer(Where), Where);

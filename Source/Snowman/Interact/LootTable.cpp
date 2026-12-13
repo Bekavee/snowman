@@ -60,8 +60,8 @@ std::vector<Drop> Roll(const Table& T, std::mt19937& Rng)
 
 namespace
 {
-const std::vector<std::string> CommonGear = { "travelers_hood", "wool_wraps", "patched_tunic", "trail_breeches" };
-const std::vector<std::string> LegendaryGear = { "stormglass_circlet", "ironbark_bracers", "ember_crown", "steel_vambraces", "flamebound_greaves" };
+const std::vector<std::string> CommonGear = { "travelers_hood", "wool_wraps", "patched_tunic", "trail_breeches", "iron_helm", "chain_sleeves", "chain_hauberk", "iron_greaves" };
+const std::vector<std::string> LegendaryGear = { "stormglass_circlet", "ironbark_bracers", "ember_crown", "steel_vambraces", "flamebound_greaves", "gravewarden_hood", "bonegrip_gauntlets", "sandstrider_wraps", "abyssal_plate", "faewoven_mantle", "frostwing_crown" };
 const std::vector<std::string> RelicGear = { "cinderheart" };
 const std::vector<std::string> ScrollSpells = { "grit", "static_field", "static_charge" };
 }

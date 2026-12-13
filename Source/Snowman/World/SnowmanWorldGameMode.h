@@ -50,7 +50,6 @@ private:
 	TObjectPtr<ASnowmanTerrain> Terrain;
 
 	bool bFlying = false;
-	bool bWasAboveGround = true;   // last tick, for catching fast flight that tunnels into the ground
 	float FlyScale = 3.f;          // Branden: fly 3x the original; -FlyScale=N to tune
 	float PlacedTime = -1.f;
 };
