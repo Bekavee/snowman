@@ -169,7 +169,7 @@ void AEncounterActor::BeginPlay()
 	{
 	case ETheme::Demon:   // hellish beasts and the vampire witch, ember light
 		Brute = Pick({ EBody::Rampage, EBody::Grux }, 1);
-		Caller = Pick({ EBody::Countess, EBody::Minion }, 7);
+		Caller = EBody::Countess;   // no robot minions in hell (Branden)
 		ZoneGlow = FLinearColor(1.f, 0.22f, 0.04f);
 		break;
 	case ETheme::Haunted: // ghouls and wraiths: the dusk minion and the Countess, sickly green light
@@ -276,6 +276,14 @@ void AEncounterActor::BeginPlay()
 		// Bark-brown warm light on the dryad, green or violet on the sprite.
 		BruteGlow->SetLightColor(FLinearColor(0.85f, 0.5f, 0.2f));
 		CallerGlow->SetLightColor((Seed & 1) ? FLinearColor(0.3f, 1.f, 0.45f) : FLinearColor(0.75f, 0.35f, 1.f));
+	}
+	// Hell demons burn from within: an ember sheen over the body.
+	if (GetTheme() == ETheme::Demon && !bHasLook)
+	{
+		for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
+		{
+			if (Body) Body->SetOverlayMaterial(SnowmanVisuals::MakeGlow(this, FLinearColor(1.f, 0.28f, 0.05f), 0.35f));
+		}
 	}
 	if (bHasLook)
 	{
@@ -412,6 +420,7 @@ float AEncounterActor::EnemyScale(int32 EnemyIndex) const
 	case ETheme::Fae: return bBrute ? 1.5f : 0.7f;   // thorn dryad, tiny wild sprite
 	case ETheme::Bright: return bBrute ? 1.4f : 0.9f;
 	case ETheme::Peak: return bBrute ? 2.2f : 1.5f;
+	case ETheme::Demon: return bBrute ? 2.7f : 2.1f;   // hell demons tower over you
 	default: return bBrute ? 2.0f : 1.5f;
 	}
 }
