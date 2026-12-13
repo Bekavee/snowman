@@ -6,6 +6,7 @@
 #include "WorldMaterials.h"
 
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/Paths.h"
@@ -13,7 +14,7 @@
 namespace
 {
 enum class EFloraShape : uint8 { Cylinder, Cone, Sphere, Cube, Count };
-enum class EFloraLook : uint8 { Bark, DeadBark, PineDark, PineLight, Leaf, LeafBright, LeafAutumn, Bush, Grass, GrassDry, SnowCap, Rock, MossRock, Grave, Cactus, Bone, Sandstone, Gold, Chest, Ice, Frozen, Count };
+enum class EFloraLook : uint8 { Bark, DeadBark, PineDark, PineLight, Leaf, LeafBright, LeafAutumn, Bush, Grass, GrassDry, SnowCap, Rock, MossRock, Grave, Cactus, Bone, Sandstone, Gold, Chest, Ice, Frozen, GhostFlame, Count };
 const FLinearColor FloraTints[] = {
 	FLinearColor(0.22f, 0.15f, 0.10f),  // bark
 	FLinearColor(0.16f, 0.15f, 0.15f),  // dead grey bark
@@ -36,9 +37,10 @@ const FLinearColor FloraTints[] = {
 	FLinearColor(0.30f, 0.19f, 0.10f),  // buried chests
 	FLinearColor(0.35f, 0.65f, 1.10f),  // ice shell (additive, see-through)
 	FLinearColor(0.10f, 0.12f, 0.16f),  // creature frozen inside
+	FLinearColor(0.45f, 1.00f, 0.55f),  // sickly green graveyard lantern flame
 };
 // Looks drawn with the additive glow material instead of the lit one.
-bool IsGlowLook(int32 Look) { return Look == static_cast<int32>(EFloraLook::Ice) || Look == static_cast<int32>(EFloraLook::Gold); }
+bool IsGlowLook(int32 Look) { return Look == static_cast<int32>(EFloraLook::Ice) || Look == static_cast<int32>(EFloraLook::Gold) || Look == static_cast<int32>(EFloraLook::GhostFlame); }
 // Cull distances (cm): grass close, bushes mid, trees far.
 constexpr float GrassCull = 4500.f, BushCull = 15000.f, TreeCull = 60000.f;
 constexpr float FloraUU = 100.f;
@@ -75,7 +77,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			if (IsGlowLook(I) && Glow)
 			{
 				UMaterialInstanceDynamic* G = UMaterialInstanceDynamic::Create(Glow, this);
-				G->SetVectorParameterValue(TEXT("Color"), FloraTints[I] * (I == static_cast<int32>(EFloraLook::Ice) ? 0.35f : 0.6f));
+				G->SetVectorParameterValue(TEXT("Color"), FloraTints[I] * (I == static_cast<int32>(EFloraLook::Ice) ? 0.35f : I == static_cast<int32>(EFloraLook::GhostFlame) ? 4.f : 0.6f));
 				Mats[I] = G;
 				continue;
 			}
@@ -187,6 +189,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 				FVector(S * Rng.FRandRange(0.9f, 1.4f), S * Rng.FRandRange(0.7f, 1.1f), S * Rng.FRandRange(0.45f, 0.75f))), TreeCull, S > 1.2);
 		}
 	};
+	TArray<FVector> GraveLights;
 	// Graveyards in the Haunted Forest: crooked headstones in loose rows.
 	auto Graveyard = [&](double X, double Y)
 	{
@@ -202,6 +205,26 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 				const double H = Rng.FRandRange(0.9f, 1.7f);
 				Add(EFloraShape::Cube, EFloraLook::Grave, FTransform(FRotator(Rng.FRandRange(-12.f, 12.f), Yaw + Rng.FRandRange(-10.f, 10.f), Rng.FRandRange(-10.f, 10.f)),
 					At(P.X, P.Y, H * 0.4), FVector(0.25, Rng.FRandRange(0.7f, 1.0f), H)), BushCull, true);
+			}
+		}
+		// Scary lanterns: crooked iron posts at two corners, each with a caged
+		// green ghost flame hanging from an arm. One faint light per graveyard.
+		for (int32 Corner = 0; Corner < 2; ++Corner)
+		{
+			const FVector2D P = FVector2D(X, Y) + Row * (Corner == 0 ? -10.5 : 10.5) + Col * (Corner == 0 ? -8.0 : 8.0);
+			const FVector Foot = At(P.X, P.Y, -0.2);
+			const FRotator Lean(Rng.FRandRange(-6.f, 6.f), Yaw, Rng.FRandRange(-6.f, 6.f));
+			const FVector Top = Foot + Lean.RotateVector(FVector(0, 0, 330.0));
+			const FVector ArmDir = Lean.RotateVector(FVector(1, 0, 0));
+			Add(EFloraShape::Cylinder, EFloraLook::DeadBark, FTransform(Lean, Foot + Lean.RotateVector(FVector(0, 0, 165.0)), FVector(0.12, 0.12, 3.3)), BushCull * 2.f, true);
+			Add(EFloraShape::Cube, EFloraLook::DeadBark, FTransform(Lean, Top + ArmDir * 45.0, FVector(1.0, 0.08, 0.08)), BushCull * 2.f, false);
+			const FVector Hang = Top + ArmDir * 85.0 - FVector(0, 0, 45.0);
+			Add(EFloraShape::Cube, EFloraLook::Grave, FTransform(FRotator(0.0, Yaw + 20.0, 0.0), Hang, FVector(0.32, 0.32, 0.45)), BushCull * 2.f, false);
+			Add(EFloraShape::Cone, EFloraLook::Grave, FTransform(FRotator(0.0, Yaw, 0.0), Hang + FVector(0, 0, 32.0), FVector(0.38, 0.38, 0.2)), BushCull * 2.f, false);
+			Add(EFloraShape::Sphere, EFloraLook::GhostFlame, FTransform(FRotator::ZeroRotator, Hang, FVector(0.2, 0.2, 0.3)), TreeCull, false);
+			if (Corner == 0)
+			{
+				GraveLights.Add(Hang);
 			}
 		}
 	};
@@ -362,7 +385,11 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 				continue;
 			}
 			const double Alpine = FMath::SmoothStep(380.0, 620.0, H);
-			const double TreeChance = (0.04 + Forest * 0.22) * (1.0 - Alpine * 0.7) * (Slope < 0.3 ? 1.0 : 0.3) * WildsKeep;
+			// The start area is a full, lush wood around the camp meadow.
+			const double Near = 1.0 - FMath::SmoothStep(250.0, 1100.0, FMath::Sqrt(JX * JX + JY * JY));
+			const double Keep = FMath::Lerp(WildsKeep, 1.0, Near), GKeep = FMath::Lerp(GrassKeep, 1.0, Near);
+			const double Wood = FMath::Max(Forest, Near * 0.8);
+			const double TreeChance = (0.04 + Wood * 0.22) * (1.0 - Alpine * 0.7) * (Slope < 0.3 ? 1.0 : 0.3) * Keep;
 			if (Roll < TreeChance)
 			{
 				const bool bPine = H > 260.0 || Rng.FRand() < 0.6f;
@@ -370,12 +397,12 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 				else Broadleaf(JX, JY, Rng.FRand() < 0.12f ? EFloraLook::LeafAutumn : EFloraLook::Leaf);
 				++Trees;
 			}
-			else if (Roll < TreeChance + 0.06 * (1.0 - Alpine) * WildsKeep)
+			else if (Roll < TreeChance + 0.06 * (1.0 - Alpine) * Keep)
 			{
 				Bush(JX, JY, EFloraLook::Bush);
 				++Bushes;
 			}
-			else if (Roll < TreeChance + 0.06 + 0.1 * GrassKeep * (1.0 - Alpine))
+			else if (Roll < TreeChance + 0.06 + 0.1 * GKeep * (1.0 - Alpine))
 			{
 				GrassClump(JX, JY, H > 300.0 ? EFloraLook::GrassDry : EFloraLook::Grass);
 				++Grass;
@@ -406,5 +433,19 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 		HISM->AddInstances(It.Value.Xf, false, true);
 		Parts.Add(HISM);
 	}
-	UE_LOG(LogSnowmanWorld, Log, TEXT("Flora: %d trees, %d dead trees, %d bushes, %d grass clumps"), Trees, Dead, Bushes, Grass);
+	for (const FVector& L : GraveLights)
+	{
+		UPointLightComponent* Light = NewObject<UPointLightComponent>(this);
+		Light->SetupAttachment(RootComponent);
+		Light->SetMobility(EComponentMobility::Movable);
+		Light->SetWorldLocation(L);
+		Light->SetLightColor(FLinearColor(0.45f, 1.f, 0.55f));
+		Light->SetIntensityUnits(ELightUnits::Candelas);
+		Light->SetIntensity(60.f);
+		Light->SetAttenuationRadius(2200.f);
+		Light->SetCastShadows(false);
+		Light->SetVolumetricScatteringIntensity(0.4f);
+		Light->RegisterComponent();
+	}
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Flora: %d trees, %d dead trees, %d bushes, %d grass clumps, %d graveyards with lanterns"), Trees, Dead, Bushes, Grass, GraveLights.Num());
 }
