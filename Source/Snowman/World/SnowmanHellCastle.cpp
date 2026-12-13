@@ -37,6 +37,9 @@ constexpr double GateHalfW = 13.0;
 constexpr double GateH = 34.0;
 // Keep: three stepped tiers, set back from the gate.
 constexpr double KeepX = 40.0;
+// Everything above is laid out at 1x, then the finished castle is scaled up
+// around its center (Branden wanted it bigger).
+constexpr double CastleScale = 1.6;
 } // namespace
 
 ASnowmanHellCastle::ASnowmanHellCastle()
@@ -292,6 +295,22 @@ void ASnowmanHellCastle::Build(double CX, double CY, double GZ)
 		}
 	}
 
+	// Scale the whole castle up around its center.
+	auto Sc = [&O](const FVector& V) { return O + (V - O) * CastleScale; };
+	for (procmesh::FSection* Sec : { &Rock, &Glow, &Lava })
+	{
+		for (FVector& V : Sec->Verts)
+		{
+			V = Sc(V);
+		}
+	}
+	for (FVector& F : FireSpots)
+	{
+		F = Sc(F);
+	}
+	Gate = Sc(Gate);
+	KeepDoor = Sc(KeepDoor);
+
 	Rock.Commit(Mesh, 0, true);
 	Glow.Commit(Mesh, 1, false);
 	Lava.Commit(Mesh, 2, false);
@@ -332,9 +351,9 @@ void ASnowmanHellCastle::Build(double CX, double CY, double GZ)
 	for (const FVector& F : FireSpots)
 	{
 		// Engine cone: 1 m wide and tall, pivot at its middle.
-		const FTransform T(FRotator::ZeroRotator, (F + FVector(0, 0, 7.0)) * 100.0, FVector(9.0, 9.0, 14.0));
+		const FTransform T(FRotator::ZeroRotator, (F + FVector(0, 0, 7.0 * CastleScale)) * 100.0, FVector(9.0, 9.0, 14.0) * CastleScale);
 		FlameBase.Add(T);
-		FireLights.Add(AddLight(F + FVector(0, 0, 14.0), FLinearColor(1.f, 0.42f, 0.1f), 900.f * Boost, 220.f));
+		FireLights.Add(AddLight(F + FVector(0, 0, 14.0 * CastleScale), FLinearColor(1.f, 0.42f, 0.1f), 900.f * Boost, 220.f));
 		FireBaseIntensity.Add(900.f * Boost);
 	}
 	Flames->AddInstances(FlameBase, false, true);
@@ -344,10 +363,10 @@ void ASnowmanHellCastle::Build(double CX, double CY, double GZ)
 	for (int32 K = 0; K < 10; ++K)
 	{
 		const double A = 2.0 * PI * K / 10.0;
-		AddLight(O + FVector(FMath::Cos(A) * 270.0, FMath::Sin(A) * 270.0, 6.0), FLinearColor(1.f, 0.3f, 0.06f), 2500.f * Boost, 420.f);
+		AddLight(Sc(O + FVector(FMath::Cos(A) * 260.0, FMath::Sin(A) * 260.0, 4.0)), FLinearColor(1.f, 0.3f, 0.06f), 4000.f * Boost, 650.f);
 	}
-	AddLight(L(-60.0, 0.0, 30.0), FLinearColor(1.f, 0.35f, 0.08f), 3000.f * Boost, 300.f);
-	AddLight(L(KeepX, 0.0, 330.0), FLinearColor(1.f, 0.15f, 0.05f), 4000.f * Boost, 500.f);
+	AddLight(Sc(L(-60.0, 0.0, 30.0)), FLinearColor(1.f, 0.35f, 0.08f), 5000.f * Boost, 480.f);
+	AddLight(Sc(L(KeepX, 0.0, 330.0)), FLinearColor(1.f, 0.15f, 0.05f), 6000.f * Boost, 800.f);
 	UE_LOG(LogSnowmanWorld, Log, TEXT("Hell castle built at (%.0f, %.0f) m: %d rock tris, %d window tris, %d fires"),
 		CX, CY, Rock.Tris.Num() / 3, Glow.Tris.Num() / 3, FireSpots.Num());
 }

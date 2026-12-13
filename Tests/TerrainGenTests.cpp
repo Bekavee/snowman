@@ -76,9 +76,9 @@ int main()
 			CHECK(Cave.OnCauseway(X, Cave.ArrivalY(), 0.0) || T == 0.0 || T >= 1.0);
 		}
 		// Huge dome over the castle, and a lava moat around its walls.
-		CHECK(Cave.CavernCeiling(Cave.CastleX(), Cave.CastleY()) - Cave.CavernFloor(Cave.CastleX(), Cave.CastleY()) > 700.0);
-		CHECK(Cave.CavernFloor(Cave.CastleX(), Cave.CastleY() + 270.0) < terrain::CaveLayout::LavaLevel);
-		CHECK(Cave.CavernFloor(Cave.CastleX() - 270.0, Cave.CastleY()) > terrain::CaveLayout::LavaLevel + 2.0); // bridge
+		CHECK(Cave.CavernCeiling(Cave.CastleX(), Cave.CastleY()) - Cave.CavernFloor(Cave.CastleX(), Cave.CastleY()) > 1000.0);
+		CHECK(Cave.CavernFloor(Cave.CastleX(), Cave.CastleY() + 415.0) < terrain::CaveLayout::LavaLevel);
+		CHECK(Cave.CavernFloor(Cave.CastleX() - 415.0, Cave.CastleY()) > terrain::CaveLayout::LavaLevel + 2.0); // bridge
 		CHECK(Cave.InTunnel(Path[5].X, Path[5].Y, Path[5].Z + 5.0));
 		CHECK(!Cave.InTunnel(Path[5].X, Path[5].Y, Path[5].Z + 40.0));
 	}
