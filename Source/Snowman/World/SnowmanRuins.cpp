@@ -24,7 +24,7 @@ const FRuinStoneInfo RuinStones[] = {
 	{ TEXT("stonewall"), FLinearColor(0.32f, 0.31f, 0.29f) }, // weathered grey stone
 	{ TEXT("stonewall"), FLinearColor(0.20f, 0.24f, 0.15f) }, // moss-grown blocks
 	{ TEXT("sandstone"), FLinearColor(0.55f, 0.40f, 0.26f) }, // desert sandstone
-	{ TEXT("stonewall"), FLinearColor(0.12f, 0.12f, 0.13f) }, // black haunted stone
+	{ TEXT("stonewall"), FLinearColor(0.20f, 0.20f, 0.21f) }, // dark haunted stone (texture still reads)
 };
 constexpr float RuinUU = 100.f;
 constexpr float RuinCull = 70000.f;
@@ -290,6 +290,10 @@ void ASnowmanRuins::Build(const ASnowmanTerrain& Terrain)
 			return false;
 		}
 		const terrain::ZoneWeights Z = Gen->Zones(X, Y);
+		if (Z.Haunted > 0.4 && Rng.FRand() < 0.7f)
+		{
+			return false; // only a few ruins in the Haunted Forest, it has its graveyards
+		}
 		if (Z.City > 0.05 || Z.Fae > 0.4 || Z.Peak > 0.4 || terrain::ZoneLayout::InElfVillage(X, Y, 40.0))
 		{
 			return false;

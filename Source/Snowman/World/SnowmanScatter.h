@@ -6,6 +6,9 @@
 
 class ASnowmanTerrain;
 class UHierarchicalInstancedStaticMeshComponent;
+class UInstancedStaticMeshComponent;
+class UStaticMesh;
+namespace terrain { class Generator; }
 
 // Scatters realistic nature models (CC0 Poly Haven trees, rocks, bushes, logs,
 // imported by Tools/import_world_models.py) over the terrain: forests in the
@@ -30,4 +33,34 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> ScatterLayers;
+};
+
+// Grass that only exists around the player: the map is cut into 12 m cells,
+// each with its own fixed tufts (seeded by the cell), and only the cells within
+// about 40 m of the player are drawn. Moving refreshes the ring a row at a
+// time. Dense where you look, free everywhere else. Dead grass in the Haunted
+// Forest, flowers mixed into the green.
+UCLASS()
+class ASnowmanGrassField : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ASnowmanGrassField();
+	void Init(const ASnowmanTerrain& Terrain, const TArray<UStaticMesh*>& InGreen, const TArray<UStaticMesh*>& InDead, const TArray<UStaticMesh*>& InFlowers);
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	struct FTuft { int32 Layer; FTransform Xf; };
+	const TArray<FTuft>& CellTufts(const FIntPoint& Cell);
+	void Refresh(const FIntPoint& Center);
+
+	const terrain::Generator* Gen = nullptr;
+	double BaseZ = 0.0;
+	int32 NumGreen = 0, NumDead = 0, NumFlowers = 0;
+	TMap<FIntPoint, TArray<FTuft>> Cache;
+	FIntPoint LastCenter = FIntPoint(MAX_int32, MAX_int32);
+
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> GrassLayers; // green, then dead, then flowers
 };

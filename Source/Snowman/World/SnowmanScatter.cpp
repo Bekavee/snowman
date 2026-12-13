@@ -10,6 +10,9 @@ TSet<FString> ASnowmanScatter::KindsFound;
 
 #include <algorithm>
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/FileHelper.h"
@@ -30,15 +33,19 @@ struct FKindRule
 };
 
 const FKindRule Rules[] = {
-	{ TEXT("tree"), 14.0, 26000, 70000.f, false },
-	{ TEXT("rock"), 26.0, 11000, 50000.f, true },
-	{ TEXT("bush"), 10.0, 20000, 9000.f, false },
-	{ TEXT("debris"), 40.0, 2500, 25000.f, true },
-	{ TEXT("deadtree"), 14.0, 9000, 70000.f, false },
-	{ TEXT("snowtree"), 16.0, 8000, 70000.f, false },
-	{ TEXT("grass"), 0.0, 160000, 6000.f, false },     // spacing 0: random sampling
-	{ TEXT("deadgrass"), 0.0, 50000, 6000.f, false },
+	{ TEXT("tree"), 16.0, 14000, 45000.f, false },
+	{ TEXT("rock"), 30.0, 8000, 35000.f, true },
+	{ TEXT("bush"), 12.0, 8000, 5000.f, false },
+	{ TEXT("debris"), 45.0, 2000, 15000.f, true },
+	{ TEXT("deadtree"), 16.0, 6000, 45000.f, false },
+	{ TEXT("snowtree"), 18.0, 6000, 45000.f, false },
+	// Grass, dead grass and flowers are not scattered map-wide: ASnowmanGrassField
+	// draws them only around the player.
 };
+constexpr double GrassCell = 12.0;   // meters
+constexpr int32 GrassRing = 3;       // cells each way: about 40 m of grass around you
+constexpr int32 TuftsPerCell = 110;
+constexpr float GrassCullCm = 4200.f;
 } // namespace
 
 ASnowmanScatter::ASnowmanScatter()
@@ -360,7 +367,8 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 			Layer->SetMobility(EComponentMobility::Static);
 			Layer->SetCullDistances(0, static_cast<int32>(Rule.CullCm));
 			Layer->SetCollisionEnabled(Rule.bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
-			Layer->SetCastShadow(Rule.CullCm > 20000.f); // small bushes and debris skip shadows (perf)
+			Layer->SetCastShadow(Rule.CullCm > 30000.f); // only trees and rocks cast shadows (perf)
+			Layer->WorldPositionOffsetDisableDistance = 3000; // leaves stop swaying beyond 30 m
 			Layer->RegisterComponent();
 			Layer->AddInstances(PerMesh[M], false, true);
 			ScatterLayers.Add(Layer);
@@ -369,4 +377,147 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 		Total += Placed;
 	}
 	UE_LOG(LogSnowmanWorld, Log, TEXT("Scatter done: %d instances in %.1f s"), Total, FPlatformTime::Seconds() - Start);
+
+	// Grass around the player.
+	const TArray<UStaticMesh*> NoMeshes;
+	const TArray<UStaticMesh*>* GreenGrass = ByKind.Find(TEXT("grass"));
+	const TArray<UStaticMesh*>* DeadGrass = ByKind.Find(TEXT("deadgrass"));
+	const TArray<UStaticMesh*>* Flowers = ByKind.Find(TEXT("flower"));
+	if (GreenGrass || DeadGrass)
+	{
+		if (ASnowmanGrassField* Field = GetWorld()->SpawnActor<ASnowmanGrassField>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Field->Init(Terrain, GreenGrass ? *GreenGrass : NoMeshes, DeadGrass ? *DeadGrass : NoMeshes, Flowers ? *Flowers : NoMeshes);
+		}
+	}
+}
+
+ASnowmanGrassField::ASnowmanGrassField()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.2f;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void ASnowmanGrassField::Init(const ASnowmanTerrain& Terrain, const TArray<UStaticMesh*>& InGreen, const TArray<UStaticMesh*>& InDead, const TArray<UStaticMesh*>& InFlowers)
+{
+	Gen = Terrain.GetGenerator();
+	BaseZ = Terrain.GetActorLocation().Z;
+	auto AddLayers = [this](const TArray<UStaticMesh*>& Meshes, int32 MaxVariants)
+	{
+		int32 Made = 0;
+		for (UStaticMesh* Mesh : Meshes)
+		{
+			if (!Mesh || Made >= MaxVariants) continue;
+			UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this);
+			ISM->SetupAttachment(RootComponent);
+			ISM->SetStaticMesh(Mesh);
+			ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			ISM->SetCastShadow(false);
+			ISM->SetCullDistances(static_cast<int32>(GrassCullCm * 0.75f), static_cast<int32>(GrassCullCm));
+			ISM->WorldPositionOffsetDisableDistance = 2000;
+			ISM->RegisterComponent();
+			GrassLayers.Add(ISM);
+			++Made;
+		}
+		return Made;
+	};
+	// Few variants: each is a draw batch, and a ring of grass doesn't need many.
+	NumGreen = AddLayers(InGreen, 6);
+	NumDead = AddLayers(InDead, 4);
+	NumFlowers = AddLayers(InFlowers, 4);
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Grass field: %d green, %d dead, %d flower variants, %d m around the player"), NumGreen, NumDead, NumFlowers, static_cast<int32>(GrassCell * (GrassRing + 0.5)));
+}
+
+const TArray<ASnowmanGrassField::FTuft>& ASnowmanGrassField::CellTufts(const FIntPoint& Cell)
+{
+	if (const TArray<FTuft>* Found = Cache.Find(Cell))
+	{
+		return *Found;
+	}
+	TArray<FTuft>& Tufts = Cache.Add(Cell);
+	const double CX = (Cell.X + 0.5) * GrassCell, CY = (Cell.Y + 0.5) * GrassCell;
+	const terrain::ZoneWeights Z = Gen->Zones(CX, CY);
+	const double HC = Gen->Height(CX, CY);
+	const bool bDead = Z.Haunted > 0.45;
+	if (Z.City > 0.15 || Z.Desert > 0.35 || Z.Peak > 0.4 || HC > 560.0 || HC < Gen->GetParams().WaterLevel + 1.0 || (bDead ? NumDead : NumGreen) == 0)
+	{
+		return Tufts; // no grass on the city plateau, sand, snow or in water
+	}
+	FRandomStream Rng(static_cast<int32>((static_cast<uint32>(Cell.X) * 73856093u) ^ (static_cast<uint32>(Cell.Y) * 19349663u)));
+	Tufts.Reserve(TuftsPerCell);
+	for (int32 I = 0; I < TuftsPerCell; ++I)
+	{
+		const double X = Cell.X * GrassCell + Rng.FRand() * GrassCell, Y = Cell.Y * GrassCell + Rng.FRand() * GrassCell;
+		if (Gen->TrailDistance(X, Y) < terrain::Generator::TrailHalfWidth || terrain::ZoneLayout::InPond(X, Y) || terrain::ZoneLayout::InElfVillage(X, Y) || ASnowmanRuins::NearSite(X, Y, 9.0))
+		{
+			continue; // bare dirt on the trails, water, and the ruins' floors
+		}
+		int32 Layer;
+		if (bDead) Layer = NumGreen + Rng.RandHelper(NumDead);
+		else if (NumFlowers > 0 && Rng.FRand() < 0.12f) Layer = NumGreen + NumDead + Rng.RandHelper(NumFlowers);
+		else Layer = Rng.RandHelper(NumGreen);
+		const double H = Gen->Height(X, Y);
+		const float S = Rng.FRandRange(0.8f, 1.3f);
+		Tufts.Add({ Layer, FTransform(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f), FVector(X * 100.0, Y * 100.0, BaseZ + (H - 0.08) * 100.0), FVector(S)) });
+	}
+	return Tufts;
+}
+
+void ASnowmanGrassField::Refresh(const FIntPoint& Center)
+{
+	TArray<TArray<FTransform>> PerLayer;
+	PerLayer.SetNum(GrassLayers.Num());
+	for (int32 DY = -GrassRing; DY <= GrassRing; ++DY)
+	{
+		for (int32 DX = -GrassRing; DX <= GrassRing; ++DX)
+		{
+			for (const FTuft& T : CellTufts(Center + FIntPoint(DX, DY)))
+			{
+				PerLayer[T.Layer].Add(T.Xf);
+			}
+		}
+	}
+	for (int32 L = 0; L < GrassLayers.Num(); ++L)
+	{
+		GrassLayers[L]->ClearInstances();
+		GrassLayers[L]->AddInstances(PerLayer[L], false, true);
+	}
+	// Forget cells we've walked well away from.
+	for (auto It = Cache.CreateIterator(); It; ++It)
+	{
+		if (FMath::Abs(It.Key().X - Center.X) > GrassRing + 3 || FMath::Abs(It.Key().Y - Center.Y) > GrassRing + 3)
+		{
+			It.RemoveCurrent();
+		}
+	}
+}
+
+void ASnowmanGrassField::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	if (!Gen || !Pawn || GrassLayers.Num() == 0)
+	{
+		return;
+	}
+	const FVector At = Pawn->GetActorLocation();
+	const double GroundM = Gen->Height(At.X / 100.0, At.Y / 100.0);
+	// Underground (the underworld) or high up flying: no grass to draw.
+	if ((At.Z - BaseZ) / 100.0 < GroundM - 30.0 || (At.Z - BaseZ) / 100.0 > GroundM + 150.0)
+	{
+		if (LastCenter.X != MAX_int32)
+		{
+			for (UInstancedStaticMeshComponent* L : GrassLayers) L->ClearInstances();
+			LastCenter = FIntPoint(MAX_int32, MAX_int32);
+		}
+		return;
+	}
+	const FIntPoint Center(FMath::FloorToInt(At.X / 100.0 / GrassCell), FMath::FloorToInt(At.Y / 100.0 / GrassCell));
+	if (Center != LastCenter)
+	{
+		LastCenter = Center;
+		Refresh(Center);
+	}
 }
