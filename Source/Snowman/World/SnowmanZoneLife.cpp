@@ -77,7 +77,7 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 		{ EZoneTheme::Haunted, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR, 16 },
 		{ EZoneTheme::Bright, Zone::Bright, L::BrightX, L::BrightY, L::BrightR, 16 },
 		{ EZoneTheme::Wilds, Zone::Wilds, 0.0, 0.0, 2600.0, 18 },
-		{ EZoneTheme::Desert, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 14 },
+		{ EZoneTheme::Desert, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 20 },
 		{ EZoneTheme::Fae, Zone::Fae, L::FaeX, L::FaeY, L::FaeR, 8 },
 		{ EZoneTheme::Peak, Zone::Peak, L::PeakX, L::PeakY, L::PeakR, 6 },
 	};
@@ -98,7 +98,7 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 				continue;
 			}
 			// Keep the temple court clear (its bosses are inside).
-			if (FVector2D::Distance(P, FVector2D(terrain::TempleLayout::X, terrain::TempleLayout::Y)) < 170.0)
+			if (FVector2D::Distance(P, FVector2D(terrain::TempleLayout::X, terrain::TempleLayout::Y)) < 230.0)
 			{
 				continue;
 			}
@@ -245,20 +245,32 @@ void ASnowmanZoneLife::SpawnIslandEncounters()
 	{
 		return;
 	}
-	const FVector Island(260000.f, -190000.f, 110000.f);
+	using L = terrain::ZoneLayout;
+	const FVector Island(L::IslandX * 100.0, L::IslandY * 100.0, L::IslandZ * 100.0);
+	// A different mix of foes than the lowlands.
+	const EZoneTheme Themes[] = { EZoneTheme::Peak, EZoneTheme::Demon, EZoneTheme::Haunted, EZoneTheme::Fae };
 	FRandomStream Rng(0x15A1Du);
 	constexpr int32 Count = 8;
 	for (int32 I = 0; I < Count; ++I)
 	{
-		const float A = (I + Rng.FRandRange(-0.25f, 0.25f)) * 2.f * PI / Count;
-		const float R = Rng.FRandRange(8000.f, 23000.f); // within about 55% of the 420 m radius, clear of the rim
-		const FVector At = Island + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 2400.f);
+		float A = 0.f;
+		FVector At = Island;
+		for (int32 Try = 0; Try < 12; ++Try)
+		{
+			A = (I + Rng.FRandRange(-0.35f, 0.35f)) * 2.f * PI / Count;
+			const float R = Rng.FRandRange(8000.f, 23000.f); // within about 55% of the 420 m radius, clear of the rim
+			At = Island + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 2400.f);
+			if (!ASnowmanRuins::NearSite(At.X / 100.0, At.Y / 100.0, 40.0))
+			{
+				break; // not inside an island ruin
+			}
+		}
 		const FTransform Where(FRotator(0.f, FMath::RadiansToDegrees(A) + 180.f, 0.f), At);
 		AEncounterActor* E = World->SpawnActorDeferred<AEncounterActor>(AEncounterActor::StaticClass(), Where, nullptr, nullptr,
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (E)
 		{
-			E->Theme = (I % 2 == 0) ? EZoneTheme::Peak : EZoneTheme::Demon;
+			E->Theme = Themes[I % UE_ARRAY_COUNT(Themes)];
 			E->Tags.Add(TEXT("FloatingIsland"));
 			E->FinishSpawning(Where);
 		}

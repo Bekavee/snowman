@@ -40,6 +40,11 @@ struct ZoneLayout
 	static constexpr double DesertGround = 20;                                    // base height of the dunes
 	static constexpr double FaeX = 500, FaeY = 3050, FaeR = 800;                  // Fairy Glade, far north valley
 	static constexpr double ElfX = 2000, ElfY = -800, ElfR = 380;                 // elf village in Sunmeadow (ASnowmanElfVillage)
+	// The floating island (its actor's position, meters) and the pond below its
+	// waterfall, which pours from the rim on the side facing the start camp.
+	static constexpr double IslandX = 2600, IslandY = -1900, IslandZ = 1100, IslandR = 420;
+	static constexpr double PondX = 2335, PondY = -1706, PondR = 30;
+	static bool InPond(double X, double Y, double Pad = 0.0) { return (X - PondX) * (X - PondX) + (Y - PondY) * (Y - PondY) < (PondR + Pad) * (PondR + Pad); }
 	static bool InElfVillage(double X, double Y, double Pad = 0.0) { return (X - ElfX) * (X - ElfX) + (Y - ElfY) * (Y - ElfY) < (ElfR + Pad) * (ElfR + Pad); }
 };
 
@@ -52,13 +57,16 @@ struct TempleLayout
 {
 	static constexpr double X = ZoneLayout::DesertX, Y = ZoneLayout::DesertY;
 	static constexpr double Ground = ZoneLayout::DesertGround;
-	static constexpr double FlatR = 80, FlatBlend = 150;   // flattened ground around it
-	static constexpr double BaseHalf = 44, BaseTop = 6;    // stone platform under the hall
-	static constexpr double HallHalf = 28, HallWall = 3, HallHeight = 16;
-	static constexpr double HoleX0 = -21, HoleX1 = -11, HoleHalfW = 5; // ramp opening in the hall floor
-	static constexpr double RampSlope = 0.5, RampHalfW = 4, RampHeight = 5;
-	static constexpr double LairFloor = -60;               // relative to Ground
-	static constexpr double LairHalf = 30, LairHeight = 16, LairWall = 3;
+	// Everything below is the design size times Scale (Branden wanted it bigger);
+	// SnowmanTemple builds in design units and scales on the way out.
+	static constexpr double Scale = 1.45;
+	static constexpr double FlatR = 80 * Scale, FlatBlend = 150; // flattened ground around it
+	static constexpr double BaseHalf = 44 * Scale, BaseTop = 6 * Scale; // stone platform under the hall
+	static constexpr double HallHalf = 28 * Scale, HallWall = 3 * Scale, HallHeight = 16 * Scale;
+	static constexpr double HoleX0 = -21 * Scale, HoleX1 = -11 * Scale, HoleHalfW = 5 * Scale; // ramp opening in the hall floor
+	static constexpr double RampSlope = 0.5, RampHalfW = 4 * Scale, RampHeight = 5 * Scale;
+	static constexpr double LairFloor = -60 * Scale;       // relative to Ground
+	static constexpr double LairHalf = 30 * Scale, LairHeight = 16 * Scale, LairWall = 3 * Scale;
 
 	// Facing yaw (radians) of the front door: toward the start camp.
 	static double Yaw();
@@ -114,7 +122,12 @@ public:
 	static constexpr double TrailEdge = 9.0;       // worn grass fades out by here
 	const std::vector<std::vector<double>>& TrailLines() const { return Trails; } // x,y pairs
 
+	// Ground height of the pond's rim under the island waterfall (meters).
+	double PondFloor() const { return PondRim; }
+
 private:
+	double PondRim = 0.0;
+	bool bPond = false;
 	void BuildTrails();
 	std::vector<std::vector<double>> Trails;            // each trail: x0,y0,x1,y1,...
 	std::vector<std::vector<int>> TrailBuckets;         // segment ids per bucket

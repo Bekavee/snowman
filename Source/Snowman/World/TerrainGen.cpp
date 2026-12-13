@@ -38,6 +38,8 @@ Generator::Generator(const Params& InParams)
 		std::swap(Base[I], Base[J]);
 	}
 	for (int I = 0; I < 512; ++I) Perm[I] = Base[I & 255];
+	PondRim = Height(ZoneLayout::PondX, ZoneLayout::PondY) - 2.0;
+	bPond = true;
 	BuildTrails();
 }
 
@@ -200,6 +202,14 @@ double Generator::Height(double X, double Y) const
 		const double TD = std::sqrt(TX * TX + TY * TY);
 		DH = Lerp(DH, TempleLayout::Ground, 1.0 - Smooth(TempleLayout::FlatR, TempleLayout::FlatBlend, TD));
 		H = Lerp(H, DH, Smooth(0.0, 0.75, Z.Desert));
+	}
+
+	// A pond under the floating island's waterfall: a flat rim and a shallow bowl.
+	if (bPond)
+	{
+		const double PD = std::sqrt((X - ZoneLayout::PondX) * (X - ZoneLayout::PondX) + (Y - ZoneLayout::PondY) * (Y - ZoneLayout::PondY));
+		const double Bowl = PD < ZoneLayout::PondR ? -3.0 * (1.0 - (PD / ZoneLayout::PondR) * (PD / ZoneLayout::PondR)) : 0.0;
+		H = Lerp(H, PondRim + Bowl, 1.0 - Smooth(ZoneLayout::PondR, ZoneLayout::PondR + 45.0, PD));
 	}
 
 	// City plateau.

@@ -61,7 +61,7 @@ void ASnowmanWorldGameMode::StartPlay()
 	// A floating island about 1.1 km up, in view of the start meadow.
 	if (Terrain && Terrain->GetGenerator())
 	{
-		if (ASnowmanFloatingIsland* Island = GetWorld()->SpawnActor<ASnowmanFloatingIsland>(FVector(260000.f, -190000.f, 110000.f), FRotator::ZeroRotator))
+		if (ASnowmanFloatingIsland* Island = GetWorld()->SpawnActor<ASnowmanFloatingIsland>(FVector(terrain::ZoneLayout::IslandX * 100.0, terrain::ZoneLayout::IslandY * 100.0, terrain::ZoneLayout::IslandZ * 100.0), FRotator::ZeroRotator))
 		{
 			Island->Build(*Terrain->GetGenerator(), Terrain->GetGroundMaterial());
 		}
@@ -201,7 +201,7 @@ void ASnowmanWorldGameMode::SetupNavigation()
 			}
 		}
 	}
-	Places.Add({ TEXT("Floating Island"), FVector(260000.f, -190000.f, 112000.f), FLinearColor(0.55f, 0.8f, 1.f), false });
+	Places.Add({ TEXT("Floating Island"), FVector(terrain::ZoneLayout::IslandX * 100.0, terrain::ZoneLayout::IslandY * 100.0, terrain::ZoneLayout::IslandZ * 100.0 + 2000.0), FLinearColor(0.55f, 0.8f, 1.f), false });
 	if (Terrain && Terrain->GetGenerator())
 	{
 		using ZL = terrain::ZoneLayout;
@@ -440,7 +440,7 @@ void ASnowmanWorldGameMode::PlacePlayers()
 			else if (Start.Equals(TEXT("Island"), ESearchCase::IgnoreCase))
 			{
 				// On the island top (its surface is 0 to 30 m above the island origin).
-				At = AEncounterActor::GroundAt(GetWorld(), FVector(260000.f, -190000.f, 110000.f + 2400.f), Pawn) + FVector(0.f, 0.f, 150.f);
+				At = AEncounterActor::GroundAt(GetWorld(), FVector(terrain::ZoneLayout::IslandX * 100.0, terrain::ZoneLayout::IslandY * 100.0, terrain::ZoneLayout::IslandZ * 100.0 + 2400.0), Pawn) + FVector(0.f, 0.f, 150.f);
 			}
 			Pawn->SetActorLocation(At, false, nullptr, ETeleportType::TeleportPhysics);
 			// Test camera: -LookYaw=deg (0 = east, 90 = north... engine yaw) and -LookPitch=deg (up is positive).

@@ -16,7 +16,7 @@
 namespace
 {
 enum class EFloraShape : uint8 { Cylinder, Cone, Sphere, Cube, Count };
-enum class EFloraLook : uint8 { Bark, DeadBark, PineDark, PineLight, Leaf, LeafBright, LeafAutumn, Bush, Grass, GrassDry, SnowCap, Rock, MossRock, Grave, Cactus, Bone, Sandstone, Gold, Chest, Ice, Frozen, GhostFlame, Count };
+enum class EFloraLook : uint8 { Bark, DeadBark, PineDark, PineLight, Leaf, LeafBright, LeafAutumn, Bush, Grass, GrassDry, SnowCap, Rock, MossRock, Grave, Cactus, Bone, Sandstone, Gold, Chest, Ice, Frozen, GhostFlame, BlueFlame, BogWater, Reed, Count };
 const FLinearColor FloraTints[] = {
 	FLinearColor(0.22f, 0.15f, 0.10f),  // bark
 	FLinearColor(0.16f, 0.15f, 0.15f),  // dead grey bark
@@ -40,9 +40,12 @@ const FLinearColor FloraTints[] = {
 	FLinearColor(0.35f, 0.65f, 1.10f),  // ice shell (additive, see-through)
 	FLinearColor(0.10f, 0.12f, 0.16f),  // creature frozen inside
 	FLinearColor(0.45f, 1.00f, 0.55f),  // sickly green graveyard lantern flame
+	FLinearColor(0.25f, 0.55f, 1.00f),  // eerie blue will-o'-wisp fire
+	FLinearColor(0.025f, 0.04f, 0.03f), // black-green bog water
+	FLinearColor(0.20f, 0.22f, 0.12f),  // dead reeds and cattails
 };
 // Looks drawn with the additive glow material instead of the lit one.
-bool IsGlowLook(int32 Look) { return Look == static_cast<int32>(EFloraLook::Ice) || Look == static_cast<int32>(EFloraLook::Gold) || Look == static_cast<int32>(EFloraLook::GhostFlame); }
+bool IsGlowLook(int32 Look) { return Look == static_cast<int32>(EFloraLook::Ice) || Look == static_cast<int32>(EFloraLook::Gold) || Look == static_cast<int32>(EFloraLook::GhostFlame) || Look == static_cast<int32>(EFloraLook::BlueFlame); }
 // Cull distances (cm): grass close, bushes mid, trees far.
 constexpr float GrassCull = 4500.f, BushCull = 15000.f, TreeCull = 60000.f;
 constexpr float FloraUU = 100.f;
@@ -79,7 +82,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			if (IsGlowLook(I) && Glow)
 			{
 				UMaterialInstanceDynamic* G = UMaterialInstanceDynamic::Create(Glow, this);
-				G->SetVectorParameterValue(TEXT("Color"), FloraTints[I] * (I == static_cast<int32>(EFloraLook::Ice) ? 0.35f : I == static_cast<int32>(EFloraLook::GhostFlame) ? 4.f : 0.6f));
+				G->SetVectorParameterValue(TEXT("Color"), FloraTints[I] * (I == static_cast<int32>(EFloraLook::Ice) ? 0.35f : (I == static_cast<int32>(EFloraLook::GhostFlame) || I == static_cast<int32>(EFloraLook::BlueFlame)) ? 4.f : 0.6f));
 				Mats[I] = G;
 				continue;
 			}
@@ -231,6 +234,97 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 		}
 	};
 
+	// Haunted Forest: old skeletons, skulls, eerie blue fires and black bogs.
+	TArray<FVector> BlueLights;
+	auto Skeleton = [&](double X, double Y)
+	{
+		const double Yaw = Rng.FRandRange(0.f, 360.f);
+		const FRotator R(0.0, Yaw, 0.0);
+		const FVector Foot = At(X, Y, 0.05);
+		auto Pt = [&](double Fwd, double Side, double Up) { return Foot + R.RotateVector(FVector(Fwd, Side, Up)); };
+		// Lying on its back: skull, spine, ribs, pelvis, arms and legs.
+		Add(EFloraShape::Sphere, EFloraLook::Bone, FTransform(R, Pt(85.0, 0.0, 10.0), FVector(0.22, 0.18, 0.2)), BushCull, false);
+		Add(EFloraShape::Cylinder, EFloraLook::Bone, FTransform(R + FRotator(90.0, 0.0, 0.0), Pt(35.0, 0.0, 6.0), FVector(0.05, 0.05, 0.75)), BushCull, false);
+		for (int32 I = 0; I < 5; ++I)
+		{
+			for (const double Side : { -1.0, 1.0 })
+			{
+				Add(EFloraShape::Cylinder, EFloraLook::Bone, FTransform(R + FRotator(0.0, 0.0, Side * 70.0), Pt(55.0 - I * 7.0, Side * 10.0, 12.0), FVector(0.035, 0.035, 0.28 - I * 0.02)), BushCull, false);
+			}
+		}
+		Add(EFloraShape::Sphere, EFloraLook::Bone, FTransform(R, Pt(-5.0, 0.0, 6.0), FVector(0.32, 0.22, 0.12)), BushCull, false);
+		for (const double Side : { -1.0, 1.0 })
+		{
+			Add(EFloraShape::Cylinder, EFloraLook::Bone, FTransform(R + FRotator(90.0, Side * Rng.FRandRange(10.f, 40.f), 0.0), Pt(40.0, Side * 28.0, 4.0), FVector(0.04, 0.04, 0.6)), BushCull, false);
+			Add(EFloraShape::Cylinder, EFloraLook::Bone, FTransform(R + FRotator(90.0, Side * Rng.FRandRange(0.f, 15.f), 0.0), Pt(-48.0, Side * 12.0, 4.0), FVector(0.05, 0.05, 0.85)), BushCull, false);
+		}
+		// Sometimes a rusted sword beside it.
+		if (Rng.FRand() < 0.4f)
+		{
+			Add(EFloraShape::Cube, EFloraLook::Grave, FTransform(R + FRotator(0.0, 25.0, 0.0), Pt(20.0, 45.0, 3.0), FVector(1.0, 0.06, 0.02)), BushCull, false);
+		}
+	};
+	auto Skulls = [&](double X, double Y)
+	{
+		const int32 N = 2 + Rng.RandHelper(5);
+		for (int32 I = 0; I < N; ++I)
+		{
+			const double DX = Rng.FRandRange(-1.5f, 1.5f), DY = Rng.FRandRange(-1.5f, 1.5f);
+			Add(EFloraShape::Sphere, EFloraLook::Bone, FTransform(FRotator(Rng.FRandRange(-30.f, 30.f), Rng.FRandRange(0.f, 360.f), Rng.FRandRange(-20.f, 20.f)),
+				At(X + DX, Y + DY, 0.08), FVector(0.22, 0.17, 0.19)), BushCull, false);
+		}
+	};
+	auto BlueFire = [&](double X, double Y)
+	{
+		// A ring of black stones with a cold blue flame dancing over it.
+		const FVector Foot = At(X, Y, 0.0);
+		for (int32 I = 0; I < 6; ++I)
+		{
+			const double A = I * PI / 3.0;
+			Add(EFloraShape::Sphere, EFloraLook::Rock, FTransform(FRotator::ZeroRotator, Foot + FVector(FMath::Cos(A) * 70.0, FMath::Sin(A) * 70.0, 5.0), FVector(0.35, 0.3, 0.22)), BushCull, false);
+		}
+		Add(EFloraShape::Cone, EFloraLook::BlueFlame, FTransform(FRotator::ZeroRotator, Foot + FVector(0, 0, 70.0), FVector(0.7, 0.7, 1.3)), TreeCull, false);
+		Add(EFloraShape::Sphere, EFloraLook::BlueFlame, FTransform(FRotator::ZeroRotator, Foot + FVector(0, 0, 35.0), FVector(0.8, 0.8, 0.45)), TreeCull, false);
+		if (BlueLights.Num() < 45)
+		{
+			BlueLights.Add(Foot + FVector(0, 0, 120.0));
+		}
+	};
+	// A still black pool in a flat hollow, ringed by dead reeds, with a wisp over it.
+	auto Bog = [&](double X, double Y) -> bool
+	{
+		const double R = Rng.FRandRange(6.f, 14.f);
+		double Lo = Gen->Height(X, Y), Hi = Lo;
+		for (int32 I = 0; I < 8; ++I)
+		{
+			const double A = I * PI / 4.0, H = Gen->Height(X + FMath::Cos(A) * R, Y + FMath::Sin(A) * R);
+			Lo = FMath::Min(Lo, H);
+			Hi = FMath::Max(Hi, H);
+		}
+		if (Hi - Lo > 0.9)
+		{
+			return false;
+		}
+		const double WaterZ = BaseZ + (Lo + 0.12) * FloraUU;
+		Add(EFloraShape::Cylinder, EFloraLook::BogWater, FTransform(FRotator::ZeroRotator, FVector(X * FloraUU, Y * FloraUU, WaterZ), FVector(R * 2.0, R * 1.7 * 1.0, 0.2)), BushCull * 2.f, false);
+		const int32 Reeds = 10 + Rng.RandHelper(10);
+		for (int32 I = 0; I < Reeds; ++I)
+		{
+			const double A = Rng.FRandRange(0.f, 2.f * PI), D = R * Rng.FRandRange(0.85f, 1.1f);
+			const double RX = X + FMath::Cos(A) * D, RY = Y + FMath::Sin(A) * D * 0.85, RH = Rng.FRandRange(0.8f, 1.8f);
+			Add(EFloraShape::Cylinder, EFloraLook::Reed, FTransform(FRotator(Rng.FRandRange(-10.f, 10.f), 0.0, Rng.FRandRange(-10.f, 10.f)), At(RX, RY, RH * 0.5), FVector(0.04, 0.04, RH)), GrassCull * 2.f, false);
+			if (Rng.FRand() < 0.4f)
+			{
+				Add(EFloraShape::Cylinder, EFloraLook::DeadBark, FTransform(FRotator::ZeroRotator, At(RX, RY, RH + 0.1), FVector(0.09, 0.09, 0.3)), GrassCull * 2.f, false);
+			}
+		}
+		if (Rng.FRand() < 0.5f)
+		{
+			Add(EFloraShape::Sphere, EFloraLook::GhostFlame, FTransform(FRotator::ZeroRotator, FVector(X * FloraUU, Y * FloraUU, WaterZ + 150.0), FVector(0.18)), TreeCull, false);
+		}
+		return true;
+	};
+
 	// Desert life: saguaro-like cacti, bleached bones, sandstone rocks, and
 	// patches of half-buried treasure.
 	auto Cactus = [&](double X, double Y)
@@ -312,7 +406,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			{
 				continue;
 			}
-			if (ASnowmanRuins::NearSite(JX, JY, 20.0))
+			if (ASnowmanRuins::NearSite(JX, JY, 20.0) || terrain::ZoneLayout::InPond(JX, JY, 4.0))
 			{
 				continue; // the ruins stand in their own clearings
 			}
@@ -320,7 +414,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			{
 				double TLX0, TLY0;
 				terrain::TempleLayout::ToLocal(JX, JY, TLX0, TLY0);
-				if (TLX0 * TLX0 + TLY0 * TLY0 < 120.0 * 120.0 || Gen->TrailDistance(JX, JY) < 8.0)
+				if (TLX0 * TLX0 + TLY0 * TLY0 < 170.0 * 170.0 || Gen->TrailDistance(JX, JY) < 8.0)
 				{
 					continue;
 				}
@@ -336,7 +430,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			}
 			double TLX, TLY;
 			terrain::TempleLayout::ToLocal(JX, JY, TLX, TLY);
-			if (TLX * TLX + TLY * TLY < 120.0 * 120.0)
+			if (TLX * TLX + TLY * TLY < 170.0 * 170.0)
 			{
 				continue;
 			}
@@ -371,6 +465,11 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			if (Z.Haunted > 0.45)
 			{
 				if (Slope < 0.2 && Rng.FRand() < 0.0012f) { Graveyard(JX, JY); }
+				const float Extra = Rng.FRand();
+				if (Extra < 0.004f) { Skeleton(JX, JY); }
+				else if (Extra < 0.009f) { Skulls(JX, JY); }
+				else if (Extra < 0.0105f) { BlueFire(JX, JY); }
+				else if (Extra < 0.0135f && Slope < 0.08) { Bog(JX, JY); }
 				if (Roll < 0.07) { DeadTree(JX, JY); ++Dead; }
 				else if (Roll < 0.085) { Bush(JX, JY, EFloraLook::GrassDry); ++Bushes; }
 				else if (Roll < 0.085 + 0.12 * GrassKeep) { GrassClump(JX, JY, EFloraLook::GrassDry); ++Grass; }
@@ -438,6 +537,20 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 		HISM->RegisterComponent();
 		HISM->AddInstances(It.Value.Xf, false, true);
 		Parts.Add(HISM);
+	}
+	for (const FVector& L : BlueLights)
+	{
+		UPointLightComponent* Light = NewObject<UPointLightComponent>(this);
+		Light->SetupAttachment(RootComponent);
+		Light->SetMobility(EComponentMobility::Movable);
+		Light->SetWorldLocation(L);
+		Light->SetLightColor(FLinearColor(0.3f, 0.55f, 1.f));
+		Light->SetIntensityUnits(ELightUnits::Candelas);
+		Light->SetIntensity(90.f);
+		Light->SetAttenuationRadius(2000.f);
+		Light->SetCastShadows(false);
+		Light->SetVolumetricScatteringIntensity(0.6f);
+		Light->RegisterComponent();
 	}
 	for (const FVector& L : GraveLights)
 	{

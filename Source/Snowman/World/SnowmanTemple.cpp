@@ -38,6 +38,7 @@ const FTempleSurfaceInfo TempleSurfaces[] = {
 	{ nullptr, 100.f, FLinearColor(0.4f, 2.2f, 1.4f) },
 };
 constexpr float TempleUU = 100.f;
+constexpr double TS = terrain::TempleLayout::Scale;
 } // namespace
 
 ASnowmanTemple::ASnowmanTemple()
@@ -96,16 +97,19 @@ void ASnowmanTemple::Build(const ASnowmanTerrain& Terrain)
 	}
 
 	TMap<int32, TArray<FTransform>> Pieces; // key = shape * 16 + surface
+	// Pieces are given in design units; the whole temple is scaled up by TS.
 	auto Add = [&Pieces](ETempleShape Shape, ETempleSurface Surf, const FTransform& Xf)
 	{
-		Pieces.FindOrAdd(static_cast<int32>(Shape) * 16 + static_cast<int32>(Surf)).Add(Xf);
+		FTransform Scaled = Xf;
+		Scaled.SetScale3D(Xf.GetScale3D() * TS);
+		Pieces.FindOrAdd(static_cast<int32>(Shape) * 16 + static_cast<int32>(Surf)).Add(Scaled);
 	};
 	// Temple-local meters (z relative to the temple ground) to world cm.
 	auto W = [&](double LX, double LY, double LZ)
 	{
 		double WX, WY;
-		TL::ToWorld(LX, LY, WX, WY);
-		return FVector(WX * TempleUU, WY * TempleUU, BaseZ + LZ * TempleUU);
+		TL::ToWorld(LX * TS, LY * TS, WX, WY);
+		return FVector(WX * TempleUU, WY * TempleUU, BaseZ + LZ * TS * TempleUU);
 	};
 	const FRotator Facing(0.0, YawDeg, 0.0);
 	// Axis-aligned box in the temple frame.
@@ -123,7 +127,7 @@ void ASnowmanTemple::Build(const ASnowmanTerrain& Terrain)
 	{
 		const FVector WA = W(A.X, A.Y, A.Z), WB = W(B.X, B.Y, B.Z);
 		const FVector D = WB - WA;
-		Add(ETempleShape::Cube, Surf, FTransform(D.Rotation(), (WA + WB) * 0.5, FVector(D.Size() / TempleUU, Width, Thick)));
+		Add(ETempleShape::Cube, Surf, FTransform(D.Rotation(), (WA + WB) * 0.5, FVector(D.Size() / TempleUU / TS, Width, Thick)));
 	};
 	auto AddLight = [&](const FVector& At, const FLinearColor& Color, float Candelas, float Radius, bool bFlicker)
 	{
@@ -134,7 +138,7 @@ void ASnowmanTemple::Build(const ASnowmanTerrain& Terrain)
 		Light->SetIntensityUnits(ELightUnits::Candelas);
 		Light->SetIntensity(Candelas);
 		Light->SetLightColor(Color);
-		Light->SetAttenuationRadius(Radius);
+		Light->SetAttenuationRadius(Radius * TS);
 		Light->SetCastShadows(false);
 		Light->SetVolumetricScatteringIntensity(2.f);
 		Lights.Add(Light);
@@ -161,23 +165,24 @@ void ASnowmanTemple::Build(const ASnowmanTerrain& Terrain)
 		AddLight(W(X, Y, Z + 2.6), bGhost ? GhostColor : TorchColor, bGhost ? 30.f : 40.f, 2600.f, true);
 	};
 
-	const double BH = TL::BaseHalf, BT = TL::BaseTop, HW = TL::HoleHalfW;
-	const double HH = TL::HallHalf, HT = TL::HallWall, Top = BT + TL::HallHeight;
+	const double BH = (TL::BaseHalf / TS), BT = (TL::BaseTop / TS), HW = (TL::HoleHalfW / TS);
+	const double HH = (TL::HallHalf / TS), HT = (TL::HallWall / TS), Top = BT + (TL::HallHeight / TS);
 
 	// --- Platform, split around the channel the ramp runs through.
 	Box(ETempleSurface::Sandstone, -BH, BH, HW, BH, -3.0, BT);
 	Box(ETempleSurface::Sandstone, -BH, BH, -BH, -HW, -3.0, BT);
-	Box(ETempleSurface::Sandstone, TL::HoleX1, BH, -HW, HW, -3.0, BT);
-	Box(ETempleSurface::Sandstone, -BH, TL::HoleX0, -HW, HW, BT - 1.0, BT);
+	Box(ETempleSurface::Sandstone, (TL::HoleX1 / TS), BH, -HW, HW, -3.0, BT);
+	Box(ETempleSurface::Sandstone, -BH, (TL::HoleX0 / TS), -HW, HW, BT - 1.0, BT);
 	// A lower step around the platform's foot.
 	Box(ETempleSurface::Sandstone, BH, BH + 2.0, -BH - 2.0, BH + 2.0, -3.0, 1.5);
 	Box(ETempleSurface::Sandstone, -BH - 2.0, -BH, -BH - 2.0, BH + 2.0, -3.0, 1.5);
 	Box(ETempleSurface::Sandstone, -BH, BH, BH, BH + 2.0, -3.0, 1.5);
 	Box(ETempleSurface::Sandstone, -BH, BH, -BH - 2.0, -BH, -3.0, 1.5);
-	// Front stairs: 20 steps of 30 cm (the character can step 45 cm).
-	for (int32 I = 0; I < 20; ++I)
+	// Front stairs: real 30 cm steps (the character can step 45 cm) after scaling.
+	const int32 Steps = FMath::CeilToInt(BT * TS / 0.3);
+	for (int32 I = 0; I < Steps; ++I)
 	{
-		Box(ETempleSurface::Sandstone, BH, BH + 12.0 - 0.6 * I, -8.0, 8.0, -1.0, 0.3 * (I + 1));
+		Box(ETempleSurface::Sandstone, BH, BH + 12.0 - 12.0 / Steps * I, -8.0, 8.0, -1.0, BT / Steps * (I + 1));
 	}
 	// Obelisks either side of the stairs.
 	for (const double Side : { -14.0, 14.0 })
@@ -225,26 +230,26 @@ void ASnowmanTemple::Build(const ASnowmanTerrain& Terrain)
 	}
 	Brazier(5.0, 12.0, BT, false);
 	Brazier(5.0, -12.0, BT, false);
-	Box(ETempleSurface::DarkStone, TL::HoleX0, TL::HoleX1, HW, HW + 0.6, BT, BT + 1.1);
-	Box(ETempleSurface::DarkStone, TL::HoleX0, TL::HoleX1, -HW - 0.6, -HW, BT, BT + 1.1);
-	Box(ETempleSurface::DarkStone, TL::HoleX0 - 0.6, TL::HoleX0, -HW - 0.6, HW + 0.6, BT, BT + 1.4);
+	Box(ETempleSurface::DarkStone, (TL::HoleX0 / TS), (TL::HoleX1 / TS), HW, HW + 0.6, BT, BT + 1.1);
+	Box(ETempleSurface::DarkStone, (TL::HoleX0 / TS), (TL::HoleX1 / TS), -HW - 0.6, -HW, BT, BT + 1.1);
+	Box(ETempleSurface::DarkStone, (TL::HoleX0 / TS) - 0.6, (TL::HoleX0 / TS), -HW - 0.6, HW + 0.6, BT, BT + 1.4);
 	HallBoss = W(5.0, 0.0, BT + 0.05);
 
 	// --- The ramp down to the lair: floor, walls and ceiling along a slope.
-	const double EndX = TL::RampEndX();
+	const double EndX = (TL::RampEndX() / TS);
 	const double Theta = FMath::Atan(TL::RampSlope);
 	const FVector Up(-FMath::Sin(Theta), 0.0, FMath::Cos(Theta)); // slope normal (local)
-	auto RampAt = [&](double X) { return FVector(X, 0.0, TL::RampFloor(X)); };
-	const double RW = TL::RampHalfW, RH = TL::RampHeight;
-	Beam(ETempleSurface::DarkStone, RampAt(TL::HoleX1 + 0.5) - Up * 0.5, RampAt(EndX) - Up * 0.5, RW * 2.0 + 2.0, 1.0);
+	auto RampAt = [&](double X) { return FVector(X, 0.0, (TL::RampFloor(X * TS) / TS)); };
+	const double RW = (TL::RampHalfW / TS), RH = (TL::RampHeight / TS);
+	Beam(ETempleSurface::DarkStone, RampAt((TL::HoleX1 / TS) + 0.5) - Up * 0.5, RampAt(EndX) - Up * 0.5, RW * 2.0 + 2.0, 1.0);
 	for (const double Side : { -1.0, 1.0 })
 	{
 		const FVector Off(0.0, Side * (RW + 0.5), 0.0);
-		Beam(ETempleSurface::DarkStone, RampAt(TL::HoleX0) + Up * (RH * 0.5) + Off, RampAt(EndX) + Up * (RH * 0.5) + Off, 1.0, RH + 2.0);
+		Beam(ETempleSurface::DarkStone, RampAt((TL::HoleX0 / TS)) + Up * (RH * 0.5) + Off, RampAt(EndX) + Up * (RH * 0.5) + Off, 1.0, RH + 2.0);
 	}
-	Beam(ETempleSurface::DarkStone, RampAt(TL::HoleX0) + Up * (RH + 0.5), RampAt(EndX) + Up * (RH + 0.5), RW * 2.0 + 2.0, 1.0);
+	Beam(ETempleSurface::DarkStone, RampAt((TL::HoleX0 / TS)) + Up * (RH + 0.5), RampAt(EndX) + Up * (RH + 0.5), RW * 2.0 + 2.0, 1.0);
 	int32 TorchN = 0;
-	for (double X = TL::HoleX0 - 12.0; X > EndX + 6.0; X -= 16.0, ++TorchN)
+	for (double X = (TL::HoleX0 / TS) - 12.0; X > EndX + 6.0; X -= 16.0, ++TorchN)
 	{
 		const double Side = (TorchN & 1) ? 1.0 : -1.0;
 		const FVector P = RampAt(X) + Up * 3.2 + FVector(0.0, Side * (RW - 0.3), 0.0);
@@ -252,8 +257,8 @@ void ASnowmanTemple::Build(const ASnowmanTerrain& Terrain)
 	}
 
 	// --- The secret lair.
-	const double CX = TL::LairCenterX(), LH = TL::LairHalf, LW = TL::LairWall, LF = TL::LairFloor;
-	const double LTop = LF + TL::LairHeight;
+	const double CX = (TL::LairCenterX() / TS), LH = (TL::LairHalf / TS), LW = (TL::LairWall / TS), LF = (TL::LairFloor / TS);
+	const double LTop = LF + (TL::LairHeight / TS);
 	Box(ETempleSurface::DarkStone, CX - LH - LW, CX + LH + LW, -LH - LW, LH + LW, LF - 2.0, LF);
 	Box(ETempleSurface::DarkStone, CX - LH - LW, CX - LH, -LH - LW, LH + LW, LF, LTop);
 	Box(ETempleSurface::DarkStone, CX - LH - LW, CX + LH + LW, LH, LH + LW, LF, LTop);
@@ -400,21 +405,21 @@ void ASnowmanTemple::Build(const ASnowmanTerrain& Terrain)
 			}
 		}
 		// Lair: turquoise inlay lines on the walls and gold on the pillars.
-		const double LXc = TL::LairCenterX();
-		Box(ETempleSurface::FlameGhost, LXc - TL::LairHalf + 0.05, LXc - TL::LairHalf + 0.15, -TL::LairHalf, TL::LairHalf, TL::LairFloor + 6.0, TL::LairFloor + 6.25);
-		Box(ETempleSurface::FlameGhost, LXc - TL::LairHalf, LXc + TL::LairHalf, TL::LairHalf - 0.15, TL::LairHalf - 0.05, TL::LairFloor + 6.0, TL::LairFloor + 6.25);
-		Box(ETempleSurface::FlameGhost, LXc - TL::LairHalf, LXc + TL::LairHalf, -TL::LairHalf + 0.05, -TL::LairHalf + 0.15, TL::LairFloor + 6.0, TL::LairFloor + 6.25);
+		const double LXc = (TL::LairCenterX() / TS);
+		Box(ETempleSurface::FlameGhost, LXc - (TL::LairHalf / TS) + 0.05, LXc - (TL::LairHalf / TS) + 0.15, -(TL::LairHalf / TS), (TL::LairHalf / TS), (TL::LairFloor / TS) + 6.0, (TL::LairFloor / TS) + 6.25);
+		Box(ETempleSurface::FlameGhost, LXc - (TL::LairHalf / TS), LXc + (TL::LairHalf / TS), (TL::LairHalf / TS) - 0.15, (TL::LairHalf / TS) - 0.05, (TL::LairFloor / TS) + 6.0, (TL::LairFloor / TS) + 6.25);
+		Box(ETempleSurface::FlameGhost, LXc - (TL::LairHalf / TS), LXc + (TL::LairHalf / TS), -(TL::LairHalf / TS) + 0.05, -(TL::LairHalf / TS) + 0.15, (TL::LairFloor / TS) + 6.0, (TL::LairFloor / TS) + 6.25);
 		for (const double PX : { -15.0, 15.0 })
 		{
 			for (const double PY : { -15.0, 15.0 })
 			{
-				Column(ETempleSurface::Gold, LXc + PX, PY, TL::LairFloor + TL::LairHeight - 1.2, TL::LairFloor + TL::LairHeight, 3.6);
-				Column(ETempleSurface::Lapis, LXc + PX, PY, TL::LairFloor, TL::LairFloor + 1.0, 3.4);
+				Column(ETempleSurface::Gold, LXc + PX, PY, (TL::LairFloor / TS) + (TL::LairHeight / TS) - 1.2, (TL::LairFloor / TS) + (TL::LairHeight / TS), 3.6);
+				Column(ETempleSurface::Lapis, LXc + PX, PY, (TL::LairFloor / TS), (TL::LairFloor / TS) + 1.0, 3.4);
 			}
 		}
 		for (const double Y : { -8.0, 8.0 })
 		{
-			Urn(LXc - 18.0, Y, TL::LairFloor, 1.3);
+			Urn(LXc - 18.0, Y, (TL::LairFloor / TS), 1.3);
 		}
 	}
 

@@ -96,7 +96,21 @@ void ASnowmanRuins::Build(const ASnowmanTerrain& Terrain)
 	double Cs = 1.0, Sn = 0.0, YawDeg = 0.0;
 	ERuinStone Stone = ERuinStone::Stone;
 	auto ToWorld = [&](double LX, double LY) { return FVector2D(C.X + LX * Cs - LY * Sn, C.Y + LX * Sn + LY * Cs); };
-	auto GroundCm = [&](double WX, double WY) { return FVector(WX * RuinUU, WY * RuinUU, BaseZ + Gen->Height(WX, WY) * RuinUU); };
+	// On the floating island the ground is the island's own mesh, found by a trace.
+	bool bOnIsland = false;
+	auto GroundCm = [&](double WX, double WY)
+	{
+		if (bOnIsland)
+		{
+			FHitResult Hit;
+			const FVector From(WX * RuinUU, WY * RuinUU, (terrain::ZoneLayout::IslandZ + 150.0) * RuinUU);
+			if (World->LineTraceSingleByChannel(Hit, From, From - FVector(0, 0, 300.0 * RuinUU), ECC_WorldStatic))
+			{
+				return Hit.ImpactPoint;
+			}
+		}
+		return FVector(WX * RuinUU, WY * RuinUU, BaseZ + Gen->Height(WX, WY) * RuinUU);
+	};
 	auto PickStone = [&]() { return (Stone == ERuinStone::Stone && Rng.FRand() < 0.3f) ? ERuinStone::Moss : Stone; };
 	auto Add = [&](ERuinShape Shape, const FTransform& Xf)
 	{
@@ -282,7 +296,7 @@ void ASnowmanRuins::Build(const ASnowmanTerrain& Terrain)
 		}
 		double TX, TY;
 		terrain::TempleLayout::ToLocal(X, Y, TX, TY);
-		if (TX * TX + TY * TY < 200.0 * 200.0)
+		if (TX * TX + TY * TY < 250.0 * 250.0)
 		{
 			return false;
 		}
@@ -290,7 +304,7 @@ void ASnowmanRuins::Build(const ASnowmanTerrain& Terrain)
 		{
 			return false;
 		}
-		if (Gen->TrailDistance(X, Y) < 16.0 || NearSite(X, Y, 160.0))
+		if (Gen->TrailDistance(X, Y) < 16.0 || NearSite(X, Y, 160.0) || terrain::ZoneLayout::InPond(X, Y, 40.0))
 		{
 			return false;
 		}
@@ -337,6 +351,25 @@ void ASnowmanRuins::Build(const ASnowmanTerrain& Terrain)
 		if (SiteOK(X, Y)) { PlaceSite(X, Y); ++FarCount; }
 	}
 
+	// --- Ruins on the floating island (built before us, so its collision is there).
+	{
+		using L = terrain::ZoneLayout;
+		bOnIsland = true;
+		int32 IslandSites = 0;
+		for (int32 Try = 0; Try < 200 && IslandSites < 5; ++Try)
+		{
+			const double A = (IslandSites + Rng.FRandRange(0.f, 0.7f)) * 2.0 * PI / 5.0, D = L::IslandR * Rng.FRandRange(0.2f, 0.55f);
+			const double X = L::IslandX + FMath::Cos(A) * D, Y = L::IslandY + FMath::Sin(A) * D;
+			if (NearSite(X, Y, 110.0) || FVector2D::Distance(FVector2D(X, Y), FVector2D(L::IslandX, L::IslandY)) < 60.0)
+			{
+				continue; // keep the island's middle open (the -Start=Island landing spot)
+			}
+			PlaceSite(X, Y);
+			++IslandSites;
+		}
+		bOnIsland = false;
+	}
+
 	// --- Hidden chests in quiet corners: away from trails, half hidden by a few stones.
 	int32 Hidden = 0;
 	for (int32 Try = 0; Try < 6000 && Hidden < 36; ++Try)
@@ -347,7 +380,7 @@ void ASnowmanRuins::Build(const ASnowmanTerrain& Terrain)
 		if (FMath::Abs(X) > Half || FMath::Abs(Y) > Half) continue;
 		const double H = Gen->Height(X, Y);
 		const terrain::ZoneWeights Z = Gen->Zones(X, Y);
-		if (H < P.WaterLevel + 2.0 || Z.City > 0.05 || terrain::ZoneLayout::InElfVillage(X, Y, 30.0) || Gen->TrailDistance(X, Y) < 45.0 || NearSite(X, Y, 60.0))
+		if (H < P.WaterLevel + 2.0 || Z.City > 0.05 || terrain::ZoneLayout::InElfVillage(X, Y, 30.0) || terrain::ZoneLayout::InPond(X, Y, 20.0) || Gen->TrailDistance(X, Y) < 45.0 || NearSite(X, Y, 60.0))
 		{
 			continue;
 		}

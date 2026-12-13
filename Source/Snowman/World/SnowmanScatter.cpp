@@ -119,7 +119,7 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 				{
 					continue; // the city plateau has its own buildings
 				}
-				if (ASnowmanRuins::NearSite(JX, JY, 20.0))
+				if (ASnowmanRuins::NearSite(JX, JY, 20.0) || terrain::ZoneLayout::InPond(JX, JY, 6.0))
 				{
 					continue; // keep the ruins clear
 				}

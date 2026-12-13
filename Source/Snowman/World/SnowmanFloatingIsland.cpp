@@ -1,6 +1,11 @@
 #include "SnowmanFloatingIsland.h"
 
 #include "TerrainGen.h"
+#include "WorldMaterials.h"
+
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 #include "ProceduralMeshComponent.h"
 
@@ -160,4 +165,71 @@ void ASnowmanFloatingIsland::Build(const terrain::Generator& Gen, UMaterialInter
 		Mesh->SetMaterial(0, Material);
 		Mesh->SetMaterial(1, Material);
 	}
+
+	// The waterfall leaves the rim on the side facing the pond.
+	using L = terrain::ZoneLayout;
+	const float FallA = FMath::Atan2(static_cast<float>(L::PondY - Origin.Y), static_cast<float>(L::PondX - Origin.X));
+	const float LipR = EdgeRadius(FallA) * 0.985f;
+	const FVector Lip(FMath::Cos(FallA) * LipR, FMath::Sin(FallA) * LipR, TopHeight(FMath::Cos(FallA) * LipR, FMath::Sin(FallA) * LipR, 0.985f));
+	BuildWaterfall(Gen, Lip, 0.0);
+}
+
+void ASnowmanFloatingIsland::BuildWaterfall(const terrain::Generator& Gen, const FVector& LipLocal, double GroundBaseZ)
+{
+	using L = terrain::ZoneLayout;
+	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UStaticMesh* Sph = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	UMaterialInterface* Glow = snowman_world::BeamMaterial();
+	UMaterialInterface* Lit = snowman_world::BuildingMaterial();
+	if (!Cyl || !Sph)
+	{
+		return;
+	}
+	auto MakeISM = [&](UStaticMesh* M, UMaterialInterface* Base, const TCHAR* Param, const FLinearColor& C)
+	{
+		UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this);
+		ISM->SetupAttachment(RootComponent);
+		ISM->SetStaticMesh(M);
+		if (Base)
+		{
+			UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(Base, this);
+			Mat->SetVectorParameterValue(Param, C);
+			ISM->SetMaterial(0, Mat);
+		}
+		ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		ISM->SetCastShadow(false);
+		ISM->RegisterComponent();
+		FallParts.Add(ISM);
+		return ISM;
+	};
+	UInstancedStaticMeshComponent* Water = MakeISM(Cyl, Glow, TEXT("Color"), FLinearColor(0.20f, 0.32f, 0.42f));
+	UInstancedStaticMeshComponent* Foam = MakeISM(Sph, Glow, TEXT("Color"), FLinearColor(0.30f, 0.36f, 0.40f));
+	UInstancedStaticMeshComponent* Pond = MakeISM(Cyl, Lit, TEXT("Tint"), FLinearColor(0.02f, 0.06f, 0.09f));
+
+	const FVector Top = GetActorLocation() + LipLocal * UU;
+	const double PondZ = GroundBaseZ + Gen.PondFloor() * UU;
+	const FVector Bottom(L::PondX * UU, L::PondY * UU, PondZ);
+	const FVector Down = Bottom - Top;
+	const FRotator Along = Down.Rotation() + FRotator(90.0, 0.0, 0.0); // cylinder axis is local Z
+	const double Len = Down.Size() / UU;
+	// A few overlapping sheets of falling water, widest in the middle of the drop.
+	for (int32 I = 0; I < 4; ++I)
+	{
+		const double W = 7.0 + I * 3.0;
+		const FVector Off(FMath::Sin(I * 1.7) * 150.0, FMath::Cos(I * 2.3) * 150.0, 0.0);
+		Water->AddInstance(FTransform(Along, (Top + Bottom) * 0.5 + Off, FVector(W, W * 0.55, Len)), true);
+	}
+	// White water at the lip, spray and mist where it lands.
+	for (int32 I = 0; I < 6; ++I)
+	{
+		Foam->AddInstance(FTransform(FRotator::ZeroRotator, Top + FVector(FMath::Sin(I) * 400.0, FMath::Cos(I) * 400.0, -150.0 - I * 80.0), FVector(9.0, 9.0, 5.0)), true);
+	}
+	for (int32 I = 0; I < 8; ++I)
+	{
+		const double A = I * PI / 4.0;
+		Foam->AddInstance(FTransform(FRotator::ZeroRotator, Bottom + FVector(FMath::Cos(A) * 900.0, FMath::Sin(A) * 900.0, 300.0 + (I % 3) * 250.0), FVector(18.0, 18.0, 9.0)), true);
+	}
+	Foam->AddInstance(FTransform(FRotator::ZeroRotator, Bottom + FVector(0, 0, 200.0), FVector(30.0, 30.0, 6.0)), true);
+	// The pond: dark still water filling the bowl under the fall.
+	Pond->AddInstance(FTransform(FRotator::ZeroRotator, Bottom - FVector(0, 0, 30.0), FVector(L::PondR * 2.0, L::PondR * 2.0, 0.2)), true);
 }

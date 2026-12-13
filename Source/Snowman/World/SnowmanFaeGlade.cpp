@@ -15,7 +15,7 @@
 namespace
 {
 enum class EFaeShape : uint8 { Cube, Cylinder, Cone, Sphere, Count };
-enum class EFaeLook : uint8 { Stem, Stone, Bark, CapTeal, CapViolet, CapPink, Crystal, Petal, Count };
+enum class EFaeLook : uint8 { Stem, Stone, Bark, CapTeal, CapViolet, CapPink, Crystal, Petal, Firefly, Orb, PondGlow, LilyPad, Window, Count };
 
 struct FFaeLookInfo { bool bGlow; FLinearColor Color; };
 const FFaeLookInfo FaeLooks[] = {
@@ -27,6 +27,11 @@ const FFaeLookInfo FaeLooks[] = {
 	{ true, FLinearColor(2.0f, 0.45f, 1.2f) },     // pink caps
 	{ true, FLinearColor(0.35f, 0.9f, 2.6f) },     // crystals
 	{ true, FLinearColor(1.4f, 0.8f, 1.6f) },      // giant blossom petals
+	{ true, FLinearColor(3.0f, 2.6f, 0.6f) },      // fireflies
+	{ true, FLinearColor(2.2f, 1.6f, 0.9f) },      // floating fairy lantern orbs
+	{ true, FLinearColor(0.05f, 0.35f, 0.4f) },    // softly glowing pond water
+	{ false, FLinearColor(0.10f, 0.28f, 0.08f) },  // lily pads
+	{ true, FLinearColor(2.4f, 1.3f, 0.4f) },      // warm windows of the mushroom houses
 };
 const FLinearColor FairyColors[] = {
 	FLinearColor(1.f, 0.45f, 0.9f), FLinearColor(0.45f, 0.85f, 1.f), FLinearColor(0.7f, 1.f, 0.5f), FLinearColor(1.f, 0.85f, 0.4f),
@@ -105,7 +110,7 @@ void ASnowmanFaeGlade::Build(const ASnowmanTerrain& Terrain)
 	const EFaeLook Caps[] = { EFaeLook::CapTeal, EFaeLook::CapViolet, EFaeLook::CapPink };
 	// Mushroom clusters, each with its own soft light.
 	int32 Clusters = 0;
-	for (int32 Try = 0; Try < 400 && Clusters < 40; ++Try)
+	for (int32 Try = 0; Try < 700 && Clusters < 60; ++Try)
 	{
 		const double A = Rng.FRandRange(0.f, 2.f * PI), D = L::FaeR * FMath::Sqrt(Rng.FRand()) * 0.95;
 		const double X = L::FaeX + FMath::Cos(A) * D, Y = L::FaeY + FMath::Sin(A) * D;
@@ -118,11 +123,11 @@ void ASnowmanFaeGlade::Build(const ASnowmanTerrain& Terrain)
 			const double Size = I == 0 ? Rng.FRandRange(2.5f, 4.5f) : Rng.FRandRange(0.4f, 1.6f);
 			Mushroom(Ground(OX, OY), Size, Cap, Rng.FRandRange(0.f, 360.f));
 		}
-		AddLight(Ground(X, Y) + FVector(0, 0, 350.0), FaeLooks[static_cast<int32>(Cap)].Color * 0.5f, 12.f, 2200.f);
+		AddLight(Ground(X, Y) + FVector(0, 0, 350.0), FaeLooks[static_cast<int32>(Cap)].Color * 0.5f, 25.f, 2800.f);
 		++Clusters;
 	}
 	// Small glowing mushrooms scattered everywhere.
-	for (int32 I = 0; I < 1400; ++I)
+	for (int32 I = 0; I < 2200; ++I)
 	{
 		const double A = Rng.FRandRange(0.f, 2.f * PI), D = L::FaeR * FMath::Sqrt(Rng.FRand());
 		const double X = L::FaeX + FMath::Cos(A) * D, Y = L::FaeY + FMath::Sin(A) * D;
@@ -130,7 +135,7 @@ void ASnowmanFaeGlade::Build(const ASnowmanTerrain& Terrain)
 		Mushroom(Ground(X, Y), Rng.FRandRange(0.15f, 0.5f), Caps[Rng.RandHelper(3)], Rng.FRandRange(0.f, 360.f));
 	}
 	// Giant blossoms: a tall stalk and an open cup of glowing petals.
-	for (int32 I = 0, Made = 0; I < 200 && Made < 30; ++I)
+	for (int32 I = 0, Made = 0; I < 300 && Made < 45; ++I)
 	{
 		const double A = Rng.FRandRange(0.f, 2.f * PI), D = L::FaeR * FMath::Sqrt(Rng.FRand()) * 0.9;
 		const double X = L::FaeX + FMath::Cos(A) * D, Y = L::FaeY + FMath::Sin(A) * D;
@@ -149,7 +154,7 @@ void ASnowmanFaeGlade::Build(const ASnowmanTerrain& Terrain)
 		++Made;
 	}
 	// Blue crystal clusters on the slopes.
-	for (int32 I = 0, Made = 0; I < 300 && Made < 25; ++I)
+	for (int32 I = 0, Made = 0; I < 400 && Made < 35; ++I)
 	{
 		const double A = Rng.FRandRange(0.f, 2.f * PI), D = L::FaeR * Rng.FRandRange(0.5f, 1.05f);
 		const double X = L::FaeX + FMath::Cos(A) * D, Y = L::FaeY + FMath::Sin(A) * D;
@@ -178,8 +183,89 @@ void ASnowmanFaeGlade::Build(const ASnowmanTerrain& Terrain)
 			const double A = 2.0 * PI * I / 60;
 			Mushroom(Ground(L::FaeX + FMath::Cos(A) * 15.0, L::FaeY + FMath::Sin(A) * 15.0), 0.35, EFaeLook::CapTeal, 0.0);
 		}
-		AddLight(Heart + FVector(0, 0, 600.0), FLinearColor(0.6f, 0.5f, 1.f), 30.f, 4000.f);
+		AddLight(Heart + FVector(0, 0, 600.0), FLinearColor(0.6f, 0.5f, 1.f), 70.f, 6000.f);
 	}
+	// --- Life: fireflies, floating lantern orbs, flower beds, ponds and mushroom houses.
+	for (int32 I = 0; I < 3000; ++I)
+	{
+		const double A = Rng.FRandRange(0.f, 2.f * PI), D = L::FaeR * FMath::Sqrt(Rng.FRand());
+		const double X = L::FaeX + FMath::Cos(A) * D, Y = L::FaeY + FMath::Sin(A) * D;
+		if (Gen.Zones(X, Y).Fae < 0.35) continue;
+		Add(EFaeShape::Sphere, EFaeLook::Firefly, FTransform(FRotator::ZeroRotator, Ground(X, Y) + FVector(0, 0, Rng.FRandRange(40.f, 450.f)), FVector(Rng.FRandRange(0.05f, 0.1f))));
+	}
+	for (int32 I = 0, Made = 0; I < 300 && Made < 70; ++I)
+	{
+		const double A = Rng.FRandRange(0.f, 2.f * PI), D = L::FaeR * FMath::Sqrt(Rng.FRand()) * 0.9;
+		const double X = L::FaeX + FMath::Cos(A) * D, Y = L::FaeY + FMath::Sin(A) * D;
+		if (Gen.Zones(X, Y).Fae < 0.45) continue;
+		const FVector At = Ground(X, Y) + FVector(0, 0, Rng.FRandRange(500.f, 1100.f));
+		Add(EFaeShape::Sphere, EFaeLook::Orb, FTransform(FRotator::ZeroRotator, At, FVector(Rng.FRandRange(0.6f, 1.2f))));
+		if (Made % 4 == 0) AddLight(At, FLinearColor(1.f, 0.75f, 0.45f), 30.f, 3000.f);
+		++Made;
+	}
+	for (int32 I = 0, Made = 0; I < 600 && Made < 160; ++I)
+	{
+		const double A = Rng.FRandRange(0.f, 2.f * PI), D = L::FaeR * FMath::Sqrt(Rng.FRand());
+		const double X = L::FaeX + FMath::Cos(A) * D, Y = L::FaeY + FMath::Sin(A) * D;
+		if (!Usable(X, Y)) continue;
+		const EFaeLook Head = Caps[Rng.RandHelper(3)];
+		for (int32 F = 0; F < 14; ++F)
+		{
+			const FVector At = Ground(X + Rng.FRandRange(-3.f, 3.f), Y + Rng.FRandRange(-3.f, 3.f));
+			const double H = Rng.FRandRange(0.3f, 0.8f);
+			Add(EFaeShape::Cylinder, EFaeLook::Bark, FTransform(FRotator::ZeroRotator, At + FVector(0, 0, H * 50.0), FVector(0.03, 0.03, H)));
+			Add(EFaeShape::Sphere, Head, FTransform(FRotator::ZeroRotator, At + FVector(0, 0, H * 100.0), FVector(0.14, 0.14, 0.1)));
+		}
+		++Made;
+	}
+	int32 Ponds = 0;
+	for (int32 Try = 0; Try < 400 && Ponds < 4; ++Try)
+	{
+		const double A = Rng.FRandRange(0.f, 2.f * PI), D = L::FaeR * Rng.FRandRange(0.25f, 0.7f);
+		const double X = L::FaeX + FMath::Cos(A) * D, Y = L::FaeY + FMath::Sin(A) * D;
+		const double R = Rng.FRandRange(10.f, 18.f);
+		double Lo = Gen.Height(X, Y), Hi = Lo;
+		for (int32 K = 0; K < 8; ++K)
+		{
+			const double Hk = Gen.Height(X + FMath::Cos(K * PI / 4.0) * R, Y + FMath::Sin(K * PI / 4.0) * R);
+			Lo = FMath::Min(Lo, Hk);
+			Hi = FMath::Max(Hi, Hk);
+		}
+		if (Hi - Lo > 1.0 || Gen.Zones(X, Y).Fae < 0.5 || Lo < Water + 1.0) continue;
+		const FVector C(X * FaeUU, Y * FaeUU, Terrain.GetActorLocation().Z + (Lo + 0.15) * FaeUU);
+		Add(EFaeShape::Cylinder, EFaeLook::PondGlow, FTransform(FRotator::ZeroRotator, C, FVector(R * 2.0, R * 2.0, 0.2)));
+		for (int32 K = 0; K < 14; ++K)
+		{
+			const double PA = Rng.FRandRange(0.f, 2.f * PI), PD = R * Rng.FRandRange(0.2f, 0.85f);
+			const FVector P = C + FVector(FMath::Cos(PA) * PD * 100.0, FMath::Sin(PA) * PD * 100.0, 12.0);
+			Add(EFaeShape::Cylinder, EFaeLook::LilyPad, FTransform(FRotator(0.0, Rng.FRandRange(0.f, 360.f), 0.0), P, FVector(1.0, 1.0, 0.03)));
+			if (K % 3 == 0) Add(EFaeShape::Sphere, EFaeLook::CapPink, FTransform(FRotator::ZeroRotator, P + FVector(0, 0, 12.0), FVector(0.25, 0.25, 0.18)));
+		}
+		AddLight(C + FVector(0, 0, 300.0), FLinearColor(0.3f, 0.9f, 1.f), 25.f, 2500.f);
+		++Ponds;
+	}
+	int32 Houses = 0;
+	for (int32 Try = 0; Try < 400 && Houses < 7; ++Try)
+	{
+		const double A = Rng.FRandRange(0.f, 2.f * PI), D = L::FaeR * Rng.FRandRange(0.3f, 0.8f);
+		const double X = L::FaeX + FMath::Cos(A) * D, Y = L::FaeY + FMath::Sin(A) * D;
+		if (!Usable(X, Y)) continue;
+		// A giant mushroom someone lives in: door, round windows, a chimney of moss.
+		const FVector At = Ground(X, Y);
+		const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(L::FaeY - Y, L::FaeX - X));
+		const FRotator Face(0.0, Yaw, 0.0);
+		const double S = Rng.FRandRange(5.f, 7.f);
+		Add(EFaeShape::Cylinder, EFaeLook::Stem, FTransform(Face, At + FVector(0, 0, S * 60.0), FVector(S * 0.75, S * 0.75, S * 1.2)));
+		Add(EFaeShape::Sphere, Caps[Houses % 3], FTransform(Face, At + FVector(0, 0, S * 125.0), FVector(S * 1.6, S * 1.6, S * 0.7)));
+		Add(EFaeShape::Cube, EFaeLook::Bark, FTransform(Face, At + Face.RotateVector(FVector(S * 37.0, 0.0, 110.0)), FVector(0.2, 1.1, 2.2)));
+		for (const double Side : { -1.0, 1.0 })
+		{
+			Add(EFaeShape::Sphere, EFaeLook::Window, FTransform(Face, At + Face.RotateVector(FVector(S * 36.0, Side * S * 22.0, S * 75.0)), FVector(0.12, 0.7, 0.7)));
+		}
+		AddLight(At + Face.RotateVector(FVector(S * 60.0, 0.0, 200.0)), FLinearColor(1.f, 0.6f, 0.3f), 20.f, 1800.f);
+		++Houses;
+	}
+
 	for (TPair<int32, TArray<FTransform>>& It : Pieces)
 	{
 		const int32 Shape = It.Key / 16, Look = It.Key % 16;
@@ -222,5 +308,5 @@ void ASnowmanFaeGlade::Build(const ASnowmanTerrain& Terrain)
 		}
 		++Cages;
 	}
-	UE_LOG(LogSnowmanWorld, Log, TEXT("Fairy Glade: %d mushroom clusters, %d caged fairies, %d lights"), Clusters, Cages, Lights.Num());
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Fairy Glade: %d mushroom clusters, %d ponds, %d mushroom houses, %d caged fairies, %d lights"), Clusters, Ponds, Houses, Cages, Lights.Num());
 }
