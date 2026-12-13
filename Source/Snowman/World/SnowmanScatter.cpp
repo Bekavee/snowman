@@ -4,7 +4,7 @@
 #include "SnowmanTerrain.h"
 #include "TerrainGen.h"
 
-#include "Algo/StablePartition.h"
+#include <algorithm>
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/PlatformTime.h"
@@ -172,7 +172,7 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 		{
 			Candidates.Swap(I, Rng.RandRange(0, I));
 		}
-		Algo::StablePartition(Candidates.GetData(), Candidates.Num(), [](const FCandidate& C) { return C.bNear; });
+		std::stable_partition(Candidates.GetData(), Candidates.GetData() + Candidates.Num(), [](const FCandidate& C) { return C.bNear; });
 		const int32 Placed = FMath::Min(Candidates.Num(), Rule.Max);
 		for (int32 I = 0; I < Placed; ++I)
 		{
