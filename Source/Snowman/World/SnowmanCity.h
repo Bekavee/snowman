@@ -55,6 +55,8 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> PaleGlow;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> EmberGlow;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> PoolGlow;
 
 	// Street lantern lights: full strength at night, faint by day.
 	struct FLanternLight

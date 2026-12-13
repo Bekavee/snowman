@@ -22,7 +22,7 @@ enum class ECitySurface : uint8
 {
 	Stone, Plaster, Roof, Wood, Cobble, Slate, Timber, Marble, Sandstone,
 	ClothRed, ClothBlue, ClothGreen, Iron,
-	GlowWindow, GlowArcane, GlowWater, GlowGold, GlowPale, GlowEmber,
+	GlowWindow, GlowArcane, GlowWater, GlowGold, GlowPale, GlowEmber, GlowPool,
 	Count
 };
 
@@ -56,13 +56,14 @@ const FCitySurfaceInfo CitySurfaces[] = {
 	{ nullptr, 100.f, FLinearColor::Black },                          // GlowGold (lanterns)
 	{ nullptr, 100.f, FLinearColor::Black },                          // GlowPale (cathedral quarter lanterns)
 	{ nullptr, 100.f, FLinearColor::Black },                          // GlowEmber (arena quarter lanterns)
+	{ nullptr, 100.f, FLinearColor::Black },                          // GlowPool (soft light pools under lanterns)
 };
 static_assert(UE_ARRAY_COUNT(CitySurfaces) == static_cast<int32>(ECitySurface::Count), "one entry per surface");
 
 bool IsCityGlow(ECitySurface S)
 {
 	return S == ECitySurface::GlowWindow || S == ECitySurface::GlowArcane || S == ECitySurface::GlowWater
-		|| S == ECitySurface::GlowGold || S == ECitySurface::GlowPale || S == ECitySurface::GlowEmber;
+		|| S == ECitySurface::GlowGold || S == ECitySurface::GlowPale || S == ECitySurface::GlowEmber || S == ECitySurface::GlowPool;
 }
 
 int32 CityPieceKey(ECityShape Shape, ECitySurface Surf, ECityKind Kind)
@@ -137,6 +138,8 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		Mats[static_cast<int32>(ECitySurface::GlowGold)] = GoldGlow;
 		Mats[static_cast<int32>(ECitySurface::GlowPale)] = PaleGlow;
 		Mats[static_cast<int32>(ECitySurface::GlowEmber)] = EmberGlow;
+		PoolGlow = UMaterialInstanceDynamic::Create(Glow, this);
+		Mats[static_cast<int32>(ECitySurface::GlowPool)] = PoolGlow;
 		UpdateGlow(0.f);
 	}
 
@@ -816,7 +819,7 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 	// arena, violet near the mage tower, pale moon-white by the cathedral. Lanterns on the
 	// avenues and around the palace square also carry a real light; the rest only glow.
 	{
-		float LanternCd = 150.f;
+		float LanternCd = 600.f;
 		FParse::Value(FCommandLine::Get(), TEXT("CityLanternCd="), LanternCd);
 		const FVector ArenaQ = UV(-250.0, 250.0), MageQ = UV(-300.0, -250.0), ChurchQ = UV(190.0, -270.0);
 		auto QuarterGlow = [&](const FVector& P, FLinearColor& OutLight)
@@ -858,11 +861,19 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 			BoxP(ECitySurface::Iron, P + ArmDir * 20.0, 0.5, 0.06, 0.06, ArmYaw, Z + 385.0, ECityKind::Detail);
 			Cone(ECitySurface::Iron, Tip, 0.6, 0.3, Z + 385.0, ECityKind::Detail);
 			// The crystal: two glowing cones point to point, hanging under the cap.
-			Put(ECityShape::Cone, Glow, Tip + FVector(0, 0, Z + 362.0), FRotator::ZeroRotator, FVector(0.42, 0.42, 0.45), ECityKind::Loose);
-			Put(ECityShape::Cone, Glow, Tip + FVector(0, 0, Z + 318.0), FRotator(180.0, 0.0, 0.0), FVector(0.42, 0.42, 0.45), ECityKind::Loose);
+			Put(ECityShape::Cone, Glow, Tip + FVector(0, 0, Z + 360.0), FRotator::ZeroRotator, FVector(0.6, 0.6, 0.5), ECityKind::Loose);
+			Put(ECityShape::Cone, Glow, Tip + FVector(0, 0, Z + 310.0), FRotator(180.0, 0.0, 0.0), FVector(0.6, 0.6, 0.5), ECityKind::Loose);
+			// Soft halo around the crystal, and a warm pool of light on the street below
+			// (three faint additive discs, brightest in the middle).
+			Put(ECityShape::Sphere, ECitySurface::GlowPool, Tip + FVector(0, 0, Z + 335.0), FRotator::ZeroRotator, FVector(1.4, 1.4, 1.4), ECityKind::Loose);
+			const FVector PoolAt = P + ArmDir * 150.0;
+			const double PZ = Grd(PoolAt) + 6.0;
+			Put(ECityShape::Cylinder, ECitySurface::GlowPool, PoolAt + FVector(0, 0, PZ), FRotator::ZeroRotator, FVector(8.0, 8.0, 0.02), ECityKind::Loose);
+			Put(ECityShape::Cylinder, ECitySurface::GlowPool, PoolAt + FVector(0, 0, PZ + 1.0), FRotator::ZeroRotator, FVector(5.0, 5.0, 0.02), ECityKind::Loose);
+			Put(ECityShape::Cylinder, ECitySurface::GlowPool, PoolAt + FVector(0, 0, PZ + 2.0), FRotator::ZeroRotator, FVector(2.6, 2.6, 0.02), ECityKind::Loose);
 			if (bLight)
 			{
-				AddLanternLight(Tip + FVector(0, 0, Z + 300.0), LightColor, LanternCd);
+				AddLanternLight(Tip + FVector(0, 0, Z + 260.0), LightColor, LanternCd);
 			}
 		};
 		auto LanternOk = [&](double U, double V)
@@ -896,7 +907,7 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 					// The arm reaches out over the street.
 					const FVector Arm = (UV(Dir == 0 ? U : Line, Dir == 0 ? Line : V) - UV(U, V)).GetSafeNormal2D();
 					const bool bOnSquare = bSquareEdge && FMath::Abs(T) < SquareHalf;
-					const bool bLight = (bAvenue || bOnSquare) && N % 4 == 0;
+					const bool bLight = (bAvenue || bOnSquare) && N % 3 == 0;
 					Lantern(UV(U, V), Arm, bLight);
 					++NumLanterns;
 				}
@@ -961,9 +972,11 @@ void ASnowmanCity::UpdateGlow(float Night)
 	if (ArcaneGlow) { ArcaneGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.3f, 0.55f, 2.8f) * (0.3f + 0.7f * Night)); }
 	if (WaterGlow) { WaterGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.08f, 0.4f, 0.55f) * (0.4f + 0.6f * Night)); }
 	const float Lantern = 0.12f + 0.88f * Night;
-	if (GoldGlow) { GoldGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(3.2f, 1.7f, 0.6f) * Lantern); }
-	if (PaleGlow) { PaleGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.8f, 2.2f, 3.0f) * Lantern); }
-	if (EmberGlow) { EmberGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(3.6f, 1.1f, 0.25f) * Lantern); }
+	// Lamp heads are bright enough to bloom; pools and halos are faint additive washes.
+	if (GoldGlow) { GoldGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(14.f, 7.5f, 2.6f) * Lantern); }
+	if (PaleGlow) { PaleGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(7.f, 9.f, 12.f) * Lantern); }
+	if (EmberGlow) { EmberGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(15.f, 4.5f, 1.f) * Lantern); }
+	if (PoolGlow) { PoolGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.10f, 0.055f, 0.02f) * Night); }
 	const float LightScale = 0.05f + 0.95f * Night;
 	for (FLanternLight& L : LanternLights)
 	{
