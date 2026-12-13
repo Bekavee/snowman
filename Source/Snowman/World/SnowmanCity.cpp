@@ -976,7 +976,7 @@ void ASnowmanCity::UpdateGlow(float Night)
 	if (GoldGlow) { GoldGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(14.f, 7.5f, 2.6f) * Lantern); }
 	if (PaleGlow) { PaleGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(7.f, 9.f, 12.f) * Lantern); }
 	if (EmberGlow) { EmberGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(15.f, 4.5f, 1.f) * Lantern); }
-	if (PoolGlow) { PoolGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.10f, 0.055f, 0.02f) * Night); }
+	if (PoolGlow) { PoolGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.22f, 0.12f, 0.045f) * Night); }
 	const float LightScale = 0.05f + 0.95f * Night;
 	for (FLanternLight& L : LanternLights)
 	{

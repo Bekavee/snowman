@@ -26,6 +26,9 @@ UMaterialInterface* BeamMaterial()
 	bTried = true;
 #if WITH_EDITOR
 	UMaterial* Mat = NewObject<UMaterial>(GetTransientPackage(), TEXT("M_SnowmanBeam"));
+	// Glows are drawn on instanced meshes too (city lanterns and windows, elf village
+	// lanterns); without this usage flag those fall back to the grey default material.
+	Mat->bUsedWithInstancedStaticMeshes = true;
 	Mat->BlendMode = BLEND_Additive;
 	Mat->SetShadingModel(MSM_Unlit);
 	Mat->TwoSided = true;
