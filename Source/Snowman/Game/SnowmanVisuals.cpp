@@ -24,6 +24,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInstanceConstant.h"
 #include "Misc/CommandLine.h"
 #include "UObject/StrongObjectPtr.h"
 #if WITH_EDITOR
@@ -107,6 +108,16 @@ const FParagonBody* ParagonFor(const USkeletalMeshComponent* Mesh)
 	for (const FParagonBody& P : ParagonBodies)
 	{
 		if (Path == P.Mesh)
+		{
+			return &P;
+		}
+	}
+	// An outfit (skin) mesh from the hero's own pack: <hero>/Skins/<Skin>/...
+	for (const FParagonBody& P : ParagonBodies)
+	{
+		const FString Base(P.Mesh);
+		const int32 Cut = Base.Find(TEXT("/Meshes/"));
+		if (Cut > 0 && Path.StartsWith(Base.Left(Cut) + TEXT("/Skins/")))
 		{
 			return &P;
 		}
@@ -818,4 +829,179 @@ void AFxFlash::Tick(float DeltaSeconds)
 	{
 		Destroy();
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Outfit variants (Paragon skins), for townsfolk and anyone else who should not
+// all look alike. Each hero pack keeps its skins in <hero>/Skins/<Skin>/: some
+// are whole meshes on the hero's skeleton, others only new materials.
+namespace
+{
+struct FHeroLook
+{
+	FString Name;
+	FSoftObjectPath Mesh;              // a skin mesh on the same skeleton, or empty
+	TArray<FSoftObjectPath> Materials; // material-only skin
+};
+
+const TArray<FHeroLook>& LooksFor(const USkeletalMesh* Base)
+{
+	static TMap<FString, TArray<FHeroLook>> Cache;
+	static const TArray<FHeroLook> None;
+	if (!Base)
+	{
+		return None;
+	}
+	FString Dir = FPaths::GetPath(Base->GetPackage()->GetName()); // .../<Hero>/Meshes
+	if (Dir.EndsWith(TEXT("/Meshes")))
+	{
+		Dir = FPaths::GetPath(Dir);
+	}
+	if (Dir.Contains(TEXT("/Skins/")))
+	{
+		Dir = Dir.Left(Dir.Find(TEXT("/Skins/")));
+	}
+	if (const TArray<FHeroLook>* Found = Cache.Find(Dir))
+	{
+		return *Found;
+	}
+	TArray<FHeroLook>& Looks = Cache.Add(Dir);
+	const FString SkinRoot = Dir + TEXT("/Skins/");
+	IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+	TArray<FAssetData> Assets;
+	Registry.GetAssetsByPath(FName(*(Dir + TEXT("/Skins"))), Assets, true);
+	const FString SkeletonPath = Base->GetSkeleton() ? Base->GetSkeleton()->GetPathName() : FString();
+	TMap<FString, int32> BySkin;
+	for (const FAssetData& A : Assets)
+	{
+		const FString Pkg = A.PackagePath.ToString();
+		if (!Pkg.StartsWith(SkinRoot))
+		{
+			continue;
+		}
+		FString Skin = Pkg.Mid(SkinRoot.Len());
+		Skin.Split(TEXT("/"), &Skin, nullptr);
+		const bool bMesh = A.AssetClassPath == USkeletalMesh::StaticClass()->GetClassPathName();
+		const bool bMat = A.AssetClassPath == UMaterialInstanceConstant::StaticClass()->GetClassPathName();
+		if (!bMesh && !bMat)
+		{
+			continue;
+		}
+		if (bMesh)
+		{
+			// Only meshes the hero's anim blueprint can drive.
+			const FString Skel = A.GetTagValueRef<FString>(FName(TEXT("Skeleton")));
+			if (SkeletonPath.IsEmpty() || !Skel.Contains(SkeletonPath))
+			{
+				continue;
+			}
+		}
+		int32* Idx = BySkin.Find(Skin);
+		if (!Idx)
+		{
+			Idx = &BySkin.Add(Skin, Looks.Num());
+			Looks.AddDefaulted_GetRef().Name = Skin;
+		}
+		FHeroLook& L = Looks[*Idx];
+		if (bMesh)
+		{
+			if (L.Mesh.IsNull() || A.AssetName.ToString().Len() < L.Mesh.GetAssetName().Len())
+			{
+				L.Mesh = A.GetSoftObjectPath();
+			}
+		}
+		else
+		{
+			L.Materials.Add(A.GetSoftObjectPath());
+		}
+	}
+	Looks.RemoveAll([](const FHeroLook& L) { return L.Mesh.IsNull() && L.Materials.Num() == 0; });
+	Looks.Sort([](const FHeroLook& A, const FHeroLook& B) { return A.Name < B.Name; });
+	UE_LOG(LogSnowman, Log, TEXT("Looks: %d outfit variants under %s"), Looks.Num(), *SkinRoot);
+	return Looks;
+}
+
+// Words of a material name, lower case, minus the usual prefixes.
+TArray<FString> LookWords(const FString& Name)
+{
+	TArray<FString> Words;
+	Name.ToLower().ParseIntoArray(Words, TEXT("_"));
+	Words.RemoveAll([](const FString& W) { return W == TEXT("m") || W == TEXT("mi") || W == TEXT("mat") || W == TEXT("inst") || W == TEXT("mic"); });
+	return Words;
+}
+}
+
+namespace SnowmanVisuals
+{
+int32 NumLooks(const USkeletalMeshComponent* Mesh)
+{
+	return Mesh ? LooksFor(Cast<USkeletalMesh>(Mesh->GetSkinnedAsset())).Num() : 0;
+}
+
+void ApplyLook(USkeletalMeshComponent* Mesh, int32 Look)
+{
+	USkeletalMesh* Base = Mesh ? Cast<USkeletalMesh>(Mesh->GetSkinnedAsset()) : nullptr;
+	if (!Base || Look <= 0)
+	{
+		return;
+	}
+	const TArray<FHeroLook>& Looks = LooksFor(Base);
+	if (Looks.Num() == 0)
+	{
+		return;
+	}
+	const FHeroLook& L = Looks[(Look - 1) % Looks.Num()];
+	if (!L.Mesh.IsNull())
+	{
+		USkeletalMesh* Skin = Cast<USkeletalMesh>(L.Mesh.TryLoad());
+		if (Skin && Skin->GetSkeleton() == Base->GetSkeleton())
+		{
+			Mesh->SetSkeletalMesh(Skin, false);
+			return;
+		}
+	}
+	// Material-only skin: each slot takes the skin material with the same parent
+	// whose name shares the most words with the slot's current material.
+	TArray<UMaterialInstance*> Mats;
+	for (const FSoftObjectPath& P : L.Materials)
+	{
+		if (UMaterialInstance* M = Cast<UMaterialInstance>(P.TryLoad()))
+		{
+			Mats.Add(M);
+		}
+	}
+	int32 Swapped = 0;
+	for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
+	{
+		UMaterialInterface* Cur = Mesh->GetMaterial(Slot);
+		if (!Cur)
+		{
+			continue;
+		}
+		const UMaterialInstance* CurInst = Cast<UMaterialInstance>(Cur);
+		const UMaterialInterface* CurParent = CurInst ? CurInst->Parent.Get() : Cur;
+		const TArray<FString> CurWords = LookWords(Cur->GetName());
+		UMaterialInstance* Best = nullptr;
+		int32 BestScore = 0;
+		for (UMaterialInstance* M : Mats)
+		{
+			int32 Score = M->Parent.Get() == CurParent ? 100 : 0;
+			for (const FString& W : LookWords(M->GetName()))
+			{
+				Score += CurWords.Contains(W) ? 10 : 0;
+			}
+			if (Score > BestScore)
+			{
+				BestScore = Score;
+				Best = M;
+			}
+		}
+		if (Best && BestScore >= 110)
+		{
+			Mesh->SetMaterial(Slot, Best);
+			++Swapped;
+		}
+	}
+	UE_LOG(LogSnowman, Verbose, TEXT("Look %s: %d slots swapped"), *L.Name, Swapped);
+}
 }

@@ -32,8 +32,21 @@ ANpcActor::ANpcActor()
 void ANpcActor::BeginPlay()
 {
 	Super::BeginPlay();
-	SnowmanVisuals::ApplyRace(Body, Info.Race, 0.f);
-	SnowmanVisuals::AttachWeapon(Body, Info.Wand, IsTrainer() ? FLinearColor(0.5f, 0.75f, 1.f) : FLinearColor(1.f, 0.85f, 0.5f));
+	if (Info.bCustomBody)
+	{
+		SnowmanVisuals::ApplyBody(Body, Info.Body, 1.f, 0.f);
+		SnowmanVisuals::ApplyLook(Body, Info.Look);
+		Body->SetRelativeScale3D(Info.BodyScale);
+		NameTag->SetRelativeLocation(FVector(0.f, 0.f, 215.f * Info.BodyScale.Z));
+	}
+	else
+	{
+		SnowmanVisuals::ApplyRace(Body, Info.Race, 0.f);
+	}
+	if (Info.bWand)
+	{
+		SnowmanVisuals::AttachWeapon(Body, Info.Wand, IsTrainer() ? FLinearColor(0.5f, 0.75f, 1.f) : FLinearColor(1.f, 0.85f, 0.5f));
+	}
 
 	// A floating marker over their head: a spinning book-like block for trainers, a gem for others.
 	Marker = NewObject<UStaticMeshComponent>(this);

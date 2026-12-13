@@ -118,6 +118,12 @@ AEncounterActor::AEncounterActor()
 void AEncounterActor::BeginPlay()
 {
 	Super::BeginPlay();
+	// Wyvern Peak holds one fight only: the white dragon (Branden, 2026-12-13).
+	if (Theme == ETheme::Peak && !ActorHasTag(TEXT("WhiteDragon")) && !IsUnderground())
+	{
+		Destroy();
+		return;
+	}
 
 	// Stand on the floor, wherever we were spawned (hills included). If the spot is
 	// too uneven (ZoneLife and others spawn us directly), slide to the flattest
@@ -163,7 +169,7 @@ void AEncounterActor::BeginPlay()
 	{
 	case ETheme::Demon:   // hellish beasts and the vampire witch, ember light
 		Brute = Pick({ EBody::Rampage, EBody::Grux }, 1);
-		Caller = Pick({ EBody::Countess, EBody::Minion }, 7);
+		Caller = EBody::Countess;   // no robot minions in hell (Branden)
 		ZoneGlow = FLinearColor(1.f, 0.22f, 0.04f);
 		break;
 	case ETheme::Haunted: // ghouls and wraiths: the dusk minion and the Countess, sickly green light
@@ -234,7 +240,7 @@ void AEncounterActor::BeginPlay()
 		if (USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, SpellFx::DragonMeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
 		{
 			BruteBody->SetSkeletalMesh(Mesh);
-			BruteBody->SetRelativeScale3D(FVector(0.7f));
+			BruteBody->SetRelativeScale3D(FVector(1.4f));   // about a 15 m wingspan
 			FRotator Rot = BruteBody->GetRelativeRotation();
 			Rot.Yaw += SpellFx::DragonMeshYaw;
 			BruteBody->SetRelativeRotation(Rot);
@@ -243,8 +249,17 @@ void AEncounterActor::BeginPlay()
 				BruteBody->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 				BruteBody->PlayAnimation(Loop, true);
 			}
-			BruteBody->SetOverlayMaterial(SnowmanVisuals::MakeGlow(this, FLinearColor(0.75f, 0.9f, 1.f), 0.4f));
-			BruteBody->AddRelativeLocation(FVector(0.f, 0.f, 120.f));
+			BruteBody->SetOverlayMaterial(SnowmanVisuals::MakeGlow(this, FLinearColor(0.8f, 0.92f, 1.f), 0.7f));
+			BruteBody->AddRelativeLocation(FVector(0.f, 0.f, 300.f));
+		}
+		// Nothing else in this ring: no second fighter.
+		if (CallerBody)
+		{
+			CallerBody->SetVisibility(false, true);
+		}
+		if (CallerGlow)
+		{
+			CallerGlow->SetVisibility(false);
 		}
 	}
 	const bool bZoneGlow = ZoneGlow.A > 0.f;
@@ -261,6 +276,14 @@ void AEncounterActor::BeginPlay()
 		// Bark-brown warm light on the dryad, green or violet on the sprite.
 		BruteGlow->SetLightColor(FLinearColor(0.85f, 0.5f, 0.2f));
 		CallerGlow->SetLightColor((Seed & 1) ? FLinearColor(0.3f, 1.f, 0.45f) : FLinearColor(0.75f, 0.35f, 1.f));
+	}
+	// Hell demons burn from within: an ember sheen over the body.
+	if (GetTheme() == ETheme::Demon && !bHasLook)
+	{
+		for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
+		{
+			if (Body) Body->SetOverlayMaterial(SnowmanVisuals::MakeGlow(this, FLinearColor(1.f, 0.28f, 0.05f), 0.35f));
+		}
 	}
 	if (bHasLook)
 	{
@@ -397,6 +420,7 @@ float AEncounterActor::EnemyScale(int32 EnemyIndex) const
 	case ETheme::Fae: return bBrute ? 1.5f : 0.7f;   // thorn dryad, tiny wild sprite
 	case ETheme::Bright: return bBrute ? 1.4f : 0.9f;
 	case ETheme::Peak: return bBrute ? 2.2f : 1.5f;
+	case ETheme::Demon: return bBrute ? 2.7f : 2.1f;   // hell demons tower over you
 	default: return bBrute ? 2.0f : 1.5f;
 	}
 }
@@ -487,16 +511,13 @@ TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 	// Frostwing, the white wyrm on top of Wyvern Peak: a real boss fight.
 	if (ActorHasTag(TEXT("WhiteDragon")))
 	{
-		Enemies[0].Name = "Frostwing, the White Wyrm";
-		if (Enemies.Num() > 1) Enemies[1].Name = "Frost Cultist";
-		for (int32 i = 0; i < Enemies.Num(); ++i)
-		{
-			SnowmanDuel::Combatant& E = Enemies[i];
-			const float Scale = i == 0 ? 5.f : 2.5f;
-			E.Hp = E.MaxHp = FMath::RoundToInt(E.MaxHp * Scale);
-			E.GearDamage += i == 0 ? 60 : 35;
-			E.Level = i == 0 ? 40 : 37;
-		}
+		// Alone: just the big white dragon (Branden, 2026-12-13).
+		Enemies.SetNum(1);
+		SnowmanDuel::Combatant& E = Enemies[0];
+		E.Name = "Frostwing, the White Wyrm";
+		E.Hp = E.MaxHp = FMath::RoundToInt(E.MaxHp * 7.f);
+		E.GearDamage += 80;
+		E.Level = 45;
 		return Enemies;
 	}
 	// Difficulty by place, Elden Ring style: easy near the start camp (the world

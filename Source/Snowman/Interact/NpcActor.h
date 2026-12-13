@@ -24,6 +24,12 @@ struct FNpcInfo
 	FString Title;                // shown under the name, e.g. "Storm Trainer"
 	SnowmanVisuals::ERace Race = SnowmanVisuals::ERace::Human;
 	SnowmanVisuals::EWeapon Wand = SnowmanVisuals::EWeapon::Common;
+	// Townsfolk: a chosen hero body, build and outfit instead of the race's body.
+	bool bCustomBody = false;
+	SnowmanVisuals::EBody Body = SnowmanVisuals::EBody::Greystone;
+	FVector BodyScale = FVector(1.f);
+	int32 Look = 0;               // SnowmanVisuals::ApplyLook variant, 0 = default outfit
+	bool bWand = true;            // shopkeepers and elves don't need a wand in hand
 	TArray<FString> Greeting;     // one paragraph per line; the window cycles through them with "Tell me more"
 	TArray<FTrainerSpell> Teaches; // empty = not a trainer
 	int32 GiftGold = 0;           // handed over once, the first time you talk
