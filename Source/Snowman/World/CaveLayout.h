@@ -45,9 +45,9 @@ public:
 	double ReturnX() const { return ArrivalX() - 30.0; } // portal back to the surface
 	double CastleX() const { return CenterX + 1150.0; }
 	double CastleY() const { return CenterY; }
-	static constexpr double CastleR = 330.0;   // flat ground under the castle
+	static constexpr double CastleR = 520.0;   // flat ground under the castle
 	static constexpr double CauseHalfW = 30.0; // raised path from arrival to castle
-	static constexpr double MoatInner = 240.0, MoatOuter = 300.0; // lava ring around the castle walls
+	static constexpr double MoatInner = 380.0, MoatOuter = 450.0; // lava ring around the castle walls
 
 	// The causeway's sideways wiggle at X, and whether a point is on it
 	// (widened by Margin meters).

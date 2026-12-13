@@ -141,10 +141,10 @@ double CaveLayout::CavernCeiling(double X, double Y) const
 	Spike = Spike > 0.25 ? (Spike - 0.25) * 400.0 : 0.0;
 	// A vast dome over the castle and a clear view down the causeway to it.
 	const double CD = std::sqrt((X - CastleX()) * (X - CastleX()) + (Y - CastleY()) * (Y - CastleY()));
-	const double Dome = 1.0 - Smooth(CastleR + 150.0, CastleR + 700.0, CD);
+	const double Dome = 1.0 - Smooth(CastleR + 100.0, CastleR + 650.0, CD);
 	const double View = OnCauseway(X, Y, 260.0) ? 1.0 : 0.0;
 	Room = std::max(Room, 520.0);
-	Room = Room + (760.0 - Room) * Dome;
+	Room = Room + (1080.0 - Room) * Dome;
 	Spike *= (1.0 - Dome) * (1.0 - 0.85 * View);
 	const double Clear = std::max(0.0, Room * Wall - Spike * Wall);
 	return CavernFloor(X, Y) + std::max(Clear, 0.0);

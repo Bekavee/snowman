@@ -194,20 +194,38 @@ TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 	}
 	if (GetTheme() == ETheme::Demon)
 	{
-		// Underworld: a demon bruiser and a ghoul caster. The castle gate guards
-		// and the Hell Lord before the keep door are much tougher.
+		// Underworld: endgame hard mode (Branden). Everything down here hits
+		// hard and has a lot of health; the lava wyrms, the castle gate guards
+		// and the Hell Lord before the keep door are tougher still.
 		Enemies[0].Name = "Cinder Demon";
 		Enemies[1].Name = "Grave Ghoul";
-		const bool bLord = ActorHasTag(TEXT("HellLord"));
-		if (bLord || ActorHasTag(TEXT("CastleGate")))
+		float HpScale = 2.5f;
+		int32 ExtraDamage = 40;
+		if (ActorHasTag(TEXT("LavaWyrm")))
 		{
-			Enemies[0].Name = bLord ? "The Hell Lord" : "Gate Fiend";
-			Enemies[1].Name = bLord ? "Ghoul Matriarch" : "Bone Warden";
-			for (SnowmanDuel::Combatant& E : Enemies)
-			{
-				E.Hp = E.MaxHp = FMath::RoundToInt(E.MaxHp * (bLord ? 2.8f : 1.6f));
-				E.GearDamage += bLord ? 45 : 15;
-			}
+			Enemies[0].Name = "Magma Wyrm";
+			Enemies[1].Name = "Cinder Hatchling";
+			HpScale = 3.5f;
+			ExtraDamage = 55;
+		}
+		else if (ActorHasTag(TEXT("CastleGate")))
+		{
+			Enemies[0].Name = "Gate Fiend";
+			Enemies[1].Name = "Bone Warden";
+			HpScale = 4.f;
+			ExtraDamage = 70;
+		}
+		else if (ActorHasTag(TEXT("HellLord")))
+		{
+			Enemies[0].Name = "The Hell Lord";
+			Enemies[1].Name = "Ghoul Matriarch";
+			HpScale = 6.f;
+			ExtraDamage = 100;
+		}
+		for (SnowmanDuel::Combatant& E : Enemies)
+		{
+			E.Hp = E.MaxHp = FMath::RoundToInt(E.MaxHp * HpScale);
+			E.GearDamage += ExtraDamage;
 		}
 	}
 	if (Theme == ETheme::Fae)

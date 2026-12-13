@@ -39,6 +39,10 @@ private:
 	void PlaceBraziers(const terrain::CaveLayout& Cave);
 	void PlacePortals(const terrain::Generator& Gen, const terrain::CaveLayout& Cave);
 	void SpawnDemons(const terrain::CaveLayout& Cave);
+	void FindLavaEdges(const terrain::CaveLayout& Cave);
+	void PlaceLavaCreatures(const terrain::CaveLayout& Cave);
+	void UpdateLavaLights(const FVector& Cam);
+	void UpdateLavaCreatures();
 	UPointLightComponent* AddLight(const FVector& AtMeters, const FLinearColor& Color, float Candelas, float RadiusMeters);
 
 	UPROPERTY(VisibleAnywhere)
@@ -68,6 +72,13 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> Lake;
 
+	// Lava creatures: crusted bodies made of sphere segments, glowing eyes and spines.
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UInstancedStaticMeshComponent> CreatureBody;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UInstancedStaticMeshComponent> CreatureGlow;
+
 	UPROPERTY()
 	TObjectPtr<ASnowmanHellCastle> Castle;
 
@@ -80,6 +91,32 @@ private:
 		TObjectPtr<UPointLightComponent> Light;
 	};
 	TArray<FGeyser> Geysers;
+
+	// Serpents leap out of the lava in arcs; the leviathan circles the castle moat.
+	struct FCreature
+	{
+		FVector Center;      // Unreal units, on the lava surface
+		FVector Dir;         // leap direction (serpents)
+		float Length = 50.f; // meters
+		float Arc = 18.f;    // meters above the lava at the top of the leap
+		float Period = 14.f;
+		float Offset = 0.f;
+		float Size = 3.f;    // body thickness, meters
+		int32 Segs = 18;
+		int32 FirstBody = 0, FirstGlow = 0;
+		bool bLeviathan = false;
+		float Radius = 0.f;  // leviathan: circle radius, meters
+		TObjectPtr<UPointLightComponent> Light;
+	};
+	TArray<FCreature> Creatures;
+	TArray<FTransform> BodyTransforms, GlowTransforms;
+
+	// Lava-edge points (Unreal units): a pool of warm lights follows the camera
+	// to the nearest ones, so the rock by the lava actually glows.
+	TArray<FVector> LavaEdges;
+	TArray<FVector> ShorePoints; // dry rock right next to lava (meters)
+	TArray<TObjectPtr<UPointLightComponent>> LavaPool;
+	float PoolTimer = 0.f;
 	TArray<FTransform> BlobTransforms;
 	TArray<FTransform> FlameBase;
 	TArray<TObjectPtr<UPointLightComponent>> FlameLights;
