@@ -127,6 +127,21 @@ for k,v in more.items():
     K.setdefault(k,{})
     for r,n in v.items():
         K[k].setdefault(r,[]).extend(n)
+
+packs = {
+ 'grimhound': {'Haunted':['Grimhound','Grave Hound','Hellhound Whelp','Barghest','Black Shuck']},
+ 'demonic spider': {'Haunted':['Tomb Spider','Widow of the Fen','Bone Weaver'], 'Underworld':['Demonic Spider','Brimstone Broodmother']},
+ 'centaur': {'Wilds':['Centaur Outrider','Centaur Spearman','Wild Centaur'], 'Bright':['Meadow Centaur','Centaur Huntress','Centaur Elder']},
+ 'reptilian': {'Wilds':['Marsh Reptilian','Scaled Brute'], 'Desert':['Reptilian Warrior','Sandscale Hunter','Reptilian Shaman','Basilisk-Kin']},
+ 'blossom drake': {'Bright':['Blossom Drake','Petalwing Drake','Elder Blossom Drake']},
+ 'swordfiend': {'Wilds':['Swordfiend','Bandit Fiend','Fiend Duelist','Rusted Blade Fiend']},
+ 'draconic sorceress': {'Fae':['Draconic Sorceress','Scaled Enchantress','Dragonblood Witch']},
+ 'dragon demon': {'Underworld':['Infernal Dragon Demon','Ashwing Fiend','Hellspawn Drake']},
+}
+for k,v in packs.items():
+    K.setdefault(k,{})
+    for r,n in v.items():
+        K[k].setdefault(r,[]).extend(n)
 friendly = {'leprechaun','unicorn'}
 rows=[]
 for kind, regs in K.items():
