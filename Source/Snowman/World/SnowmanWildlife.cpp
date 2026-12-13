@@ -5,6 +5,7 @@
 #include "SnowmanPlayerController.h"
 #include "SnowmanElfVillage.h"
 #include "SnowmanFloatingIsland.h"
+#include "MobRoster.h"
 #include "SnowmanTerrain.h"
 #include "SnowmanVisuals.h"
 #include "SpellFx.h"
@@ -554,6 +555,58 @@ void TreasurePile(AActor* Owner, const FVector& At, float Yaw)
 	Put(EShape::Sphere, FVector(5, 0, 40), FRotator::ZeroRotator, FVector(0.9f, 0.55f, 0.15f), MakeGlow(Owner, FLinearColor(1.f, 0.72f, 0.2f), 2.f), false);
 }
 
+MobRoster::ERegion RegionOf(terrain::Zone Z)
+{
+	using MobRoster::ERegion;
+	switch (Z)
+	{
+	case terrain::Zone::Bright: return ERegion::Bright;
+	case terrain::Zone::Fae: return ERegion::Fae;
+	case terrain::Zone::Haunted: return ERegion::Haunted;
+	case terrain::Zone::Desert: return ERegion::Desert;
+	case terrain::Zone::Peak: return ERegion::Peak;
+	default: return ERegion::Wilds;
+	}
+}
+
+// Pick a named variant of this kind for the region (falling back to any
+// region), size it, and give hostile ones a faint aura at their feet in the
+// variant's color.
+void ApplyVariant(AWildCreature::FSetup& S, const TCHAR* Kind, MobRoster::ERegion Region, FRandomStream& Rng)
+{
+	TArray<const MobRoster::FMobType*> Types = MobRoster::Find(Kind, Region);
+	if (Types.Num() == 0)
+	{
+		for (const MobRoster::FMobType& T : MobRoster::All())
+		{
+			if (FCString::Stricmp(T.Kind, Kind) == 0)
+			{
+				Types.Add(&T);
+			}
+		}
+	}
+	if (Types.Num() == 0)
+	{
+		return;
+	}
+	const MobRoster::FMobType* T = Types[Rng.RandHelper(Types.Num())];
+	S.MobName = T->Name;
+	S.MinLevel = T->MinLevel;
+	S.MaxLevel = T->MaxLevel;
+	S.Scale *= T->Scale;
+}
+
+void AddAura(AActor* Owner, USkeletalMeshComponent* Body, const FString& MobName)
+{
+	const MobRoster::FMobType* T = MobRoster::Named(MobName);
+	if (!T || !T->bHostile)
+	{
+		return;
+	}
+	AddShape(Owner, Body, SnowmanVisuals::EShape::Sphere, FVector(0, 0, 3), FRotator::ZeroRotator, FVector(1.6f, 1.6f, 0.03f),
+		SnowmanVisuals::MakeGlow(Owner, T->Aura, 0.35f), false);
+}
+
 // Bones where the ghouls feed: skulls, ribs and scattered long bones.
 void Remains(AActor* Owner, const terrain::Generator& Gen, const FVector2D& AtM, FRandomStream& Rng)
 {
@@ -935,6 +988,11 @@ void AWildCreature::Engage(ASnowmanPlayerController* PC, const APawn* Player)
 		return;
 	}
 	E->Theme = (AEncounterActor::ETheme)Setup.Theme;
+	if (!Setup.MobName.IsEmpty())
+	{
+		E->Tags.Add(FName(*(TEXT("Mob:") + Setup.MobName)));
+		E->Tags.Add(FName(*FString::Printf(TEXT("Lvl:%d"), FMath::RandRange(Setup.MinLevel, FMath::Max(Setup.MinLevel, Setup.MaxLevel)))));
+	}
 	E->FinishSpawning(Where);
 	bChasing = false;
 	bWalking = false;
@@ -1221,6 +1279,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 					// Everything roaming wants a fight, except unicorns and the leprechaun folk.
 					S.bHostile = Plan.Kind != EKind::Unicorn && Plan.Kind != EKind::Leprechaun;
 					S.AggroRange = Plan.Kind == EKind::Cyclops ? 2600.f : 1800.f;
+					ApplyVariant(S, KindName(Plan.Kind), bShowcase ? MobRoster::ERegion::Wilds : RegionOf(Z), Rng);
 				}
 				switch (Plan.Kind)
 				{
@@ -1252,6 +1311,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 				{
 					Decorate(C, C->GetBody(), B.Look);
 				}
+				AddAura(C, C->GetBody(), S.MobName);
 				++Counts[(int32)Plan.Kind];
 			}
 		}
@@ -1364,10 +1424,12 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 				S.bHostile = true;
 				S.Theme = (uint8)AEncounterActor::ETheme::Peak; // hard mode
 				S.AggroRange = 2400.f;
+				ApplyVariant(S, KindName(IP.Kind), MobRoster::ERegion::Island, Rng);
 				if (AWildCreature* C = GetWorld()->SpawnActor<AWildCreature>(AWildCreature::StaticClass(), FTransform::Identity))
 				{
 					C->Init(&Gen, S, Rng.RandHelper(1 << 30));
 					Decorate(C, C->GetBody(), B.Look);
+					AddAura(C, C->GetBody(), S.MobName);
 					++Islanders;
 					++N;
 				}
@@ -1660,6 +1722,13 @@ void ASnowmanWildlife::SpawnLavaLife(const ASnowmanTerrain& Terrain)
 				ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
 		{
 			E->Theme = AEncounterActor::ETheme::Demon;
+			const TArray<const MobRoster::FMobType*> WormTypes = MobRoster::Find(TEXT("lava worm"), MobRoster::ERegion::Underworld);
+			if (WormTypes.Num() > 0)
+			{
+				const MobRoster::FMobType* T = WormTypes[Rng.RandHelper(WormTypes.Num())];
+				E->Tags.Add(FName(*(FString(TEXT("Mob:")) + T->Name)));
+				E->Tags.Add(FName(*FString::Printf(TEXT("Lvl:%d"), Rng.RandRange(T->MinLevel, T->MaxLevel))));
+			}
 			E->FinishSpawning(Where);
 		}
 		// The worm lies coiled just beyond the enemies' side of the ring.

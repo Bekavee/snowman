@@ -50,6 +50,10 @@ public:
 		// the ground by tracing down around this height (cm), only onto Surface.
 		float TraceTopZ = 0.f;
 		TWeakObjectPtr<AActor> Surface;
+		// Which named mob this is (MobRoster), tagged onto its duel as
+		// "Mob:<Name>" and "Lvl:<N>" for the duel to show and scale.
+		FString MobName;
+		int32 MinLevel = 1, MaxLevel = 1;
 	};
 	void Init(const terrain::Generator* InGen, const FSetup& InSetup, int32 Seed);
 
