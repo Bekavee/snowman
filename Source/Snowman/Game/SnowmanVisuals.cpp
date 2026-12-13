@@ -373,7 +373,9 @@ void SetupMannequin(USkeletalMeshComponent* Mesh, EBody Body)
 
 void PlayOneShot(USkeletalMeshComponent* Mesh, EAnim Anim, bool bHoldLastFrame)
 {
-	if (!Mesh)
+	// A roaming creature's own body in a duel: its skeleton has none of the
+	// hero or mannequin clips, so it just keeps its idle.
+	if (!Mesh || Mesh->ComponentHasTag(TEXT("CreatureLook")))
 	{
 		return;
 	}
@@ -408,6 +410,7 @@ void PlayOneShot(USkeletalMeshComponent* Mesh, EAnim Anim, bool bHoldLastFrame)
 
 void PlayIntro(USkeletalMeshComponent* Mesh)
 {
+	if (Mesh && Mesh->ComponentHasTag(TEXT("CreatureLook"))) return;
 	if (UAnimSequenceBase* Clip = HeroClip(Mesh, EHeroClip::Intro))
 	{
 		PlayClip(Mesh, Clip, 1.f, false, 2.5f);
@@ -416,7 +419,7 @@ void PlayIntro(USkeletalMeshComponent* Mesh)
 
 void ResetToLocomotion(USkeletalMeshComponent* Mesh)
 {
-	if (!Mesh)
+	if (!Mesh || Mesh->ComponentHasTag(TEXT("CreatureLook")))
 	{
 		return;
 	}

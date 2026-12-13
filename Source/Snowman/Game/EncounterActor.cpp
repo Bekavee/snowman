@@ -15,6 +15,8 @@
 #include "SpellFx.h"
 #include "Animation/AnimSequence.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 
 namespace
 {
@@ -260,8 +262,15 @@ void AEncounterActor::BeginPlay()
 		BruteGlow->SetLightColor(FLinearColor(0.85f, 0.5f, 0.2f));
 		CallerGlow->SetLightColor((Seed & 1) ? FLinearColor(0.3f, 1.f, 0.45f) : FLinearColor(0.75f, 0.35f, 1.f));
 	}
-	SnowmanVisuals::AttachWeapon(BruteBody, GetWeapon(0), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
-	SnowmanVisuals::AttachWeapon(CallerBody, GetWeapon(1), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
+	if (bHasLook)
+	{
+		ApplyCreatureLook();
+	}
+	else
+	{
+		SnowmanVisuals::AttachWeapon(BruteBody, GetWeapon(0), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
+		SnowmanVisuals::AttachWeapon(CallerBody, GetWeapon(1), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
+	}
 	// The circle is built only when a fight starts here and torn down after, so
 	// the dozens of idle encounters in the world cost nothing to draw.
 
@@ -270,6 +279,98 @@ void AEncounterActor::BeginPlay()
 	// The circle stays hidden until a duel starts here.
 	CircleGlow = 0.f;
 	CircleTarget = 0.f;
+}
+
+void AEncounterActor::SetCreatureLook(const USkeletalMeshComponent* From, float InMeshYaw, UAnimationAsset* InIdle)
+{
+	if (!From)
+	{
+		return;
+	}
+	// Shape add-ons under the body (lizards and shrines are built from these;
+	// leprechaun hats, island monster auras), frozen in their current pose.
+	LookParts.Reset();
+	TArray<USceneComponent*> Children;
+	From->GetChildrenComponents(true, Children);
+	for (USceneComponent* C : Children)
+	{
+		const UStaticMeshComponent* SM = Cast<UStaticMeshComponent>(C);
+		if (!SM || !SM->GetStaticMesh() || !SM->IsVisible())
+		{
+			continue;
+		}
+		FLookPart Part;
+		Part.Mesh = SM->GetStaticMesh();
+		for (int32 m = 0; m < SM->GetNumMaterials(); ++m)
+		{
+			Part.Materials.Add(SM->GetMaterial(m));
+		}
+		Part.Rel = SM->GetComponentTransform().GetRelativeTransform(From->GetComponentTransform());
+		LookParts.Add(Part);
+	}
+	bHasLook = From->GetSkeletalMeshAsset() != nullptr || LookParts.Num() > 0;
+	if (!bHasLook)
+	{
+		return;
+	}
+	LookMesh = From->GetSkeletalMeshAsset();
+	LookMaterials.Reset();
+	for (int32 i = 0; i < From->GetNumMaterials(); ++i)
+	{
+		LookMaterials.Add(From->GetMaterial(i));
+	}
+	LookOverlay = From->GetOverlayMaterial();
+	LookIdle = InIdle;
+	LookScale = From->GetComponentScale().X;
+	LookYaw = InMeshYaw;
+}
+
+void AEncounterActor::ApplyCreatureLook()
+{
+	for (int32 i = 0; i < 2; ++i)
+	{
+		USkeletalMeshComponent* Body = i == 0 ? BruteBody.Get() : CallerBody.Get();
+		if (!Body)
+		{
+			continue;
+		}
+		Body->SetAnimInstanceClass(nullptr);
+		Body->SetSkeletalMesh(LookMesh);
+		for (int32 m = 0; m < LookMaterials.Num(); ++m)
+		{
+			Body->SetMaterial(m, LookMaterials[m]);
+		}
+		Body->SetOverlayMaterial(LookOverlay);
+		Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		if (LookIdle)
+		{
+			Body->PlayAnimation(LookIdle, true);
+		}
+		Body->ComponentTags.AddUnique(TEXT("CreatureLook"));
+		for (const FLookPart& P : LookParts)
+		{
+			UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(this);
+			M->SetStaticMesh(P.Mesh);
+			for (int32 m = 0; m < P.Materials.Num(); ++m)
+			{
+				M->SetMaterial(m, P.Materials[m]);
+			}
+			M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			M->SetupAttachment(Body);
+			M->SetRelativeTransform(P.Rel);
+			M->RegisterComponent();
+		}
+		// Same size as the creature that charged you; its packmate a bit smaller.
+		Body->SetWorldScale3D(FVector(LookScale * (i == 0 ? 1.f : 0.8f)));
+		// Paragon bodies are set up for -90; turn by the creature's own offset.
+		FRotator Rot = Body->GetRelativeRotation();
+		Rot.Yaw += LookYaw + 90.f;
+		Body->SetRelativeRotation(Rot);
+		const FVector Feet = GroundAt(GetWorld(), Body->GetComponentLocation(), this);
+		FVector Rel = Body->GetRelativeLocation();
+		Rel.Z = FMath::Clamp(Feet.Z - GetActorLocation().Z, -250.f, 250.f);
+		Body->SetRelativeLocation(Rel);
+	}
 }
 
 float AEncounterActor::EnemyScale(int32 EnemyIndex) const
@@ -357,6 +458,20 @@ TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 			for (SnowmanDuel::Combatant& E : Enemies) { E.Hp = E.MaxHp = FMath::RoundToInt(E.MaxHp * 1.3f); E.GearDamage += 10; }
 		}
 	}
+	// A named mob from the roster (tag "Mob:<Name>"): the duel uses its name.
+	FString MobName;
+	int32 TagLevel = 0;
+	for (const FName& T : Tags)
+	{
+		const FString S = T.ToString();
+		if (S.StartsWith(TEXT("Mob:"))) MobName = S.Mid(4);
+		else if (S.StartsWith(TEXT("Lvl:"))) TagLevel = FCString::Atoi(*S.Mid(4));
+	}
+	if (!MobName.IsEmpty())
+	{
+		Enemies[0].Name = TCHAR_TO_UTF8(*MobName);
+		if (Enemies.Num() > 1) Enemies[1].Name = TCHAR_TO_UTF8(*(TEXT("Young ") + MobName));
+	}
 	// Frostwing, the white wyrm on top of Wyvern Peak: a real boss fight.
 	if (ActorHasTag(TEXT("WhiteDragon")))
 	{
@@ -382,7 +497,7 @@ TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 		const float DistM = FVector2D(GetActorLocation()).Size() / 100.f;
 		if (GetTheme() == ETheme::Peak || ActorHasTag(TEXT("FloatingIsland")) || ActorHasTag(TEXT("HardZone")))
 		{
-			for (SnowmanDuel::Combatant& E : Enemies) E.Name = (GetTheme() == ETheme::Peak ? "Peak " : "Sky ") + E.Name;
+			if (MobName.IsEmpty()) for (SnowmanDuel::Combatant& E : Enemies) E.Name = (GetTheme() == ETheme::Peak ? "Peak " : "Sky ") + E.Name;
 			HpScale = 2.5f;
 			ExtraDamage = 40;
 		}
@@ -395,6 +510,13 @@ TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 		{
 			HpScale = 1.3f;
 			ExtraDamage = 15;
+		}
+		if (TagLevel > 0)
+		{
+			// Roster mobs scale with their own level: about 0.8x health at
+			// level 1 up to 3x at 50.
+			HpScale = 0.75f + 0.045f * TagLevel;
+			ExtraDamage = FMath::RoundToInt(-10.f + 1.6f * TagLevel);
 		}
 		for (SnowmanDuel::Combatant& E : Enemies)
 		{
@@ -417,6 +539,7 @@ TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 		else if (DistM < 900.f) Level = 1 + FMath::FloorToInt(DistM / 300.f);
 		else if (DistM < 2000.f) Level = 4 + FMath::FloorToInt((DistM - 900.f) / 110.f);
 		else Level = FMath::Min(25, 15 + FMath::FloorToInt((DistM - 2000.f) / 150.f));
+		if (TagLevel > 0) Level = TagLevel;   // the roster's level for this mob
 		Level = FMath::Clamp(Level, 1, 50);
 		for (int32 i = 0; i < Enemies.Num(); ++i) Enemies[i].Level = FMath::Max(1, Level - (i == 0 ? 0 : 1));
 	}

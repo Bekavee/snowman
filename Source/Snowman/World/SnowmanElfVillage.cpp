@@ -2,6 +2,7 @@
 
 #include "SnowmanTerrain.h"
 #include "SnowmanWeather.h"
+#include "SnowmanTownsfolk.h"
 #include "WorldMaterials.h"
 #include "WorldTextures.h"
 
@@ -254,6 +255,13 @@ void ASnowmanElfVillage::Build(const ASnowmanTerrain& Terrain, ASnowmanWeather* 
 	for (int32 I = 0; I < 6; ++I)
 	{
 		CreatureSpots.Add(OnGround(Polar(16.0, GateYaw + 60.0 + I * 48.0)));
+	}
+	// Elves living in the village (spawned at the end): around the moonwell first.
+	TArray<snowman_town::FFolkSpot> ElfFolk;
+	for (int32 I = 0; I < 4; ++I)
+	{
+		const double A = GateYaw + 30.0 + I * 90.0;
+		ElfFolk.Add({ OnGround(Polar(12.5, A)), static_cast<float>(A + 180.0), snowman_town::EFolk::Elf });
 	}
 
 	// Paths: cobbled strips from the plaza out along each path yaw.
@@ -568,6 +576,7 @@ void ASnowmanElfVillage::Build(const ASnowmanTerrain& Terrain, ASnowmanWeather* 
 		AddGlow(EElfShape::Sphere, EElfGlow::Gold, FTransform(FRotator::ZeroRotator, DrumAt + FVector(0, 0, 400.0 + 375.0 + 520.0), FVector(0.6)));
 		// A teal lantern hanging in the middle, and a reading stone under it.
 		HangLantern(DrumAt, 2.4, EElfGlow::Teal);
+		ElfFolk.Add({ Floor + ElfDir(PY + 180.0) * 300.0, static_cast<float>(PY + 180.0), snowman_town::EFolk::Elf });
 		BoxAt(EElfSurface::Marble, Floor, 1.6, 1.0, 1.0, PY);
 		AddLight(DrumAt - FVector(0, 0, 320.0), ElfTealLight, 16.f, 1800.f);
 		PathTo(PY, 24.0, 163.0, 3.0);
@@ -720,6 +729,10 @@ void ASnowmanElfVillage::Build(const ASnowmanTerrain& Terrain, ASnowmanWeather* 
 			{
 				AddLight(P + In * (Dia * 50.0 + 300.0) + FVector(0, 0, 350.0), ElfGoldLight, 10.f, 2000.f);
 			}
+			if (Homes % 4 == 1)
+			{
+				ElfFolk.Add({ OnGround(P + In * (Dia * 50.0 + 220.0)), static_cast<float>(DoorYaw), snowman_town::EFolk::Elf });
+			}
 			++Homes;
 		}
 		// Ancient trees on the outer ring: no platforms, just huge trunks and crowns.
@@ -800,6 +813,7 @@ void ASnowmanElfVillage::Build(const ASnowmanTerrain& Terrain, ASnowmanWeather* 
 		Parts.Add(ISM);
 	}
 	UpdateLights(WeatherRef.IsValid() ? WeatherRef->GetNightAmount() : 1.f);
+	snowman_town::SpawnFolk(GetWorld(), ElfFolk, 5150);
 	UE_LOG(LogSnowmanWorld, Log, TEXT("Elf village built: %d pieces, %d lights"), Total, VillageLights.Num());
 }
 

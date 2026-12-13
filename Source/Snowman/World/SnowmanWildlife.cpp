@@ -4,6 +4,8 @@
 #include "EncounterActor.h"
 #include "SnowmanPlayerController.h"
 #include "SnowmanElfVillage.h"
+#include "SnowmanFloatingIsland.h"
+#include "MobRoster.h"
 #include "SnowmanTerrain.h"
 #include "SnowmanVisuals.h"
 #include "SpellFx.h"
@@ -281,7 +283,7 @@ FFoundAnims FindAnims(const TCHAR* Root, const USkeletalMesh* Mesh)
 // imported wins, so a proper free model (PolyReady, or anything put under
 // /Game/Creatures) replaces the Paragon stand-ins as soon as it's there.
 
-enum class EKind : uint8 { Ogre, Orc, Troll, Cyclops, Leprechaun, Unicorn, Wraith, Ghoul, Banshee, Shrine, Lizard, Count };
+enum class EKind : uint8 { Ogre, Orc, Troll, Cyclops, Leprechaun, Unicorn, Wraith, Ghoul, Banshee, Shrine, Lizard, Mummy, Sentinel, StoneGiant, Count };
 
 const TCHAR* KindName(EKind K)
 {
@@ -298,13 +300,16 @@ const TCHAR* KindName(EKind K)
 	case EKind::Banshee: return TEXT("banshee");
 	case EKind::Shrine: return TEXT("walking shrine");
 	case EKind::Lizard: return TEXT("lizard");
+	case EKind::Mummy: return TEXT("mummy");
+	case EKind::Sentinel: return TEXT("sky sentinel");
+	case EKind::StoneGiant: return TEXT("stone giant");
 	default: return TEXT("?");
 	}
 }
 
 // How a stand-in body is dressed up: kept as is, made a glowing see-through
 // ghost, painted as rotting flesh, or turned into a leprechaun.
-enum class ELook : uint8 { Natural, Ghost, Rot, Leprechaun };
+enum class ELook : uint8 { Natural, Ghost, Rot, Leprechaun, Wraps, Stone };
 
 struct FSource { const TCHAR* Root; const TCHAR* Keyword; const TCHAR* Prefer; float Scale; float MeshYaw; ELook Look; };
 
@@ -342,6 +347,15 @@ TArray<FSource> SourcesFor(EKind K)
 	case EKind::Banshee:
 		return { { TEXT("/Game/Creatures"), TEXT("Banshee"), nullptr, 1.f, -90.f, N },
 			{ TEXT("/Game/ParagonCountess"), TEXT("Countess"), nullptr, 1.4f, -90.f, ELook::Ghost } };
+	case EKind::Mummy:
+		return { { TEXT("/Game/Creatures"), TEXT("Mummy"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Mummy"), nullptr, 1.f, -90.f, N },
+			{ TEXT("/Game/Characters/Mannequins"), TEXT("SKM_Manny"), TEXT("Simple"), 1.3f, -90.f, ELook::Wraps } };
+	case EKind::Sentinel:
+		return { { TEXT("/Game/Creatures"), TEXT("Sentinel"), nullptr, 1.f, -90.f, N },
+			{ TEXT("/Game/ParagonMinions"), TEXT("Super"), nullptr, 2.6f, -90.f, N }, { TEXT("/Game/ParagonMinions"), TEXT("Siege"), nullptr, 2.2f, -90.f, N } };
+	case EKind::StoneGiant:
+		return { { TEXT("/Game/Creatures"), TEXT("Golem"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Golem"), nullptr, 1.f, -90.f, N },
+			{ TEXT("/Game/ParagonRampage"), TEXT("Rampage"), nullptr, 3.4f, -90.f, ELook::Stone } };
 	default:
 		return {}; // the shrine and the lizards are built from shapes
 	}
@@ -440,6 +454,13 @@ void Decorate(AActor* Owner, USkeletalMeshComponent* Body, ELook Look)
 	case ELook::Rot:
 		PaintBody(Body, false, FLinearColor(0.07f, 0.075f, 0.055f));
 		break;
+	case ELook::Wraps:
+		// Old linen wrappings, dusty and stained.
+		PaintBody(Body, false, FLinearColor(0.36f, 0.3f, 0.21f));
+		break;
+	case ELook::Stone:
+		PaintBody(Body, false, FLinearColor(0.2f, 0.2f, 0.21f));
+		break;
 	case ELook::Leprechaun:
 	{
 		// Mannequin stand-in: a dark green coat, a tall buckled hat and a ginger
@@ -534,6 +555,98 @@ void TreasurePile(AActor* Owner, const FVector& At, float Yaw)
 	Put(EShape::Sphere, FVector(5, 0, 40), FRotator::ZeroRotator, FVector(0.9f, 0.55f, 0.15f), MakeGlow(Owner, FLinearColor(1.f, 0.72f, 0.2f), 2.f), false);
 }
 
+MobRoster::ERegion RegionOf(terrain::Zone Z)
+{
+	using MobRoster::ERegion;
+	switch (Z)
+	{
+	case terrain::Zone::Bright: return ERegion::Bright;
+	case terrain::Zone::Fae: return ERegion::Fae;
+	case terrain::Zone::Haunted: return ERegion::Haunted;
+	case terrain::Zone::Desert: return ERegion::Desert;
+	case terrain::Zone::Peak: return ERegion::Peak;
+	default: return ERegion::Wilds;
+	}
+}
+
+// Pick a named variant of this kind for the region (falling back to any
+// region), size it, and give hostile ones a faint aura at their feet in the
+// variant's color.
+void ApplyVariant(AWildCreature::FSetup& S, const TCHAR* Kind, MobRoster::ERegion Region, FRandomStream& Rng)
+{
+	TArray<const MobRoster::FMobType*> Types = MobRoster::Find(Kind, Region);
+	if (Types.Num() == 0)
+	{
+		for (const MobRoster::FMobType& T : MobRoster::All())
+		{
+			if (FCString::Stricmp(T.Kind, Kind) == 0)
+			{
+				Types.Add(&T);
+			}
+		}
+	}
+	if (Types.Num() == 0)
+	{
+		return;
+	}
+	const MobRoster::FMobType* T = Types[Rng.RandHelper(Types.Num())];
+	S.MobName = T->Name;
+	S.MinLevel = T->MinLevel;
+	S.MaxLevel = T->MaxLevel;
+	S.Scale *= T->Scale;
+}
+
+void AddAura(AActor* Owner, USkeletalMeshComponent* Body, const FString& MobName)
+{
+	const MobRoster::FMobType* T = MobRoster::Named(MobName);
+	if (!T || !T->bHostile)
+	{
+		return;
+	}
+	AddShape(Owner, Body, SnowmanVisuals::EShape::Sphere, FVector(0, 0, 3), FRotator::ZeroRotator, FVector(1.6f, 1.6f, 0.03f),
+		SnowmanVisuals::MakeGlow(Owner, T->Aura, 0.35f), false);
+}
+
+// Bones where the ghouls feed: skulls, ribs and scattered long bones.
+void Remains(AActor* Owner, const terrain::Generator& Gen, const FVector2D& AtM, FRandomStream& Rng)
+{
+	using namespace SnowmanVisuals;
+	UMaterialInterface* Bone = MakeSolid(Owner, FLinearColor(0.42f, 0.38f, 0.3f));
+	UMaterialInterface* Hole = MakeSolid(Owner, FLinearColor(0.01f, 0.01f, 0.01f));
+	USceneComponent* Root = Owner->GetRootComponent();
+	auto Put = [&](EShape Shape, const FVector& At, const FRotator& Rot, const FVector& Scale, UMaterialInterface* Mat)
+	{
+		UStaticMeshComponent* M = AddShape(Owner, Root, Shape, FVector::ZeroVector, FRotator::ZeroRotator, Scale, Mat);
+		M->SetWorldLocationAndRotation(At, Rot);
+		M->SetWorldScale3D(Scale);
+	};
+	for (int32 I = 0; I < 5; ++I)
+	{
+		const FVector2D P = AtM + FVector2D(Rng.FRandRange(-9.f, 9.f), Rng.FRandRange(-9.f, 9.f));
+		const FVector G(P.X * WildUU, P.Y * WildUU, Gen.Height(P.X, P.Y) * WildUU);
+		const float Yaw = Rng.FRandRange(0.f, 360.f);
+		const FRotator R(0.f, Yaw, Rng.FRandRange(-20.f, 20.f));
+		// Skull: cranium, jaw, two dark sockets.
+		Put(EShape::Sphere, G + FVector(0, 0, 11), R, FVector(0.22f, 0.19f, 0.2f), Bone);
+		Put(EShape::Cube, G + R.RotateVector(FVector(8, 0, 3)), R, FVector(0.12f, 0.13f, 0.06f), Bone);
+		Put(EShape::Sphere, G + R.RotateVector(FVector(9, 4, 13)), R, FVector(0.05f, 0.05f, 0.05f), Hole);
+		Put(EShape::Sphere, G + R.RotateVector(FVector(9, -4, 13)), R, FVector(0.05f, 0.05f, 0.05f), Hole);
+		// A few long bones and a curve of ribs.
+		for (int32 B = 0; B < 3; ++B)
+		{
+			const FVector O(Rng.FRandRange(-90.f, 90.f), Rng.FRandRange(-90.f, 90.f), 3.f);
+			Put(EShape::Cylinder, G + O, FRotator(90.f, Rng.FRandRange(0.f, 360.f), 0.f), FVector(0.05f, 0.05f, 0.45f), Bone);
+		}
+		if (I % 2 == 0)
+		{
+			for (int32 Rib = 0; Rib < 5; ++Rib)
+			{
+				Put(EShape::Cylinder, G + R.RotateVector(FVector(-40.f - Rib * 9.f, 30.f, 8.f)), FRotator(70.f, Yaw + 90.f, 0.f), FVector(0.03f, 0.03f, 0.35f), Bone);
+			}
+		}
+	}
+}
+
 // A black pot brimming with glowing gold where a leprechaun band camps.
 void PotOfGold(AActor* Owner, const FVector& At)
 {
@@ -614,13 +727,45 @@ void AWildCreature::Init(const terrain::Generator* InGen, const FSetup& InSetup,
 	}
 }
 
+namespace
+{
+// Ground on a specific actor under (X, Y), tracing down from around TopZ.
+bool SurfaceAt(const UWorld* World, const AActor* Surface, double X, double Y, float TopZ, double& OutZ)
+{
+	if (!World || !Surface)
+	{
+		return false;
+	}
+	FHitResult Hit;
+	FCollisionQueryParams Params(TEXT("WildSurface"), true);
+	if (World->LineTraceSingleByChannel(Hit, FVector(X, Y, TopZ + 20000.0), FVector(X, Y, TopZ - 40000.0), ECC_WorldStatic, Params)
+		&& Hit.GetActor() == Surface)
+	{
+		OutZ = Hit.ImpactPoint.Z;
+		return true;
+	}
+	return false;
+}
+} // namespace
+
 double AWildCreature::GroundZ(double X, double Y) const
 {
+	if (Setup.Surface.IsValid())
+	{
+		double Z;
+		return SurfaceAt(GetWorld(), Setup.Surface.Get(), X, Y, Setup.TraceTopZ, Z) ? Z : GetActorLocation().Z - Setup.Hover;
+	}
 	return Gen ? Gen->Height(X / WildUU, Y / WildUU) * WildUU : GetActorLocation().Z;
 }
 
 bool AWildCreature::Walkable(double X, double Y) const
 {
+	if (Setup.Surface.IsValid())
+	{
+		double Z;
+		// Stay on the island and off its steep edges.
+		return SurfaceAt(GetWorld(), Setup.Surface.Get(), X, Y, Setup.TraceTopZ, Z) && FMath::Abs(Z - GetActorLocation().Z + Setup.Hover) < 300.0;
+	}
 	return Gen && GoodGround(*Gen, X / WildUU, Y / WildUU);
 }
 
@@ -843,6 +988,13 @@ void AWildCreature::Engage(ASnowmanPlayerController* PC, const APawn* Player)
 		return;
 	}
 	E->Theme = (AEncounterActor::ETheme)Setup.Theme;
+	if (!Setup.MobName.IsEmpty())
+	{
+		E->Tags.Add(FName(*(TEXT("Mob:") + Setup.MobName)));
+		E->Tags.Add(FName(*FString::Printf(TEXT("Lvl:%d"), FMath::RandRange(Setup.MinLevel, FMath::Max(Setup.MinLevel, Setup.MaxLevel)))));
+	}
+	// The duel shows this exact creature (Branden: "the enemy I'm fighting").
+	E->SetCreatureLook(Body, Setup.MeshYaw, Setup.Idle);
 	E->FinishSpawning(Where);
 	bChasing = false;
 	bWalking = false;
@@ -1019,7 +1171,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 		// woods, ghoul packs, walking shrines, and a few trolls.
 		{ EKind::Wraith, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.9, 6, 1, 45.f },
 		{ EKind::Banshee, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.9, 5, 1, 50.f },
-		{ EKind::Ghoul, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.9, 5, 3, 35.f },
+		{ EKind::Ghoul, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.9, 9, 3, 35.f },
 		{ EKind::Shrine, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.8, 3, 1, 60.f },
 		{ EKind::Troll, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR * 0.9, 3, 2, 50.f },
 		// Sunmeadow, the bright whimsical side: leprechaun folk and unicorn herds.
@@ -1033,8 +1185,9 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 		{ EKind::Cyclops, Zone::Peak, L::PeakX, L::PeakY, L::PeakR, 2, 1, 70.f },
 		{ EKind::Troll, Zone::Peak, L::PeakX, L::PeakY, L::PeakR, 2, 2, 50.f },
 		// The desert: big lizards skittering over the dunes, orc raiders, a cyclops.
-		{ EKind::Lizard, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 9, 2, 50.f },
-		{ EKind::Orc, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 3, 3, 45.f },
+		{ EKind::Lizard, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 12, 2, 50.f },
+		{ EKind::Mummy, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 6, 3, 30.f },
+		{ EKind::Orc, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 4, 3, 45.f },
 		{ EKind::Cyclops, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 1, 1, 80.f },
 		// The Fairy Glade: unicorns.
 		{ EKind::Unicorn, Zone::Fae, L::FaeX, L::FaeY, L::FaeR, 3, 2, 40.f },
@@ -1082,6 +1235,10 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 	{
 		const FKindBody& B = Bodies[(int32)Plan.Kind];
 		const bool bBuilt = Plan.Kind == EKind::Shrine || Plan.Kind == EKind::Lizard;
+		if (Plan.Kind == EKind::Sentinel || Plan.Kind == EKind::StoneGiant)
+		{
+			continue; // island only, placed below
+		}
 		if (!B.Mesh && !bBuilt)
 		{
 			continue;
@@ -1094,6 +1251,10 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 			if (!FindSpot(Plan.Where, Plan.X, Plan.Y, Plan.R, bShowcase ? 40.0 : 95.0, bShowcase, -1e9, P))
 			{
 				break;
+			}
+			if (Plan.Kind == EKind::Ghoul)
+			{
+				Remains(this, Gen, P, Rng);
 			}
 			if (Plan.Kind == EKind::Leprechaun)
 			{
@@ -1120,6 +1281,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 					// Everything roaming wants a fight, except unicorns and the leprechaun folk.
 					S.bHostile = Plan.Kind != EKind::Unicorn && Plan.Kind != EKind::Leprechaun;
 					S.AggroRange = Plan.Kind == EKind::Cyclops ? 2600.f : 1800.f;
+					ApplyVariant(S, KindName(Plan.Kind), bShowcase ? MobRoster::ERegion::Wilds : RegionOf(Z), Rng);
 				}
 				switch (Plan.Kind)
 				{
@@ -1151,6 +1313,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 				{
 					Decorate(C, C->GetBody(), B.Look);
 				}
+				AddAura(C, C->GetBody(), S.MobName);
 				++Counts[(int32)Plan.Kind];
 			}
 		}
@@ -1218,6 +1381,80 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 		}
 	}
 
+	// The floating island: bigger, harder monsters than below. Sky sentinels
+	// and stone giants walking its meadows (found by tracing onto the island).
+	int32 Islanders = 0;
+	for (TActorIterator<ASnowmanFloatingIsland> It(GetWorld()); It; ++It)
+	{
+		AActor* Island = *It;
+		const FVector Mid = Island->GetActorLocation();
+		FVector Origin, Extent;
+		Island->GetActorBounds(false, Origin, Extent);
+		const float IslandR = FMath::Min(Extent.X, Extent.Y);
+		const float TopZ = Origin.Z + Extent.Z;
+		struct FIslandBand { EKind Kind; int32 Count; };
+		const FIslandBand IslandPlans[] = { { EKind::Sentinel, 8 }, { EKind::StoneGiant, 4 }, { EKind::Troll, 3 } };
+		for (const FIslandBand& IP : IslandPlans)
+		{
+			const FKindBody& B = Bodies[(int32)IP.Kind];
+			if (!B.Mesh)
+			{
+				continue;
+			}
+			for (int32 N = 0, Try = 0; N < IP.Count && Try < 200; ++Try)
+			{
+				const float A = Rng.FRandRange(0.f, 2.f * PI);
+				const float D = IslandR * 0.65f * FMath::Sqrt(Rng.FRand());
+				const FVector2D P(Mid.X + FMath::Cos(A) * D, Mid.Y + FMath::Sin(A) * D);
+				double Z;
+				if (!SurfaceAt(GetWorld(), Island, P.X, P.Y, TopZ, Z))
+				{
+					continue;
+				}
+				AWildCreature::FSetup S;
+				S.Mesh = B.Mesh;
+				S.Idle = B.Anims.Idle;
+				S.Walk = B.Anims.Walk;
+				S.Scale = B.Scale * (IP.Kind == EKind::Troll ? 1.25f : 1.f) * Rng.FRandRange(0.95f, 1.1f);
+				S.MeshYaw = B.MeshYaw;
+				S.WalkSpeed = B.Anims.WalkSpeed;
+				S.RoamRadius = IslandR * 0.35f;
+				S.ViewDistance = 90000.f;
+				S.Home = P;
+				S.Surface = Island;
+				S.TraceTopZ = TopZ;
+				S.bHostile = true;
+				S.Theme = (uint8)AEncounterActor::ETheme::Peak; // hard mode
+				S.AggroRange = 2400.f;
+				ApplyVariant(S, KindName(IP.Kind), MobRoster::ERegion::Island, Rng);
+				if (AWildCreature* C = GetWorld()->SpawnActor<AWildCreature>(AWildCreature::StaticClass(), FTransform::Identity))
+				{
+					C->Init(&Gen, S, Rng.RandHelper(1 << 30));
+					Decorate(C, C->GetBody(), B.Look);
+					AddAura(C, C->GetBody(), S.MobName);
+					++Islanders;
+					++N;
+				}
+			}
+		}
+	}
+
+	// The Fairy Glade: swarms of fairy lights drifting between the trees.
+	int32 Swarms = 0;
+	const FLinearColor FaeColors[] = { FLinearColor(0.5f, 0.85f, 1.f), FLinearColor(1.f, 0.55f, 0.9f), FLinearColor(0.7f, 1.f, 0.6f), FLinearColor(1.f, 0.85f, 0.45f) };
+	for (int32 I = 0; I < 14; ++I)
+	{
+		FVector2D P;
+		if (FindSpot(Zone::Fae, L::FaeX, L::FaeY, L::FaeR, 45.0, false, -1e9, P))
+		{
+			if (AWildSprites* W = GetWorld()->SpawnActor<AWildSprites>(AWildSprites::StaticClass(), FTransform::Identity))
+			{
+				W->Init(FVector(P.X * WildUU, P.Y * WildUU, Gen.Height(P.X, P.Y) * WildUU + 180.0), FaeColors[I % UE_ARRAY_COUNT(FaeColors)], 14);
+				++Swarms;
+			}
+		}
+	}
+
 	// Treasure half-buried in the dunes.
 	int32 Treasure = 0;
 	for (int32 I = 0; I < 8; ++I)
@@ -1235,7 +1472,8 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 	{
 		Summary += FString::Printf(TEXT("%s%d %s"), K ? TEXT(", ") : TEXT(""), Counts[K], KindName((EKind)K));
 	}
-	UE_LOG(LogSnowmanWorld, Log, TEXT("Wildlife roaming: %s; %d frozen in ice, %d treasure piles, %d elf village creatures"), *Summary, Frozen, Treasure, Villagers);
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Wildlife roaming: %s; %d frozen in ice, %d treasure piles, %d elf village creatures, %d on the floating island, %d fairy swarms"),
+		*Summary, Frozen, Treasure, Villagers, Islanders, Swarms);
 }
 
 // ===========================================================================
@@ -1486,6 +1724,13 @@ void ASnowmanWildlife::SpawnLavaLife(const ASnowmanTerrain& Terrain)
 				ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
 		{
 			E->Theme = AEncounterActor::ETheme::Demon;
+			const TArray<const MobRoster::FMobType*> WormTypes = MobRoster::Find(TEXT("lava worm"), MobRoster::ERegion::Underworld);
+			if (WormTypes.Num() > 0)
+			{
+				const MobRoster::FMobType* T = WormTypes[Rng.RandHelper(WormTypes.Num())];
+				E->Tags.Add(FName(*(FString(TEXT("Mob:")) + T->Name)));
+				E->Tags.Add(FName(*FString::Printf(TEXT("Lvl:%d"), Rng.RandRange(T->MinLevel, T->MaxLevel))));
+			}
 			E->FinishSpawning(Where);
 		}
 		// The worm lies coiled just beyond the enemies' side of the ring.
@@ -1677,4 +1922,52 @@ void AWildLavaDemon::Tick(float DeltaSeconds)
 	SetActorLocation(FVector(Base.X, Base.Y, Z));
 	Body->SetVisibility(Ease > 0.01f);
 	Glow->SetIntensity(Ease * 60000.f);
+}
+
+// ===========================================================================
+// AWildSprites
+
+AWildSprites::AWildSprites()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void AWildSprites::Init(const FVector& CenterCm, const FLinearColor& Color, int32 Count)
+{
+	using namespace SnowmanVisuals;
+	Center = CenterCm;
+	SetActorLocation(Center);
+	UMaterialInterface* Glow = MakeGlow(this, Color, 6.f);
+	for (int32 I = 0; I < Count; ++I)
+	{
+		UStaticMeshComponent* M = AddShape(this, RootComponent, EShape::Sphere, FVector::ZeroVector, FRotator::ZeroRotator, FVector(0.06f), Glow, false);
+		Motes.Add(M);
+		// Per mote: orbit radius, height, speed.
+		Seeds.Add(FVector(FMath::FRandRange(150.f, 700.f), FMath::FRandRange(-120.f, 250.f), FMath::FRandRange(0.25f, 0.7f) * (FMath::FRand() < 0.5f ? -1.f : 1.f)));
+	}
+	UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+	L->SetupAttachment(RootComponent);
+	L->SetLightColor(Color);
+	L->SetIntensity(4000.f);
+	L->SetAttenuationRadius(1600.f);
+	L->SetCastShadows(false);
+	L->RegisterComponent();
+	Clock = FMath::FRandRange(0.f, 50.f);
+}
+
+void AWildSprites::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Clock += DeltaSeconds;
+	for (int32 I = 0; I < Motes.Num(); ++I)
+	{
+		const FVector& S = Seeds[I];
+		const float A = Clock * S.Z + I * 1.7f;
+		const float R = S.X * (0.8f + 0.2f * FMath::Sin(Clock * 0.9f + I));
+		const FVector P(FMath::Cos(A) * R, FMath::Sin(A * 1.3f) * R, S.Y + 60.f * FMath::Sin(Clock * 2.1f + I * 0.6f));
+		Motes[I]->SetRelativeLocation(P);
+		// Twinkle.
+		Motes[I]->SetRelativeScale3D(FVector(0.04f + 0.03f * (0.5f + 0.5f * FMath::Sin(Clock * 6.f + I * 2.3f))));
+	}
 }

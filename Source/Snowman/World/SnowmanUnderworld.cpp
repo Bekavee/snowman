@@ -216,6 +216,41 @@ void ASnowmanUnderworld::BuildCave(const terrain::Generator& Gen, const terrain:
 			}
 		}
 	}
+	// Thick rock around the mouth: where the hillside over the cave is thin,
+	// an outer shell and a front face give the opening real rock thickness
+	// instead of a paper-thin arch.
+	{
+		const FVector Dir(Cave.DirX(), Cave.DirY(), 0.0);
+		auto Outer = [&](int32 R, int32 K)
+		{
+			const terrain::V3& P = Path[R];
+			const FVector2D LU = Shape[K];
+			const double T = 5.0 + Gen.Fbm(R * 0.7 + 50.0, K * 0.5, 2) * 2.0;
+			const FVector2D Nrm2 = FVector2D(LU.X / (CaveLayout::HalfWidth * CaveLayout::HalfWidth), LU.Y / (CaveLayout::Height * CaveLayout::Height)).GetSafeNormal();
+			const FVector2D Off = LU + Nrm2 * T;
+			return FVector(P.X, P.Y, P.Z) + Side * Off.X + FVector(0.0, 0.0, FMath::Max(Off.Y, -1.0));
+		};
+		int32 Thin = 0;
+		while (Thin < N - 1 && Gen.Height(Path[Thin].X, Path[Thin].Y) - Path[Thin].Z < CaveLayout::Height + 6.0)
+		{
+			++Thin;
+		}
+		Thin = FMath::Min(Thin + 1, N - 1);
+		for (int32 K = 0; K < ArchSteps; ++K)
+		{
+			const FColor C = Mix(Mouth, Col(0.18f, 0.15f, 0.13f), static_cast<float>(0.5 + 0.5 * Gen.Fbm(K * 0.8, 7.0, 2)));
+			for (int32 R = 0; R < Thin; ++R)
+			{
+				const FVector A = Outer(R, K), B = Outer(R, K + 1), Cc = Outer(R + 1, K + 1), D = Outer(R + 1, K);
+				const FVector Mid = (A + Cc) * 0.5;
+				const FVector Center(Path[R].X, Path[R].Y, Path[R].Z + CaveLayout::Height * 0.3);
+				S.Quad(A, B, Cc, D, C, Mid - Center);
+			}
+			// Front face joining the inner arch to the outer shell.
+			S.Quad(RingPos(0, K), RingPos(0, K + 1), Outer(0, K + 1), Outer(0, K), C, -Dir);
+		}
+	}
+
 	// Back wall: a rock cap closing the cave behind the portal.
 	{
 		const terrain::V3& P = Path.back();
@@ -668,10 +703,10 @@ void ASnowmanUnderworld::PlacePortals(const terrain::Generator& Gen, const terra
 	const FVector Surface = FVector(SX, SY, Gen.Height(SX, SY) + 2.0) * UU;
 
 	// The cave portal stands near the back wall, facing the mouth.
-	const FVector CaveSpot = FVector(Back.X - Dir.X * 6.0, Back.Y - Dir.Y * 6.0, Back.Z) * UU;
+	const FVector CaveSpot = FVector(Back.X - Dir.X * 10.0, Back.Y - Dir.Y * 10.0, Back.Z) * UU;
 	if (ASnowmanPortal* Down = GetWorld()->SpawnActor<ASnowmanPortal>(CaveSpot, FRotator(0.f, InYaw + 180.f, 0.f)))
 	{
-		Down->Setup(FLinearColor(3.f, 0.5f, 0.06f), Arrival, 0.f, 5.5f);
+		Down->Setup(FLinearColor(3.f, 0.5f, 0.06f), Arrival, 0.f, 4.5f);
 	}
 	// The way back: behind the arrival point, glowing cold blue.
 	const double RX = Cave.ReturnX(), RY = Cave.ArrivalY();

@@ -499,7 +499,6 @@ void ASnowmanWorldGameMode::Tick(float DeltaSeconds)
 		FParse::Value(FCommandLine::Get(), TEXT("FlyScale="), FlyScale);
 		FlyScale = FMath::Clamp(FlyScale, 1.f, 200.f);
 		Move->BrakingDecelerationFlying = 4000.f * FlyScale;
-		bWasAboveGround = true;
 		if (!bFlying) { Move->MaxAcceleration = 2048.f; Move->Velocity = FVector::ZeroVector; }
 	}
 	if (bFlying)
@@ -507,30 +506,26 @@ void ASnowmanWorldGameMode::Tick(float DeltaSeconds)
 		const bool bFast = PC->IsInputKeyDown(EKeys::LeftShift);
 		// 3x fly speed (120 m/s, Shift 360 m/s). The whole world is
 		// built at start (no streaming), so the only risks are flying through
-		// the ground between frames and off the edge; both are caught below.
+		// the ground between frames (the sweep handles that) and off the edge.
 		Move->MaxFlySpeed = (bFast ? 12000.f : 4000.f) * FlyScale;
 		Move->MaxAcceleration = (bFast ? 20000.f : 8000.f) * FlyScale;
 		FVector P = Hero->GetActorLocation();
 		const float Half = Terrain->GetGenerator() ? float(Terrain->GetGenerator()->GetParams().SizeMeters * 50.0) - 2000.f : 400000.f;
 		bool bMoved = false;
-		if (FMath::Abs(P.X) > Half || FMath::Abs(P.Y) > Half)
+		// Surface only: the underworld cavern (1.4 km down) has its own walls.
+		if (P.Z > -50000.f && (FMath::Abs(P.X) > Half || FMath::Abs(P.Y) > Half))
 		{
 			P.X = FMath::Clamp(P.X, -Half, Half);
 			P.Y = FMath::Clamp(P.Y, -Half, Half);
 			bMoved = true;
 		}
-		const float Ground = Terrain->GroundZ(P.X, P.Y);
-		const bool bAbove = P.Z > Ground - 50.f;
-		if (bWasAboveGround && !bAbove)
-		{
-			P.Z = Ground + 300.f;   // tunneled into a hill: pop back on top
-			bMoved = true;
-		}
+		// No ground pop here: under the surface is often legit (the cave and the
+		// underworld), and at 3x speed the movement sweep already stops you on
+		// hills. (A pop here sent F in the cave up to the overworld.)
 		if (bMoved)
 		{
 			Hero->SetActorLocation(P, false, nullptr, ETeleportType::TeleportPhysics);
 		}
-		bWasAboveGround = P.Z > Ground - 50.f;
 		float Up = 0.f;
 		Up += PC->IsInputKeyDown(EKeys::SpaceBar) ? 1.f : 0.f;
 		Up -= PC->IsInputKeyDown(EKeys::LeftControl) ? 1.f : 0.f;
