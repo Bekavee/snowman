@@ -1,5 +1,7 @@
 #include "SnowmanZoneLife.h"
 
+#include "SnowmanRuins.h"
+
 #include "CaveLayout.h"
 #include "EncounterActor.h"
 #include "SnowmanTerrain.h"
@@ -72,20 +74,21 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 
 	struct FZonePlan { EZoneTheme Theme; Zone Where; double X, Y, R; int32 Count; };
 	const FZonePlan Plans[] = {
-		{ EZoneTheme::Haunted, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR, 9 },
-		{ EZoneTheme::Bright, Zone::Bright, L::BrightX, L::BrightY, L::BrightR, 9 },
-		{ EZoneTheme::Wilds, Zone::Wilds, 0.0, 0.0, 2600.0, 8 },
-		{ EZoneTheme::Desert, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 9 },
-		{ EZoneTheme::Fae, Zone::Fae, L::FaeX, L::FaeY, L::FaeR, 4 },
+		{ EZoneTheme::Haunted, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR, 16 },
+		{ EZoneTheme::Bright, Zone::Bright, L::BrightX, L::BrightY, L::BrightR, 16 },
+		{ EZoneTheme::Wilds, Zone::Wilds, 0.0, 0.0, 2600.0, 18 },
+		{ EZoneTheme::Desert, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 14 },
+		{ EZoneTheme::Fae, Zone::Fae, L::FaeX, L::FaeY, L::FaeR, 8 },
+		{ EZoneTheme::Peak, Zone::Peak, L::PeakX, L::PeakY, L::PeakR, 6 },
 	};
 
 	FRandomStream Rng(4242);
 	TArray<FVector2D> Taken;
-	int32 Counts[5] = { 0, 0, 0, 0, 0 };
+	int32 Counts[6] = { 0, 0, 0, 0, 0, 0 };
 	for (int32 PlanIndex = 0; PlanIndex < UE_ARRAY_COUNT(Plans); ++PlanIndex)
 	{
 		const FZonePlan& Plan = Plans[PlanIndex];
-		for (int32 Try = 0; Try < 600 && Counts[PlanIndex] < Plan.Count; ++Try)
+		for (int32 Try = 0; Try < 1500 && Counts[PlanIndex] < Plan.Count; ++Try)
 		{
 			const double A = Rng.FRandRange(0.f, 2.f * PI);
 			const double D = Plan.R * FMath::Sqrt(Rng.FRandRange(0.04f, 0.85f));
@@ -96,6 +99,11 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 			}
 			// Keep the temple court clear (its bosses are inside).
 			if (FVector2D::Distance(P, FVector2D(terrain::TempleLayout::X, terrain::TempleLayout::Y)) < 170.0)
+			{
+				continue;
+			}
+			// Not inside a ruin.
+			if (ASnowmanRuins::NearSite(P.X, P.Y, 40.0))
 			{
 				continue;
 			}
@@ -122,7 +130,7 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 			bool bFar = true;
 			for (const FVector2D& Q : Taken)
 			{
-				bFar &= FVector2D::Distance(P, Q) > 220.0;
+				bFar &= FVector2D::Distance(P, Q) > 180.0;
 			}
 			if (!bFar)
 			{
@@ -135,7 +143,7 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 			}
 		}
 	}
-	UE_LOG(LogSnowmanWorld, Log, TEXT("Zone encounters: %d haunted, %d sunmeadow, %d wilds, %d desert, %d fairy"), Counts[0], Counts[1], Counts[2], Counts[3], Counts[4]);
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Zone encounters: %d haunted, %d sunmeadow, %d wilds, %d desert, %d fairy, %d peak"), Counts[0], Counts[1], Counts[2], Counts[3], Counts[4], Counts[5]);
 }
 
 void ASnowmanZoneLife::SpawnWyvern(const ASnowmanTerrain& Terrain)
@@ -229,7 +237,7 @@ void ASnowmanZoneLife::Roar()
 
 // Hard-mode fights on the floating island (tag "FloatingIsland": 2.5x HP,
 // +40 damage, see AEncounterActor::MakeEnemies). The island sits at the
-// position the game mode spawns it at, about 260 m across.
+// position the game mode spawns it at, about 420 m in radius.
 void ASnowmanZoneLife::SpawnIslandEncounters()
 {
 	UWorld* World = GetWorld();
@@ -239,11 +247,11 @@ void ASnowmanZoneLife::SpawnIslandEncounters()
 	}
 	const FVector Island(260000.f, -190000.f, 110000.f);
 	FRandomStream Rng(0x15A1Du);
-	constexpr int32 Count = 5;
+	constexpr int32 Count = 8;
 	for (int32 I = 0; I < Count; ++I)
 	{
 		const float A = (I + Rng.FRandRange(-0.25f, 0.25f)) * 2.f * PI / Count;
-		const float R = Rng.FRandRange(6000.f, 13000.f); // within about half the radius, clear of the rim
+		const float R = Rng.FRandRange(8000.f, 23000.f); // within about 55% of the 420 m radius, clear of the rim
 		const FVector At = Island + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 2400.f);
 		const FTransform Where(FRotator(0.f, FMath::RadiansToDegrees(A) + 180.f, 0.f), At);
 		AEncounterActor* E = World->SpawnActorDeferred<AEncounterActor>(AEncounterActor::StaticClass(), Where, nullptr, nullptr,

@@ -1,5 +1,7 @@
 #include "SnowmanFlora.h"
 
+#include "SnowmanRuins.h"
+
 #include "CaveLayout.h"
 #include "SnowmanTerrain.h"
 #include "TerrainGen.h"
@@ -309,6 +311,10 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			if (Z.City > 0.12 || Z.Fae > 0.5)
 			{
 				continue;
+			}
+			if (ASnowmanRuins::NearSite(JX, JY, 20.0))
+			{
+				continue; // the ruins stand in their own clearings
 			}
 			if (Z.Desert > 0.3)
 			{

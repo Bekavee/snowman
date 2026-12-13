@@ -32,13 +32,13 @@ struct ZoneLayout
 {
 	static constexpr double HauntedX = -2300, HauntedY = -200, HauntedR = 1500;   // dark haunted forest, west
 	static constexpr double BrightX = 2300, BrightY = -1300, BrightR = 1500;      // bright magical meadows, east (under the floating island)
-	static constexpr double PeakX = -1500, PeakY = 2500, PeakR = 950;             // Wyvern Peak, north-west
+	static constexpr double PeakX = -1500, PeakY = 2500, PeakR = 1250;             // Wyvern Peak, north-west
 	static constexpr double PeakHeight = 1900;                                    // extra height at the summit
 	static constexpr double CityX = 1400, CityY = 1700, CityR = 650;              // city hub plateau, north-east
 	static constexpr double CityGround = 40;                                      // plateau height
 	static constexpr double DesertX = -2100, DesertY = -2850, DesertR = 950;      // dune desert, south-west
 	static constexpr double DesertGround = 20;                                    // base height of the dunes
-	static constexpr double FaeX = 900, FaeY = 3100, FaeR = 650;                  // Fairy Glade, far north valley
+	static constexpr double FaeX = 500, FaeY = 3050, FaeR = 800;                  // Fairy Glade, far north valley
 	static constexpr double ElfX = 2000, ElfY = -800, ElfR = 380;                 // elf village in Sunmeadow (ASnowmanElfVillage)
 	static bool InElfVillage(double X, double Y, double Pad = 0.0) { return (X - ElfX) * (X - ElfX) + (Y - ElfY) * (Y - ElfY) < (ElfR + Pad) * (ElfR + Pad); }
 };

@@ -15,6 +15,7 @@
 #include "TimerManager.h"
 #include "FairyCage.h"
 #include "SnowmanFlora.h"
+#include "SnowmanRuins.h"
 #include "CaveLayout.h"
 #include "EncounterActor.h"
 #include "Misc/CommandLine.h"
@@ -60,6 +61,14 @@ void ASnowmanWorldGameMode::StartPlay()
 		if (ASnowmanFloatingIsland* Island = GetWorld()->SpawnActor<ASnowmanFloatingIsland>(FVector(260000.f, -190000.f, 110000.f), FRotator::ZeroRotator))
 		{
 			Island->Build(*Terrain->GetGenerator(), Terrain->GetGroundMaterial());
+		}
+	}
+	// Broken ruins and hidden chests (before the plants, which keep clear of them).
+	if (Terrain && Terrain->GetGenerator())
+	{
+		if (ASnowmanRuins* Ruins = GetWorld()->SpawnActor<ASnowmanRuins>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Ruins->Build(*Terrain);
 		}
 	}
 	// Trees, rocks and undergrowth (if the free models have been imported).
