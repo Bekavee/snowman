@@ -203,6 +203,13 @@ void AEncounterActor::BeginPlay()
 		Brute = Pick({ EBody::Grux, EBody::Minion }, 1);
 		Caller = Pick({ EBody::Shinbi, EBody::Sparrow }, 7);
 		ZoneGlow = FLinearColor(0.75f, 0.35f, 1.f);
+		if (ActorHasTag(TEXT("FaeBoss")))
+		{
+			// The Fae Queen's hall: the Countess as the evil queen, towering, with
+			// Shinbi as her blighted handmaiden.
+			Brute = EBody::Countess;
+			Caller = EBody::Shinbi;
+		}
 		break;
 	default:              // Wilds: the normal pool
 		Brute = Pick({ EBody::Rampage, EBody::Grux, EBody::Kwang, EBody::Greystone }, 1);
@@ -276,6 +283,14 @@ void AEncounterActor::BeginPlay()
 		// Bark-brown warm light on the dryad, green or violet on the sprite.
 		BruteGlow->SetLightColor(FLinearColor(0.85f, 0.5f, 0.2f));
 		CallerGlow->SetLightColor((Seed & 1) ? FLinearColor(0.3f, 1.f, 0.45f) : FLinearColor(0.75f, 0.35f, 1.f));
+	}
+	// The Fae Queen glows a poisonous violet.
+	if (ActorHasTag(TEXT("FaeBoss")))
+	{
+		for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
+		{
+			if (Body) Body->SetOverlayMaterial(SnowmanVisuals::MakeGlow(this, FLinearColor(0.7f, 0.15f, 1.f), 0.45f));
+		}
 	}
 	// Hell demons burn from within: an ember sheen over the body.
 	if (GetTheme() == ETheme::Demon && !bHasLook)
@@ -415,6 +430,7 @@ float AEncounterActor::EnemyScale(int32 EnemyIndex) const
 	const bool bBrute = EnemyIndex == 0;
 	if (ActorHasTag(TEXT("HellLord")) || ActorHasTag(TEXT("LairBoss")) || ActorHasTag(TEXT("LavaWyrm"))) return bBrute ? 2.8f : 2.0f;
 	if (ActorHasTag(TEXT("TempleBoss")) || ActorHasTag(TEXT("CastleGate"))) return bBrute ? 2.4f : 1.8f;
+	if (ActorHasTag(TEXT("FaeBoss"))) return bBrute ? 2.8f : 1.1f;
 	switch (GetTheme())
 	{
 	case ETheme::Fae: return bBrute ? 1.5f : 0.7f;   // thorn dryad, tiny wild sprite
@@ -507,6 +523,20 @@ TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 	{
 		Enemies[0].Name = TCHAR_TO_UTF8(*MobName);
 		if (Enemies.Num() > 1) Enemies[1].Name = TCHAR_TO_UTF8(*(TEXT("Young ") + MobName));
+	}
+	// The evil Fae Queen in her hall above the glade (reached through the Fae Gate).
+	if (ActorHasTag(TEXT("FaeBoss")))
+	{
+		Enemies[0].Name = "Morwen, the Thorn Queen";
+		if (Enemies.Num() > 1) Enemies[1].Name = "Blightwing Handmaiden";
+		for (int32 i = 0; i < Enemies.Num(); ++i)
+		{
+			SnowmanDuel::Combatant& E = Enemies[i];
+			E.Hp = E.MaxHp = FMath::RoundToInt(E.MaxHp * (i == 0 ? 4.5f : 2.f));
+			E.GearDamage += i == 0 ? 50 : 30;
+			E.Level = i == 0 ? 35 : 33;
+		}
+		return Enemies;
 	}
 	// Frostwing, the white wyrm on top of Wyvern Peak: a real boss fight.
 	if (ActorHasTag(TEXT("WhiteDragon")))
