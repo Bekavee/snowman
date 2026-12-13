@@ -32,6 +32,7 @@ public:
 	struct FSetup
 	{
 		USkeletalMesh* Mesh = nullptr;
+		TArray<USkeletalMesh*> Parts; // extra pieces of a split model, posed by Mesh
 		UAnimationAsset* Idle = nullptr;
 		UAnimationAsset* Walk = nullptr;
 		float Scale = 1.f;

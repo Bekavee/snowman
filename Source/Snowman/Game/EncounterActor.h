@@ -86,7 +86,9 @@ private:
 	UPROPERTY()
 	TObjectPtr<class UAnimationAsset> LookIdle;
 	struct FLookPart { TObjectPtr<class UStaticMesh> Mesh; TArray<TObjectPtr<class UMaterialInterface>> Materials; FTransform Rel; };
-	TArray<FLookPart> LookParts;   // shape add-ons (lizard body, shrine, hats); assets held by the creature
+	TArray<FLookPart> LookParts;
+	struct FLookSkin { TObjectPtr<class USkeletalMesh> Mesh; TArray<TObjectPtr<class UMaterialInterface>> Materials; FTransform Rel; };
+	TArray<FLookSkin> LookSkins;   // split models: extra skeletal pieces posed by the body   // shape add-ons (lizard body, shrine, hats); assets held by the creature
 	bool bHasLook = false;
 	float LookScale = 1.f;
 	float LookYaw = -90.f;
