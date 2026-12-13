@@ -117,7 +117,7 @@ void ASnowmanPlayerController::UpdateBodyBudget()
 	FRotator EyeRot;
 	GetPlayerViewPoint(Eye, EyeRot);
 	const APawn* Me = GetPawn();
-	const float NearSq = FMath::Square(2000.f);
+	const float NearSq = FMath::Square(3000.f);   // covers the duel ring from the high duel camera
 	int32 Live = 0, Paused = 0;
 	for (TObjectIterator<USkeletalMeshComponent> It; It; ++It)
 	{
