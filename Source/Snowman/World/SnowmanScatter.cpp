@@ -116,6 +116,7 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 		{
 			IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 			TMap<FString, TArray<UStaticMesh*>> FabByKind;
+			TMap<FString, TArray<TArray<FAssetData>>> CandidatesByKind;
 			for (const FString& Raw : FabLines)
 			{
 				const FString Line = Raw.TrimStartAndEnd();
@@ -140,35 +141,53 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 				F.ClassPaths.Add(UStaticMesh::StaticClass()->GetClassPathName());
 				TArray<FAssetData> Found;
 				Registry.GetAssets(F, Found);
-				// Load at most 16 variants per kind (picked at random, the same each run).
-				FRandomStream Pick(0xFAB);
+				// Name filter, and skip impostor cards and collision helpers that come with tree packs.
+				Found.RemoveAll([&Filter](const FAssetData& A)
+				{
+					const FString Name = A.AssetName.ToString();
+					return (!Filter.IsEmpty() && !Name.Contains(Filter)) || Name.Contains(TEXT("Billboard")) || Name.Contains(TEXT("Impostor")) || Name.Contains(TEXT("Imposter")) || Name.StartsWith(TEXT("UCX_"));
+				});
+				FRandomStream Pick(0xFAB + Folder.Len());
 				for (int32 I = Found.Num() - 1; I > 0; --I)
 				{
 					Found.Swap(I, Pick.RandRange(0, I));
 				}
-				int32 Added = 0;
-				for (const FAssetData& A : Found)
+				UE_LOG(LogSnowmanWorld, Log, TEXT("Fab %s: %d candidate meshes in %s"), *Kind, Found.Num(), *Folder);
+				CandidatesByKind.FindOrAdd(Kind).Add(MoveTemp(Found));
+			}
+			// At most 16 variants per kind, taken in turn from each of its folders
+			// (so a big folder can't crowd out the others), the same each run.
+			for (TPair<FString, TArray<TArray<FAssetData>>>& It : CandidatesByKind)
+			{
+				TArray<UStaticMesh*>& Out = FabByKind.FindOrAdd(It.Key);
+				TArray<int32> Next;
+				Next.SetNumZeroed(It.Value.Num());
+				bool bAny = true;
+				while (Out.Num() < 16 && bAny)
 				{
-					if (FabByKind.FindOrAdd(Kind).Num() >= 16)
+					bAny = false;
+					for (int32 L = 0; L < It.Value.Num() && Out.Num() < 16; ++L)
 					{
-						break;
-					}
-					const FString Name = A.AssetName.ToString();
-					// Skip impostor cards and collision helpers that come with tree packs.
-					if ((!Filter.IsEmpty() && !Name.Contains(Filter)) || Name.Contains(TEXT("Billboard")) || Name.Contains(TEXT("Impostor")) || Name.Contains(TEXT("Imposter")) || Name.StartsWith(TEXT("UCX_")))
-					{
-						continue;
-					}
-					if (UStaticMesh* Mesh = Cast<UStaticMesh>(A.GetAsset()))
-					{
-						if (Usable(Mesh, A.GetObjectPathString()))
+						while (Next[L] < It.Value[L].Num())
 						{
-							FabByKind.FindOrAdd(Kind).Add(Mesh);
-							++Added;
+							const FAssetData& A = It.Value[L][Next[L]++];
+							bAny = true;
+							if (UStaticMesh* Mesh = Cast<UStaticMesh>(A.GetAsset()))
+							{
+								if (Usable(Mesh, A.GetObjectPathString()))
+								{
+									Out.Add(Mesh);
+									break;
+								}
+							}
 						}
 					}
 				}
-				UE_LOG(LogSnowmanWorld, Log, TEXT("Fab %s: %d meshes from %s"), *Kind, Added, *Folder);
+				UE_LOG(LogSnowmanWorld, Log, TEXT("Fab %s: %d meshes from %d folders"), *It.Key, Out.Num(), It.Value.Num());
+				if (Out.Num() == 0)
+				{
+					FabByKind.Remove(It.Key);
+				}
 			}
 			for (TPair<FString, TArray<UStaticMesh*>>& It : FabByKind)
 			{
