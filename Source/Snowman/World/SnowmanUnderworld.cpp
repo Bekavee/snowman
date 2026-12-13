@@ -75,6 +75,8 @@ ASnowmanUnderworld::ASnowmanUnderworld()
 	Pillars->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	Pillars->SetCollisionProfileName(TEXT("BlockAll"));
 	BrazierFlames = MakeISM(this, Mesh, TEXT("BrazierFlames"), Cone.Object, false);
+	CreatureBody = MakeISM(this, Mesh, TEXT("CreatureBody"), Sphere.Object, false);
+	CreatureGlow = MakeISM(this, Mesh, TEXT("CreatureGlow"), Sphere.Object, false);
 	Lake = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Lake"));
 	Lake->SetupAttachment(Mesh);
 	Lake->SetStaticMesh(Plane.Object);
@@ -108,8 +110,10 @@ void ASnowmanUnderworld::Build(const terrain::Generator& Gen, const terrain::Cav
 	// Every mesh section exists now (each new section re-cooks all collision so far).
 	CookCollision();
 	PlaceRocksAndSpikes(Gen, Cave);
+	FindLavaEdges(Cave);
 	PlaceGeysers(Cave);
 	PlaceBraziers(Cave);
+	PlaceLavaCreatures(Cave);
 	PlacePortals(Gen, Cave);
 
 	// The castle on the far side, in view from the arrival point.
@@ -274,7 +278,7 @@ void ASnowmanUnderworld::BuildCavern(const terrain::Generator& Gen, const terrai
 						if (bCeil)
 						{
 							// Soot-black basalt with smouldering ember veins.
-							C = Col(0.06f, 0.045f, 0.04f);
+							C = Col(0.10f, 0.07f, 0.06f);
 							if (Gen.Fbm(WX / 9.0 + 900.0, WY / 9.0, 2) > 0.45)
 							{
 								C = Col(1.0f, 0.25f, 0.04f, 0.5f);
@@ -283,11 +287,11 @@ void ASnowmanUnderworld::BuildCavern(const terrain::Generator& Gen, const terrai
 						else
 						{
 							// Obsidian and ash, split by glowing cracks, hot crust by the lava.
-							C = Col(0.07f, 0.045f, 0.04f);
+							C = Col(0.14f, 0.09f, 0.075f);
 							const double Ash = Gen.Fbm(WX / 70.0 + 400.0, WY / 70.0 - 200.0, 3);
 							if (Ash > 0.1)
 							{
-								C = Mix(C, Col(0.20f, 0.17f, 0.15f), static_cast<float>((Ash - 0.1) * 4.0));
+								C = Mix(C, Col(0.30f, 0.25f, 0.22f), static_cast<float>((Ash - 0.1) * 4.0));
 							}
 							const double Crack = FMath::Abs(Gen.Fbm(WX / 55.0 - 610.0, WY / 55.0 + 130.0, 3));
 							if (Crack < 0.03)
@@ -296,12 +300,13 @@ void ASnowmanUnderworld::BuildCavern(const terrain::Generator& Gen, const terrai
 							}
 							if (Cave.OnCauseway(WX, WY, -4.0))
 							{
-								C = Col(0.13f, 0.11f, 0.10f); // worn black flagstones
+								C = Col(0.22f, 0.19f, 0.17f); // worn dark flagstones
 							}
 							const double AboveLava = Z - CaveLayout::LavaLevel;
-							if (AboveLava < 5.0)
+							if (AboveLava < 8.0)
 							{
-								C = Mix(Col(1.0f, 0.3f, 0.04f, 0.9f), C, static_cast<float>(FMath::Max(AboveLava, 0.0) / 5.0));
+								// Rock by the lava is lit orange and its crust glows.
+								C = Mix(Col(1.0f, 0.3f, 0.04f, 0.9f), Mix(C, Col(0.6f, 0.22f, 0.08f, 0.15f), 0.6f), static_cast<float>(FMath::Max(AboveLava, 0.0) / 8.0));
 							}
 						}
 						Colors.Add(C);
@@ -468,7 +473,7 @@ void ASnowmanUnderworld::PlaceRocksAndSpikes(const terrain::Generator& Gen, cons
 	if (UMaterialInterface* RockM = snowman_underworld::RockMaterial())
 	{
 		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(RockM, this);
-		MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.025f, 0.018f, 0.016f));
+		MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.09f, 0.055f, 0.045f));
 		Spires->SetMaterial(0, MID);
 	}
 
@@ -604,7 +609,7 @@ void ASnowmanUnderworld::PlaceBraziers(const terrain::CaveLayout& Cave)
 	if (UMaterialInterface* RockM = snowman_underworld::RockMaterial())
 	{
 		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(RockM, this);
-		MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.03f, 0.022f, 0.02f));
+		MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.1f, 0.07f, 0.06f));
 		Pillars->SetMaterial(0, MID);
 	}
 	if (UMaterialInterface* GM = snowman_underworld::GlowSolidMaterial())
@@ -725,6 +730,314 @@ void ASnowmanUnderworld::SpawnDemons(const terrain::CaveLayout& Cave)
 	UE_LOG(LogSnowmanWorld, Log, TEXT("Underworld: %d demon encounters"), Spawned);
 }
 
+void ASnowmanUnderworld::FindLavaEdges(const terrain::CaveLayout& Cave)
+{
+	// Lava cells (20 m grid) that touch dry rock, thinned to one per 40 m.
+	constexpr double Cell = 20.0;
+	const int32 N = static_cast<int32>(2.0 * CaveLayout::HalfSize / Cell);
+	const double X0 = Cave.CenterX - CaveLayout::HalfSize, Y0 = Cave.CenterY - CaveLayout::HalfSize;
+	TArray<double> Hs;
+	Hs.SetNumUninitialized(N * N);
+	for (int32 Y = 0; Y < N; ++Y)
+	{
+		for (int32 X = 0; X < N; ++X)
+		{
+			Hs[Y * N + X] = Cave.CavernFloor(X0 + X * Cell, Y0 + Y * Cell);
+		}
+	}
+	TSet<int64> Taken;
+	for (int32 Y = 1; Y + 1 < N; ++Y)
+	{
+		for (int32 X = 1; X + 1 < N; ++X)
+		{
+			if (Hs[Y * N + X] >= CaveLayout::LavaLevel)
+			{
+				continue;
+			}
+			int32 DryX = -1, DryY = -1;
+			for (const FIntPoint& D : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) })
+			{
+				if (Hs[(Y + D.Y) * N + X + D.X] > CaveLayout::LavaLevel + 1.0)
+				{
+					DryX = X + D.X;
+					DryY = Y + D.Y;
+				}
+			}
+			if (DryX < 0)
+			{
+				continue;
+			}
+			const int64 Key = (int64(X / 2) << 32) | int64(Y / 2);
+			if (Taken.Contains(Key))
+			{
+				continue;
+			}
+			Taken.Add(Key);
+			LavaEdges.Add(FVector(X0 + X * Cell, Y0 + Y * Cell, CaveLayout::LavaLevel + 5.0) * UU);
+			ShorePoints.Add(FVector(X0 + DryX * Cell, Y0 + DryY * Cell, Hs[DryY * N + DryX]));
+		}
+	}
+	// The causeway edges glow too (it crosses lava all the way).
+	for (double X = Cave.ArrivalX() + 60.0; X < Cave.CastleX() - CaveLayout::MoatInner; X += 45.0)
+	{
+		for (int32 E = -1; E <= 1; E += 2)
+		{
+			const double Y = Cave.ArrivalY() + Cave.CausewayBend(X) + E * (CaveLayout::CauseHalfW + 18.0);
+			if (Cave.CavernFloor(X, Y) < CaveLayout::LavaLevel)
+			{
+				LavaEdges.Add(FVector(X, Y, CaveLayout::LavaLevel + 5.0) * UU);
+			}
+		}
+	}
+	// The pool of lights that follows the camera.
+	for (int32 I = 0; I < 72; ++I)
+	{
+		UPointLightComponent* L = AddLight(FVector(Cave.CenterX, Cave.CenterY, CaveLayout::FloorBase), FLinearColor(1.f, 0.38f, 0.07f), 2000.f, 45.f);
+		L->SetVisibility(false);
+		LavaPool.Add(L);
+	}
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Underworld: %d lava edge points"), LavaEdges.Num());
+}
+
+void ASnowmanUnderworld::UpdateLavaLights(const FVector& Cam)
+{
+	// Move the pool to the lava edges nearest the camera.
+	TArray<TPair<double, int32>> Near;
+	Near.Reserve(LavaEdges.Num());
+	const double MaxD2 = FMath::Square(900.0 * UU);
+	for (int32 I = 0; I < LavaEdges.Num(); ++I)
+	{
+		const double D2 = FVector::DistSquared2D(LavaEdges[I], Cam);
+		if (D2 < MaxD2)
+		{
+			Near.Add({ D2, I });
+		}
+	}
+	Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+	for (int32 I = 0; I < LavaPool.Num(); ++I)
+	{
+		UPointLightComponent* L = LavaPool[I];
+		if (!L)
+		{
+			continue;
+		}
+		if (I < Near.Num())
+		{
+			L->SetWorldLocation(LavaEdges[Near[I].Value]);
+			L->SetVisibility(true);
+		}
+		else
+		{
+			L->SetVisibility(false);
+		}
+	}
+}
+
+void ASnowmanUnderworld::PlaceLavaCreatures(const terrain::CaveLayout& Cave)
+{
+	if (UMaterialInterface* RockM = snowman_underworld::RockMaterial())
+	{
+		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(RockM, this);
+		MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.07f, 0.03f, 0.02f)); // cooled crust
+		CreatureBody->SetMaterial(0, MID);
+	}
+	if (UMaterialInterface* LM = snowman_underworld::LavaMaterial())
+	{
+		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(LM, this);
+		MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(5.f, 1.4f, 0.12f));
+		CreatureGlow->SetMaterial(0, MID);
+	}
+	FRandomStream Rng(8086);
+	auto Deep = [&Cave](double X, double Y) { return Cave.CavernFloor(X, Y) < CaveLayout::LavaLevel - 2.0; };
+	// Lava serpents: they leap out of lava pools and rivers in long arcs.
+	const double Span = CaveLayout::HalfSize - 200.0;
+	for (int32 Try = 0; Try < 6000 && Creatures.Num() < 18; ++Try)
+	{
+		double X, Y;
+		if (Creatures.Num() < 4)
+		{
+			// A few right beside the causeway so you see them on the walk in.
+			X = Rng.FRandRange(Cave.ArrivalX() + 200.0, Cave.CastleX() - CaveLayout::CastleR);
+			Y = Cave.ArrivalY() + Cave.CausewayBend(X) + Rng.FRandRange(45.f, 160.f) * (Rng.FRand() < 0.5f ? -1.0 : 1.0);
+		}
+		else
+		{
+			X = Cave.CenterX + Rng.FRandRange(-Span, Span);
+			Y = Cave.CenterY + Rng.FRandRange(-Span, Span);
+		}
+		const float Ang = Rng.FRandRange(0.f, 6.2831853f);
+		const FVector Dir(FMath::Cos(Ang), FMath::Sin(Ang), 0.0);
+		const float Length = Rng.FRandRange(35.f, 70.f);
+		if (!Deep(X, Y) || !Deep(X + Dir.X * Length * 0.5, Y + Dir.Y * Length * 0.5) || !Deep(X - Dir.X * Length * 0.5, Y - Dir.Y * Length * 0.5)
+			|| Cave.OnCauseway(X, Y, 15.0))
+		{
+			continue;
+		}
+		FCreature C;
+		C.Center = FVector(X, Y, CaveLayout::LavaLevel) * UU;
+		C.Dir = Dir;
+		C.Length = Length;
+		C.Arc = Length * Rng.FRandRange(0.25f, 0.45f);
+		C.Period = Rng.FRandRange(9.f, 18.f);
+		C.Offset = Rng.FRandRange(0.f, 18.f);
+		C.Size = Length * Rng.FRandRange(0.06f, 0.09f);
+		C.Segs = 20;
+		Creatures.Add(C);
+	}
+	// The leviathan: a colossal serpent forever circling the castle moat,
+	// its back humps breaking the lava.
+	{
+		FCreature C;
+		C.bLeviathan = true;
+		C.Center = FVector(Cave.CastleX(), Cave.CastleY(), CaveLayout::LavaLevel) * UU;
+		C.Radius = (CaveLayout::MoatInner + CaveLayout::MoatOuter) * 0.5;
+		C.Size = 9.f;
+		C.Segs = 70;
+		C.Period = static_cast<float>(2.0 * PI * C.Radius / 9.0); // swims at 9 m/s
+		Creatures.Add(C);
+	}
+	for (FCreature& C : Creatures)
+	{
+		C.FirstBody = BodyTransforms.Num();
+		C.FirstGlow = GlowTransforms.Num();
+		BodyTransforms.AddDefaulted(C.Segs);
+		GlowTransforms.AddDefaulted(2 + C.Segs / 2); // two eyes + spine embers
+		C.Light = AddLight(FVector(C.Center / UU), FLinearColor(1.f, 0.4f, 0.08f), C.bLeviathan ? 2500.f : 900.f, C.bLeviathan ? 160.f : 90.f);
+	}
+	for (FTransform& T : BodyTransforms) { T.SetScale3D(FVector::ZeroVector); }
+	for (FTransform& T : GlowTransforms) { T.SetScale3D(FVector::ZeroVector); }
+	CreatureBody->AddInstances(BodyTransforms, false, true);
+	CreatureGlow->AddInstances(GlowTransforms, false, true);
+
+	// Magma wyrm fights on lava shores (hard).
+	int32 Wyrms = 0;
+	for (int32 Try = 0; Try < 400 && Wyrms < 6 && ShorePoints.Num() > 0; ++Try)
+	{
+		const FVector P = ShorePoints[Rng.RandRange(0, ShorePoints.Num() - 1)];
+		if (Cave.OnCauseway(P.X, P.Y, 40.0) || FVector2D::Distance(FVector2D(P), FVector2D(Cave.ArrivalX(), Cave.ArrivalY())) < 250.0
+			|| FVector2D::Distance(FVector2D(P), FVector2D(Cave.CastleX(), Cave.CastleY())) < CaveLayout::MoatOuter + 60.0
+			|| Cave.CavernCeiling(P.X, P.Y) - P.Z < 40.0)
+		{
+			continue;
+		}
+		const FTransform T(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f), FVector(P.X, P.Y, P.Z + 1.0) * UU);
+		if (AEncounterActor* E = GetWorld()->SpawnActorDeferred<AEncounterActor>(AEncounterActor::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+		{
+			E->Theme = AEncounterActor::ETheme::Demon;
+			E->Tags.Add(TEXT("LavaWyrm"));
+			E->FinishSpawning(T);
+			++Wyrms;
+		}
+	}
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Underworld: %d lava serpents, 1 leviathan, %d magma wyrm fights"), Creatures.Num() - 1, Wyrms);
+}
+
+void ASnowmanUnderworld::UpdateLavaCreatures()
+{
+	const FVector Up = FVector::UpVector;
+	for (int32 CI = 0; CI < Creatures.Num(); ++CI)
+	{
+		const FCreature& C = Creatures[CI];
+		// Each segment: position, heading, thickness, and whether it shows.
+		auto Hide = [&](int32 Seg) { BodyTransforms[C.FirstBody + Seg].SetScale3D(FVector::ZeroVector); };
+		FVector HeadPos = FVector::ZeroVector, HeadFwd = FVector::ForwardVector;
+		float HeadSize = 0.f;
+		bool bHeadOut = false;
+		TArray<FVector, TInlineAllocator<80>> Pos;
+		Pos.SetNum(C.Segs);
+		TArray<bool, TInlineAllocator<80>> Shown;
+		Shown.Init(false, C.Segs);
+		if (C.bLeviathan)
+		{
+			const float Phase = static_cast<float>(2.0 * PI * (Clock / C.Period));
+			for (int32 S = 0; S < C.Segs; ++S)
+			{
+				const float A = Phase - S * 0.022f;
+				const float Wave = FMath::Sin(Clock * 1.3f - S * 0.32f);
+				const FVector P = C.Center + FVector(FMath::Cos(A) * C.Radius, FMath::Sin(A) * C.Radius, Wave * 4.5f - 2.f) * UU;
+				Pos[S] = P;
+				Shown[S] = P.Z > C.Center.Z - C.Size * 0.6f * UU;
+			}
+		}
+		else
+		{
+			const float T = FMath::Fmod(Clock + C.Offset, C.Period);
+			constexpr float LeapSeconds = 5.f;
+			const float Head = T / LeapSeconds * 1.6f; // head runs ahead, tail follows
+			for (int32 S = 0; S < C.Segs; ++S)
+			{
+				const float U = Head - S * (0.6f / C.Segs);
+				if (U < 0.f || U > 1.f || T > LeapSeconds * 1.2f)
+				{
+					Pos[S] = C.Center;
+					continue;
+				}
+				Pos[S] = C.Center + (C.Dir * (U - 0.5f) * C.Length + Up * (FMath::Sin(static_cast<float>(PI) * U) * C.Arc - 1.f)) * UU;
+				Shown[S] = true;
+			}
+		}
+		for (int32 S = 0; S < C.Segs; ++S)
+		{
+			if (!Shown[S])
+			{
+				Hide(S);
+				continue;
+			}
+			const FVector Next = S > 0 ? Pos[S - 1] : (S + 1 < C.Segs ? Pos[S] * 2.0 - Pos[S + 1] : Pos[S] + FVector::ForwardVector);
+			const FVector Fwd = (Next - Pos[S]).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+			// Thick behind the head, tapering to the tail.
+			const float Taper = S == 0 ? 1.15f : FMath::Lerp(1.f, 0.35f, float(S) / C.Segs);
+			const float Sz = C.Size * Taper;
+			BodyTransforms[C.FirstBody + S] = FTransform(Fwd.Rotation(), Pos[S], FVector(Sz * 1.5f, Sz, Sz * 0.9f));
+			if (S == 0)
+			{
+				HeadPos = Pos[S];
+				HeadFwd = Fwd;
+				HeadSize = Sz;
+				bHeadOut = true;
+			}
+		}
+		// Glowing eyes on the head, ember spines along the back.
+		const FVector Right = FVector::CrossProduct(Up, HeadFwd).GetSafeNormal();
+		for (int32 E = 0; E < 2; ++E)
+		{
+			FTransform& G = GlowTransforms[C.FirstGlow + E];
+			if (!bHeadOut)
+			{
+				G.SetScale3D(FVector::ZeroVector);
+				continue;
+			}
+			const FVector At = HeadPos + (HeadFwd * 0.55f + Right * (E ? 0.35f : -0.35f) + Up * 0.3f) * HeadSize * UU;
+			G = FTransform(FRotator::ZeroRotator, At, FVector(HeadSize * 0.18f));
+		}
+		for (int32 K = 0; K < C.Segs / 2; ++K)
+		{
+			const int32 S = 1 + K * 2;
+			FTransform& G = GlowTransforms[C.FirstGlow + 2 + K];
+			if (S >= C.Segs || !Shown[S])
+			{
+				G.SetScale3D(FVector::ZeroVector);
+				continue;
+			}
+			const FVector Sc = BodyTransforms[C.FirstBody + S].GetScale3D();
+			G = FTransform(FRotator::ZeroRotator, Pos[S] + Up * Sc.Z * 0.45f * UU, FVector(Sc.Y * 0.28f, Sc.Y * 0.28f, Sc.Y * 0.45f));
+		}
+		if (C.Light)
+		{
+			C.Light->SetVisibility(bHeadOut);
+			if (bHeadOut)
+			{
+				C.Light->SetWorldLocation(HeadPos + Up * HeadSize * 2.f * UU);
+			}
+		}
+	}
+	if (BodyTransforms.Num() > 0)
+	{
+		CreatureBody->BatchUpdateInstancesTransforms(0, BodyTransforms, true, true, true);
+		CreatureGlow->BatchUpdateInstancesTransforms(0, GlowTransforms, true, true, true);
+	}
+}
+
 void ASnowmanUnderworld::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -746,6 +1059,13 @@ void ASnowmanUnderworld::Tick(float DeltaSeconds)
 		return;
 	}
 	bBlobsHidden = false;
+	PoolTimer -= DeltaSeconds;
+	if (PoolTimer <= 0.f)
+	{
+		PoolTimer = 0.3f;
+		UpdateLavaLights(PC->PlayerCameraManager->GetCameraLocation());
+	}
+	UpdateLavaCreatures();
 
 	// Lava geysers: every so often a vent erupts and throws molten blobs high
 	// into the air that arc back down.
@@ -768,7 +1088,7 @@ void ASnowmanUnderworld::Tick(float DeltaSeconds)
 				Out.SetScale3D(FVector::ZeroVector);
 				continue;
 			}
-			const float Ang = 2.f * PI * Hash(Seed + 7, CycleIndex);
+			const float Ang = 6.2831853f * Hash(Seed + 7, CycleIndex);
 			const float Side = G.Power * 0.16f * Hash(Seed + 13, CycleIndex);
 			const FVector P = G.Base + FVector(FMath::Cos(Ang) * Side * Age, FMath::Sin(Ang) * Side * Age, Up * Age - 0.5f * Gravity * Age * Age) * UU;
 			const float Size = (1.2f + 2.4f * Hash(Seed + 21, CycleIndex)) * (1.f - 0.5f * Age / Flight);
