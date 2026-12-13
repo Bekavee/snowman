@@ -496,13 +496,41 @@ void ASnowmanWorldGameMode::Tick(float DeltaSeconds)
 	{
 		bFlying = !bFlying;
 		Move->SetMovementMode(bFlying ? MOVE_Flying : MOVE_Falling);
-		Move->BrakingDecelerationFlying = 4000.f;
+		FParse::Value(FCommandLine::Get(), TEXT("FlyScale="), FlyScale);
+		FlyScale = FMath::Clamp(FlyScale, 1.f, 200.f);
+		Move->BrakingDecelerationFlying = 4000.f * FlyScale;
+		bWasAboveGround = true;
+		if (!bFlying) { Move->MaxAcceleration = 2048.f; Move->Velocity = FVector::ZeroVector; }
 	}
 	if (bFlying)
 	{
 		const bool bFast = PC->IsInputKeyDown(EKeys::LeftShift);
-		Move->MaxFlySpeed = bFast ? 12000.f : 4000.f;
-		Move->MaxAcceleration = bFast ? 20000.f : 8000.f;
+		// 100x fly speed (about 4 km/s, Shift 12 km/s). The whole world is
+		// built at start (no streaming), so the only risks are flying through
+		// the ground between frames and off the edge; both are caught below.
+		Move->MaxFlySpeed = (bFast ? 12000.f : 4000.f) * FlyScale;
+		Move->MaxAcceleration = (bFast ? 20000.f : 8000.f) * FlyScale;
+		FVector P = Hero->GetActorLocation();
+		const float Half = Terrain->GetGenerator() ? float(Terrain->GetGenerator()->GetParams().SizeMeters * 50.0) - 2000.f : 400000.f;
+		bool bMoved = false;
+		if (FMath::Abs(P.X) > Half || FMath::Abs(P.Y) > Half)
+		{
+			P.X = FMath::Clamp(P.X, -Half, Half);
+			P.Y = FMath::Clamp(P.Y, -Half, Half);
+			bMoved = true;
+		}
+		const float Ground = Terrain->GroundZ(P.X, P.Y);
+		const bool bAbove = P.Z > Ground - 50.f;
+		if (bWasAboveGround && !bAbove)
+		{
+			P.Z = Ground + 300.f;   // tunneled into a hill: pop back on top
+			bMoved = true;
+		}
+		if (bMoved)
+		{
+			Hero->SetActorLocation(P, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		bWasAboveGround = P.Z > Ground - 50.f;
 		float Up = 0.f;
 		Up += PC->IsInputKeyDown(EKeys::SpaceBar) ? 1.f : 0.f;
 		Up -= PC->IsInputKeyDown(EKeys::LeftControl) ? 1.f : 0.f;
