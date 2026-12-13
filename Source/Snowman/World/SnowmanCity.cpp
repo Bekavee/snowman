@@ -2,6 +2,7 @@
 
 #include "SnowmanTerrain.h"
 #include "SnowmanWeather.h"
+#include "SnowmanTownsfolk.h"
 #include "TerrainGen.h"
 #include "WorldMaterials.h"
 #include "WorldTextures.h"
@@ -224,6 +225,8 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		BoxP(ECitySurface::Iron, P, 0.2, 2.8, 0.2, Yaw, TopZ, ECityKind::Detail);
 	};
 
+	// Where shopkeepers stand (spawned at the end).
+	TArray<snowman_town::FFolkSpot> StallFolk, ShopFolk;
 	// Areas that ordinary houses keep out of (xy cm, radius cm).
 	TArray<TPair<FVector, double>> Keepouts;
 	auto KeepOut = [&Keepouts](const FVector& P, double RM) { Keepouts.Add({ P, RM * 100.0 }); };
@@ -622,6 +625,12 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 					BoxP(ECitySurface::Timber, Local(O, Yaw, LX + ((C & 1) ? 1.8 : -1.8), LY + ((C & 2) ? 1.3 : -1.3)), 0.22, 0.22, 2.9, Yaw, Z - 30.0, ECityKind::Detail);
 				}
 				BoxP(ECitySurface::Wood, Local(O, Yaw, LX, LY + Face * 0.9), 3.4, 1.0, 1.05, Yaw, Z - 20.0);
+				if ((IX + IY) % 2 == 0)
+				{
+					// The stall keeper stands behind the counter, facing the avenue.
+					const FVector KeeperAt = Local(O, Yaw, LX + 0.6, LY - Face * 0.3);
+					StallFolk.Add({ FVector(KeeperAt.X, KeeperAt.Y, Grd(KeeperAt)), static_cast<float>(Yaw + (Face > 0.0 ? 90.0 : -90.0)), snowman_town::EFolk::StallKeeper });
+				}
 				Put(ECityShape::Cube, Cloths[Rng.RandRange(0, 2)], P + FVector(0, 0, Z + 280.0), FRotator(0.0, Yaw, 10.0 * Face), FVector(4.2, 3.4, 0.12), ECityKind::Loose);
 				for (int32 K = 0; K < 3; ++K)
 				{
@@ -808,7 +817,14 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 					}
 					const bool bShop = bAvenue || bFacesSquare || Rng.FRand() < 0.15f;
 					const int32 Floors = bStoneTown ? Rng.RandRange(3, 4) : Rng.RandRange(2, 3);
-					House(P, RunYaw + Rng.FRandRange(-1.f, 1.f), W - 0.2, D, Floors, StreetSide, bStoneTown, bShop);
+					const double HouseYaw = RunYaw + Rng.FRandRange(-1.f, 1.f);
+					House(P, HouseYaw, W - 0.2, D, Floors, StreetSide, bStoneTown, bShop);
+					if (bShop && (bFacesSquare || bAvenue))
+					{
+						// The shopkeeper waits beside the door (the door is at -0.3 W), facing the street.
+						const FVector KeeperAt = Local(P, HouseYaw, -(W - 0.2) * 0.3 + 1.5, StreetSide * (D * 0.5 + 1.3));
+						ShopFolk.Add({ FVector(KeeperAt.X, KeeperAt.Y, Grd(KeeperAt)), static_cast<float>(HouseYaw + (StreetSide > 0.0 ? 90.0 : -90.0)), snowman_town::EFolk::Shopkeeper });
+					}
 					++Houses;
 					Shops += bShop ? 1 : 0;
 				}
@@ -928,6 +944,17 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		UE_LOG(LogSnowmanWorld, Log, TEXT("City lanterns: %d, %d with lights (%.0f cd)"), NumLanterns, LanternLights.Num(), LanternCd);
 	}
 	LastNight = -1.f; // the next tick sets every glow and light for the time of day
+
+	// Shopkeepers: every other market stall, and up to 16 shops spread around the
+	// palace square and the avenues (each is a full character, so keep the count modest).
+	TArray<snowman_town::FFolkSpot> Folk = StallFolk;
+	constexpr int32 MaxShopFolk = 16;
+	const int32 NumShopFolk = FMath::Min(MaxShopFolk, ShopFolk.Num());
+	for (int32 I = 0; I < NumShopFolk; ++I)
+	{
+		Folk.Add(ShopFolk[(I * ShopFolk.Num()) / NumShopFolk]);
+	}
+	snowman_town::SpawnFolk(GetWorld(), Folk, 1701);
 
 	// ---- Make the instanced meshes ------------------------------------------------------------
 	for (TPair<int32, TArray<FTransform>>& It : Pieces)
