@@ -30,7 +30,6 @@
 #include "UnrealClient.h"
 #include "Misc/Paths.h"
 #include "InteractionSystem.h"
-#include "SnowmanCompanion.h"
 #include "EngineUtils.h"
 
 ASnowmanPlayerController::ASnowmanPlayerController()
@@ -839,13 +838,6 @@ void ASnowmanPlayerController::SpawnFirstEncounter()
 	if (!MyPawn)
 	{
 		return;
-	}
-	// The player's little minion companion (one per game).
-	if (!TActorIterator<ASnowmanCompanion>(GetWorld()))
-	{
-		FActorSpawnParameters CP;
-		CP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		GetWorld()->SpawnActor<ASnowmanCompanion>(MyPawn->GetActorLocation() - MyPawn->GetActorForwardVector() * 200.f, FRotator::ZeroRotator, CP);
 	}
 	// A small camp with chests, loot and trainers to try the interact key on.
 	if (Interactor.IsValid())
