@@ -222,7 +222,7 @@ void ASnowmanFloatingIsland::BuildWaterfall(const terrain::Generator& Gen, const
 	// White water at the lip, spray and mist where it lands.
 	for (int32 I = 0; I < 6; ++I)
 	{
-		Foam->AddInstance(FTransform(FRotator::ZeroRotator, Top + FVector(FMath::Sin(I) * 400.0, FMath::Cos(I) * 400.0, -150.0 - I * 80.0), FVector(9.0, 9.0, 5.0)), true);
+		Foam->AddInstance(FTransform(FRotator::ZeroRotator, Top + FVector(FMath::Sin(double(I)) * 400.0, FMath::Cos(double(I)) * 400.0, -150.0 - I * 80.0), FVector(9.0, 9.0, 5.0)), true);
 	}
 	for (int32 I = 0; I < 8; ++I)
 	{

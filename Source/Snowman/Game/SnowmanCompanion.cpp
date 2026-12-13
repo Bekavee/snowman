@@ -14,7 +14,7 @@ namespace
 {
 const TCHAR* MinionMesh = TEXT("/Game/ParagonMinions/Characters/Minions/Dusk_Minions/Meshes/Minion_Lane_Ranged_Dusk.Minion_Lane_Ranged_Dusk");
 const TCHAR* MinionAnims = TEXT("/Game/ParagonMinions/Characters/Minions/Down_Minions/Animations/Ranged");
-constexpr float Size = 0.55f;          // about knee to hip height on the player
+constexpr float MinionScale = 0.55f;          // about knee to hip height on the player
 constexpr float MeshYaw = -90.f;       // Paragon meshes face +Y
 
 // Best idle and run clip in the minion's anim folder, by name.
@@ -62,7 +62,7 @@ void ASnowmanCompanion::BeginPlay()
 		SetActorHiddenInGame(true);
 		return;
 	}
-	Body->SetWorldScale3D(FVector(Size));
+	Body->SetWorldScale3D(FVector(MinionScale));
 	Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 	UAnimationAsset* I = nullptr;
 	UAnimationAsset* R = nullptr;

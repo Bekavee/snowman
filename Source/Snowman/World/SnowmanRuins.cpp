@@ -98,7 +98,7 @@ void ASnowmanRuins::Build(const ASnowmanTerrain& Terrain)
 	auto ToWorld = [&](double LX, double LY) { return FVector2D(C.X + LX * Cs - LY * Sn, C.Y + LX * Sn + LY * Cs); };
 	// On the floating island the ground is the island's own mesh, found by a trace.
 	bool bOnIsland = false;
-	auto GroundCm = [&](double WX, double WY)
+	auto GroundCm = [&](double WX, double WY) -> FVector
 	{
 		if (bOnIsland)
 		{

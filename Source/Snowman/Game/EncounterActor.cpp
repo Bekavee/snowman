@@ -290,9 +290,9 @@ void AEncounterActor::SetCreatureLook(const USkeletalMeshComponent* From, float 
 	// Shape add-ons under the body (lizards and shrines are built from these;
 	// leprechaun hats, island monster auras), frozen in their current pose.
 	LookParts.Reset();
-	TArray<USceneComponent*> Children;
-	From->GetChildrenComponents(true, Children);
-	for (USceneComponent* C : Children)
+	TArray<USceneComponent*> Attached;
+	From->GetChildrenComponents(true, Attached);
+	for (USceneComponent* C : Attached)
 	{
 		const UStaticMeshComponent* SM = Cast<UStaticMeshComponent>(C);
 		if (!SM || !SM->GetStaticMesh() || !SM->IsVisible())
