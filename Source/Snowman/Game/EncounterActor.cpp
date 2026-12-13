@@ -276,6 +276,18 @@ void AEncounterActor::BeginPlay()
 
 	Aggro->OnComponentBeginOverlap.AddDynamic(this, &AEncounterActor::OnRingOverlap);
 	Aggro->OnComponentEndOverlap.AddDynamic(this, &AEncounterActor::OnRingEndOverlap);
+	// The nameplate over the pair shows who you'll actually fight (the same
+	// names the duel uses), not the old placeholder pair.
+	if (Label)
+	{
+		const TArray<SnowmanDuel::Combatant> Foes = MakeEnemies();
+		FString Names;
+		for (const SnowmanDuel::Combatant& F : Foes)
+		{
+			Names += (Names.IsEmpty() ? TEXT("") : TEXT(" + ")) + FString(UTF8_TO_TCHAR(F.Name.c_str()));
+		}
+		Label->SetText(FText::FromString(Names));
+	}
 	// The circle stays hidden until a duel starts here.
 	CircleGlow = 0.f;
 	CircleTarget = 0.f;
@@ -750,7 +762,7 @@ void AEncounterActor::SetDueling(bool bOn)
 	if (FillLight) FillLight->SetIntensity(bOn ? 700.f * Dark : 0.f);
 	for (UPointLightComponent* Glow : { BruteGlow.Get(), CallerGlow.Get() })
 	{
-		if (Glow) { Glow->SetIntensity(bOn ? FMath::Lerp(800.f, 2000.f, Dark) : 2500.f); Glow->SetAttenuationRadius(bOn ? 450.f : 260.f); }
+		if (Glow) { Glow->SetIntensity(bOn ? FMath::Lerp(200.f, 1600.f, Dark) : 2500.f); Glow->SetAttenuationRadius(bOn ? 450.f : 260.f); }
 	}
 }
 

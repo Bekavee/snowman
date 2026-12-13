@@ -50,6 +50,7 @@ private:
 	TObjectPtr<ASnowmanTerrain> Terrain;
 
 	bool bFlying = false;
+	TWeakObjectPtr<AActor> CaveBeacon;   // hidden within 250 m and during duels
 	float FlyScale = 3.f;          // Branden: fly 3x the original; -FlyScale=N to tune
 	float PlacedTime = -1.f;
 };

@@ -184,6 +184,7 @@ void ASnowmanWorldGameMode::SetupNavigation()
 		if (UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")))
 		{
 			AActor* Beacon = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform(Mouth));
+			CaveBeacon = Beacon;
 			UStaticMeshComponent* Beam = NewObject<UStaticMeshComponent>(Beacon);
 			Beacon->SetRootComponent(Beam);
 			Beam->SetStaticMesh(Cylinder);
@@ -488,6 +489,13 @@ void ASnowmanWorldGameMode::Tick(float DeltaSeconds)
 	const ASnowmanPlayerController* SPC = Cast<ASnowmanPlayerController>(PC);
 	const bool bBusy = PC->bShowMouseCursor || (SPC && SPC->IsInDuel());
 	UpdateNavigation(PC, bBusy);
+	// The cave beam is for finding the cave from afar; up close (or in a duel)
+	// it's just a white wall in your face.
+	if (AActor* Beacon = CaveBeacon.Get())
+	{
+		const float Near = FVector::Dist2D(Hero->GetActorLocation(), Beacon->GetActorLocation());
+		Beacon->SetActorHiddenInGame(bBusy || Near < 25000.f);
+	}
 	if (bBusy)
 	{
 		return;
