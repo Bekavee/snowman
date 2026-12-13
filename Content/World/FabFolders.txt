@@ -1,0 +1,28 @@
+# Fab packs from Branden's library (see Tools/FabFolders.example.txt).
+# kind      folder                                          [name filter]
+# Main grass, whole map (Project Nature foliage collection)
+grass     /Game/PN_FoliageCollection/Meshes/grassMesh
+# Dead grass, Haunted Forest (Quixel dead shrubs)
+deadgrass /Game/Fab/DeadTrees/DeadShrubs
+# Green woods
+tree      /Game/KV_Foliage/Trees                         SM_LOW
+tree      /Game/HighPoly_Tree_Model/Meshes
+tree      /Game/Shrubs/Meshes                            SM_Tree
+tree      /Game/PN_coniferBushes_I/Meshes/Spruce
+tree      /Game/PN_coniferBushes_I/Meshes/Larch
+# Bushes
+bush      /Game/Shrubs/Meshes                            SM_Bush
+bush      /Game/PN_coniferBushes_I/Meshes/Pine
+# Dead trees, Haunted Forest
+deadtree  /Game/Fab/DeadTrees/Wraithwood
+deadtree  /Game/Fab/SnowTrees                            deadtree
+# Snow trees, Wyvern Peak and the snowy heights
+snowtree  /Game/Fab/SnowTrees
+# Rocks
+rock      /Game/Fab/Rocks
+# Logs, stumps, twigs
+debris    /Game/Fab/Trees/NordicLog
+debris    /Game/Fab/Trees/NordicSpruceTrunk
+debris    /Game/Fab/Trees/Stump
+debris    /Game/Fab/Trees/MossyTrunk
+debris    /Game/PN_coniferBushes_I/Meshes/Props

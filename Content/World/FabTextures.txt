@@ -1,0 +1,5 @@
+# Terrain textures from Branden's Fab library (see Tools/FabTextures.example.txt).
+# slot  texture                                                              avg brightness
+grass   /Game/PN_FoliageCollection/Textures/LandscapeTextures/ground_VII_albedo.ground_VII_albedo  0.227
+rock    /Game/Fab/Terrain/T_Rock20_Color.T_Rock20_Color                       0.080
+snow    /Game/Fab/Terrain/T_Snow07_Color.T_Snow07_Color                       0.530
