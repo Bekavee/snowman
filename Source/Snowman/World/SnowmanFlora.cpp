@@ -385,7 +385,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 	// Once the real CC0 models are imported (SnowmanScatter places them), the
 	// basic-shape trees and bushes in the plain wilds step back to a few.
 	const bool bRealModels = FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("World/PolyHaven/manifest.txt"));
-	const double WildsKeep = bRealModels ? 0.25 : 1.0;
+	const double WildsKeep = bRealModels ? 0.0 : 1.0; // real CC0 trees replace the cone trees
 	// Basic cone grass is the biggest instance count; real grass models replace most of it.
 	const double GrassKeep = bRealModels ? 0.35 : 1.0;
 	const double Half = P.SizeMeters * 0.5 - 250.0;
@@ -458,7 +458,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			}
 			const double Forest = FMath::SmoothStep(-0.2, 0.3, Gen->Fbm(JX / 650.0 + 12.0, JY / 650.0 - 4.0, 3));
 			const float Roll = Rng.FRand();
-			if (Rng.FRand() < 0.012f + 0.03f * FMath::SmoothStep(0.2, 0.6, Slope))
+			if (!bRealModels && Rng.FRand() < 0.012f + 0.03f * FMath::SmoothStep(0.2, 0.6, Slope))
 			{
 				Boulder(JX, JY, Rng.FRandRange(0.8f, 3.5f), H < 350.0 && Z.Haunted < 0.3 ? EFloraLook::MossRock : EFloraLook::Rock);
 			}
@@ -477,8 +477,8 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			}
 			if (Z.Bright > 0.45)
 			{
-				if (Roll < 0.035) { Broadleaf(JX, JY, EFloraLook::LeafBright); ++Trees; }
-				else if (Roll < 0.08) { Bush(JX, JY, EFloraLook::LeafBright); ++Bushes; }
+				if (!bRealModels && Roll < 0.035) { Broadleaf(JX, JY, EFloraLook::LeafBright); ++Trees; }
+				else if (!bRealModels && Roll < 0.08) { Bush(JX, JY, EFloraLook::LeafBright); ++Bushes; }
 				else if (Roll < 0.08 + 0.15 * GrassKeep) { GrassClump(JX, JY, EFloraLook::Grass); ++Grass; }
 				continue;
 			}
@@ -492,7 +492,7 @@ void ASnowmanFlora::Build(const ASnowmanTerrain& Terrain)
 			const double Alpine = FMath::SmoothStep(380.0, 620.0, H);
 			// The start area is a full, lush wood around the camp meadow.
 			const double Near = 1.0 - FMath::SmoothStep(250.0, 1100.0, FMath::Sqrt(JX * JX + JY * JY));
-			const double Keep = FMath::Lerp(WildsKeep, 1.0, Near), GKeep = FMath::Lerp(GrassKeep, 1.0, Near);
+			const double Keep = WildsKeep, GKeep = FMath::Lerp(GrassKeep, 1.0, Near);
 			const double Wood = FMath::Max(Forest, Near * 0.8);
 			const double TreeChance = (0.04 + Wood * 0.22) * (1.0 - Alpine * 0.7) * (Slope < 0.3 ? 1.0 : 0.3) * Keep;
 			if (Roll < TreeChance)

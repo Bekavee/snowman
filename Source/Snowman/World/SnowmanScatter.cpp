@@ -25,9 +25,9 @@ struct FKindRule
 };
 
 const FKindRule Rules[] = {
-	{ TEXT("tree"), 18.0, 14000, 80000.f, false },
-	{ TEXT("rock"), 34.0, 7000, 60000.f, true },
-	{ TEXT("bush"), 14.0, 12000, 9000.f, false },
+	{ TEXT("tree"), 14.0, 26000, 70000.f, false },
+	{ TEXT("rock"), 26.0, 11000, 50000.f, true },
+	{ TEXT("bush"), 10.0, 20000, 9000.f, false },
 	{ TEXT("debris"), 40.0, 2500, 25000.f, true },
 };
 } // namespace
@@ -136,7 +136,9 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 				double Chance = 0.0;
 				if (KindName == TEXT("tree"))
 				{
-					Chance = (H < 480.0 && Slope < 0.3) ? FMath::Max(Forest * 0.7, Near * 0.6) * (1.0 - FMath::SmoothStep(380.0, 480.0, H)) : 0.0;
+					// Real trees everywhere below the snowline now (the cone trees are gone), thick in woods,
+					// scattered groves in Sunmeadow, a full wood near the start.
+					Chance = (H < 480.0 && Slope < 0.3) ? FMath::Max3(Forest * 0.7, Near * 0.6, 0.12 + Gen->Zones(JX, JY).Bright * 0.15) * (1.0 - FMath::SmoothStep(380.0, 480.0, H)) : 0.0;
 				}
 				else if (KindName == TEXT("rock"))
 				{

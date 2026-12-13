@@ -202,8 +202,8 @@ void ASnowmanFloatingIsland::BuildWaterfall(const terrain::Generator& Gen, const
 		FallParts.Add(ISM);
 		return ISM;
 	};
-	UInstancedStaticMeshComponent* Water = MakeISM(Cyl, Glow, TEXT("Color"), FLinearColor(0.20f, 0.32f, 0.42f));
-	UInstancedStaticMeshComponent* Foam = MakeISM(Sph, Glow, TEXT("Color"), FLinearColor(0.30f, 0.36f, 0.40f));
+	UInstancedStaticMeshComponent* Water = MakeISM(Cyl, Glow, TEXT("Color"), FLinearColor(0.035f, 0.055f, 0.07f)); // faint: additive sheets stack
+	UInstancedStaticMeshComponent* Foam = MakeISM(Sph, Glow, TEXT("Color"), FLinearColor(0.03f, 0.035f, 0.04f));
 	UInstancedStaticMeshComponent* Pond = MakeISM(Cyl, Lit, TEXT("Tint"), FLinearColor(0.02f, 0.06f, 0.09f));
 
 	const FVector Top = GetActorLocation() + LipLocal * UU;
@@ -213,9 +213,9 @@ void ASnowmanFloatingIsland::BuildWaterfall(const terrain::Generator& Gen, const
 	const FRotator Along = Down.Rotation() + FRotator(90.0, 0.0, 0.0); // cylinder axis is local Z
 	const double Len = Down.Size() / UU;
 	// A few overlapping sheets of falling water, widest in the middle of the drop.
-	for (int32 I = 0; I < 4; ++I)
+	for (int32 I = 0; I < 3; ++I)
 	{
-		const double W = 7.0 + I * 3.0;
+		const double W = 4.0 + I * 2.0;
 		const FVector Off(FMath::Sin(I * 1.7) * 150.0, FMath::Cos(I * 2.3) * 150.0, 0.0);
 		Water->AddInstance(FTransform(Along, (Top + Bottom) * 0.5 + Off, FVector(W, W * 0.55, Len)), true);
 	}
@@ -224,12 +224,11 @@ void ASnowmanFloatingIsland::BuildWaterfall(const terrain::Generator& Gen, const
 	{
 		Foam->AddInstance(FTransform(FRotator::ZeroRotator, Top + FVector(FMath::Sin(double(I)) * 400.0, FMath::Cos(double(I)) * 400.0, -150.0 - I * 80.0), FVector(9.0, 9.0, 5.0)), true);
 	}
-	for (int32 I = 0; I < 8; ++I)
+	for (int32 I = 0; I < 5; ++I)
 	{
-		const double A = I * PI / 4.0;
-		Foam->AddInstance(FTransform(FRotator::ZeroRotator, Bottom + FVector(FMath::Cos(A) * 900.0, FMath::Sin(A) * 900.0, 300.0 + (I % 3) * 250.0), FVector(18.0, 18.0, 9.0)), true);
+		const double A = I * 2.0 * PI / 5.0;
+		Foam->AddInstance(FTransform(FRotator::ZeroRotator, Bottom + FVector(FMath::Cos(A) * 350.0, FMath::Sin(A) * 350.0, 60.0), FVector(6.0, 6.0, 1.5)), true);
 	}
-	Foam->AddInstance(FTransform(FRotator::ZeroRotator, Bottom + FVector(0, 0, 200.0), FVector(30.0, 30.0, 6.0)), true);
 	// The pond: dark still water filling the bowl under the fall.
 	Pond->AddInstance(FTransform(FRotator::ZeroRotator, Bottom - FVector(0, 0, 30.0), FVector(L::PondR * 2.0, L::PondR * 2.0, 0.2)), true);
 }
