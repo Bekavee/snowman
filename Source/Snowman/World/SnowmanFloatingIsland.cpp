@@ -79,11 +79,25 @@ void ASnowmanFloatingIsland::Build(const terrain::Generator& Gen, UMaterialInter
 	{
 		return RadiusM * static_cast<float>(0.82 + 0.3 * Gen.Fbm(FMath::Cos(Angle) * 1.6 + 50.0, FMath::Sin(Angle) * 1.6 - 20.0, 3));
 	};
+	// A lake on top, on the side facing the pool below; a stream runs from it to
+	// the rim and pours off as the waterfall.
+	using L = terrain::ZoneLayout;
+	const float FallA = FMath::Atan2(static_cast<float>(L::PondY - Origin.Y), static_cast<float>(L::PondX - Origin.X));
+	const FVector2D FallDir(FMath::Cos(FallA), FMath::Sin(FallA));
+	const FVector2D LakeC = FallDir * (EdgeRadius(FallA) * 0.55f);
+	constexpr float LakeR = 55.f, LakeShore = 35.f, LakeLevel = 4.f;
 	auto TopHeight = [&](float X, float Y, float R01)
 	{
 		const double Hills = Gen.Fbm((Origin.X + X) / 90.0, (Origin.Y + Y) / 90.0, 4) * 18.0;
 		// Rounded top that drops off at the rim.
-		return static_cast<float>(Hills * (1.0 - R01 * R01) + 12.0 * (1.0 - R01 * R01) - 6.0 * FMath::Pow(R01, 6.f));
+		float H = static_cast<float>(Hills * (1.0 - R01 * R01) + 12.0 * (1.0 - R01 * R01) - 6.0 * FMath::Pow(R01, 6.f));
+		const float D = FVector2D::Distance(FVector2D(X, Y), LakeC);
+		if (D < LakeR + LakeShore)
+		{
+			const float Bed = D < LakeR ? LakeLevel - 0.6f - 3.5f * (1.f - (D / LakeR) * (D / LakeR)) : LakeLevel + 0.3f;
+			H = FMath::Lerp(H, Bed, 1.f - FMath::SmoothStep(LakeR, LakeR + LakeShore, D));
+		}
+		return H;
 	};
 
 	// Top: grass and rock, lit like the ground below.
@@ -166,22 +180,27 @@ void ASnowmanFloatingIsland::Build(const terrain::Generator& Gen, UMaterialInter
 		Mesh->SetMaterial(1, Material);
 	}
 
-	// The waterfall leaves the rim on the side facing the pond.
-	using L = terrain::ZoneLayout;
-	const float FallA = FMath::Atan2(static_cast<float>(L::PondY - Origin.Y), static_cast<float>(L::PondX - Origin.X));
+	// The stream: from the lake's edge to the rim, following the ground.
 	const float LipR = EdgeRadius(FallA) * 0.985f;
-	const FVector Lip(FMath::Cos(FallA) * LipR, FMath::Sin(FallA) * LipR, TopHeight(FMath::Cos(FallA) * LipR, FMath::Sin(FallA) * LipR, 0.985f));
-	BuildWaterfall(Gen, Lip, 0.0);
+	TArray<FVector> Stream;
+	const float StreamFrom = EdgeRadius(FallA) * 0.55f + LakeR - 4.f;
+	for (float Rr = StreamFrom; Rr <= LipR; Rr += 6.f)
+	{
+		const FVector2D P = FallDir * Rr;
+		Stream.Add(FVector(P.X, P.Y, TopHeight(P.X, P.Y, Rr / EdgeRadius(FallA)) + 0.35f));
+	}
+	BuildWaterfall(Gen, Stream, FVector(LakeC.X, LakeC.Y, LakeLevel), LakeR, 0.0);
 }
 
-void ASnowmanFloatingIsland::BuildWaterfall(const terrain::Generator& Gen, const FVector& LipLocal, double GroundBaseZ)
+void ASnowmanFloatingIsland::BuildWaterfall(const terrain::Generator& Gen, const TArray<FVector>& StreamLocal, const FVector& LakeLocal, float LakeRadius, double GroundBaseZ)
 {
 	using L = terrain::ZoneLayout;
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	UStaticMesh* Sph = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	UMaterialInterface* Glow = snowman_world::BeamMaterial();
 	UMaterialInterface* Lit = snowman_world::BuildingMaterial();
-	if (!Cyl || !Sph)
+	if (!Cube || !Cyl || !Sph || StreamLocal.Num() == 0)
 	{
 		return;
 	}
@@ -202,33 +221,49 @@ void ASnowmanFloatingIsland::BuildWaterfall(const terrain::Generator& Gen, const
 		FallParts.Add(ISM);
 		return ISM;
 	};
-	UInstancedStaticMeshComponent* Water = MakeISM(Cyl, Glow, TEXT("Color"), FLinearColor(0.035f, 0.055f, 0.07f)); // faint: additive sheets stack
-	UInstancedStaticMeshComponent* Foam = MakeISM(Sph, Glow, TEXT("Color"), FLinearColor(0.03f, 0.035f, 0.04f));
-	UInstancedStaticMeshComponent* Pond = MakeISM(Cyl, Lit, TEXT("Tint"), FLinearColor(0.02f, 0.06f, 0.09f));
+	// Lit water, not glowing: deep blue still water, paler white-blue falling water.
+	UInstancedStaticMeshComponent* Still = MakeISM(Cyl, Lit, TEXT("Tint"), FLinearColor(0.025f, 0.07f, 0.10f));
+	UInstancedStaticMeshComponent* Flow = MakeISM(Cube, Lit, TEXT("Tint"), FLinearColor(0.10f, 0.17f, 0.21f));
+	UInstancedStaticMeshComponent* Fall = MakeISM(Cube, Lit, TEXT("Tint"), FLinearColor(0.42f, 0.52f, 0.58f));
+	UInstancedStaticMeshComponent* Foam = MakeISM(Sph, Lit, TEXT("Tint"), FLinearColor(0.62f, 0.68f, 0.72f));
+	UInstancedStaticMeshComponent* Mist = MakeISM(Sph, Glow, TEXT("Color"), FLinearColor(0.02f, 0.025f, 0.03f));
 
-	const FVector Top = GetActorLocation() + LipLocal * UU;
-	const double PondZ = GroundBaseZ + Gen.PondFloor() * UU;
-	const FVector Bottom(L::PondX * UU, L::PondY * UU, PondZ);
+	const FVector Base = GetActorLocation();
+	// The lake on the island.
+	Still->AddInstance(FTransform(FRotator::ZeroRotator, Base + LakeLocal * UU, FVector(LakeRadius * 2.f + 4.f, LakeRadius * 2.f + 4.f, 0.1f)), true);
+	// The stream to the rim.
+	for (int32 I = 0; I + 1 < StreamLocal.Num(); ++I)
+	{
+		const FVector A = Base + StreamLocal[I] * UU, B = Base + StreamLocal[I + 1] * UU;
+		const FVector D = B - A;
+		Flow->AddInstance(FTransform(D.Rotation(), (A + B) * 0.5, FVector(D.Size() / UU + 1.0, 7.0, 0.15)), true);
+	}
+	// The fall: wide sheets of water from the lip down to the pool.
+	const FVector Top = Base + StreamLocal.Last() * UU;
+	const double PoolZ = GroundBaseZ + Gen.PondFloor() * UU;
+	const FVector Bottom(L::PondX * UU, L::PondY * UU, PoolZ);
 	const FVector Down = Bottom - Top;
-	const FRotator Along = Down.Rotation() + FRotator(90.0, 0.0, 0.0); // cylinder axis is local Z
+	const FVector Across = FVector::CrossProduct(Down.GetSafeNormal(), FVector::UpVector).GetSafeNormal();
+	const FRotator Along = Down.Rotation();
 	const double Len = Down.Size() / UU;
-	// A few overlapping sheets of falling water, widest in the middle of the drop.
 	for (int32 I = 0; I < 3; ++I)
 	{
-		const double W = 4.0 + I * 2.0;
-		const FVector Off(FMath::Sin(I * 1.7) * 150.0, FMath::Cos(I * 2.3) * 150.0, 0.0);
-		Water->AddInstance(FTransform(Along, (Top + Bottom) * 0.5 + Off, FVector(W, W * 0.55, Len)), true);
+		// Sheet: long along the drop, wide across it, thin front to back; offset sheets give it body.
+		const FVector Off = Across * ((I - 1) * 350.0) + FVector(0, 0, I * -900.0);
+		const FTransform Xf(Along + FRotator(0.0, 0.0, 90.0), (Top + Bottom) * 0.5 + Off, FVector(Len, 1.2 + I * 0.4, 9.0 - I * 2.0));
+		Fall->AddInstance(Xf, true);
 	}
-	// White water at the lip, spray and mist where it lands.
-	for (int32 I = 0; I < 6; ++I)
-	{
-		Foam->AddInstance(FTransform(FRotator::ZeroRotator, Top + FVector(FMath::Sin(double(I)) * 400.0, FMath::Cos(double(I)) * 400.0, -150.0 - I * 80.0), FVector(9.0, 9.0, 5.0)), true);
-	}
+	// White water at the lip and where it lands, a soft mist over the pool.
 	for (int32 I = 0; I < 5; ++I)
 	{
-		const double A = I * 2.0 * PI / 5.0;
-		Foam->AddInstance(FTransform(FRotator::ZeroRotator, Bottom + FVector(FMath::Cos(A) * 350.0, FMath::Sin(A) * 350.0, 60.0), FVector(6.0, 6.0, 1.5)), true);
+		Foam->AddInstance(FTransform(FRotator::ZeroRotator, Top + Across * ((I - 2) * 250.0) - FVector(0, 0, 80.0), FVector(4.0, 4.0, 2.0)), true);
 	}
-	// The pond: dark still water filling the bowl under the fall.
-	Pond->AddInstance(FTransform(FRotator::ZeroRotator, Bottom - FVector(0, 0, 30.0), FVector(L::PondR * 2.0, L::PondR * 2.0, 0.2)), true);
+	for (int32 I = 0; I < 14; ++I)
+	{
+		const double A = I * 2.0 * PI / 14.0, R = 700.0 + (I % 3) * 350.0;
+		Foam->AddInstance(FTransform(FRotator::ZeroRotator, Bottom + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 40.0), FVector(7.0, 7.0, 1.4)), true);
+	}
+	Mist->AddInstance(FTransform(FRotator::ZeroRotator, Bottom + FVector(0, 0, 500.0), FVector(28.0, 28.0, 10.0)), true);
+	// The giant pool under the fall.
+	Still->AddInstance(FTransform(FRotator::ZeroRotator, Bottom - FVector(0, 0, 40.0), FVector(L::PondR * 2.0, L::PondR * 2.0, 0.2)), true);
 }

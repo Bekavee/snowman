@@ -74,7 +74,7 @@ void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
 
 	struct FZonePlan { EZoneTheme Theme; Zone Where; double X, Y, R; int32 Count; };
 	const FZonePlan Plans[] = {
-		{ EZoneTheme::Haunted, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR, 16 },
+		{ EZoneTheme::Haunted, Zone::Haunted, L::HauntedX, L::HauntedY, L::HauntedR, 26 },
 		{ EZoneTheme::Bright, Zone::Bright, L::BrightX, L::BrightY, L::BrightR, 16 },
 		{ EZoneTheme::Wilds, Zone::Wilds, 0.0, 0.0, 2600.0, 18 },
 		{ EZoneTheme::Desert, Zone::Desert, L::DesertX, L::DesertY, L::DesertR, 20 },

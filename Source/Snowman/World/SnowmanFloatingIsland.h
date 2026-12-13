@@ -24,9 +24,9 @@ public:
 	void Build(const terrain::Generator& Gen, UMaterialInterface* Material, float RadiusM = 420.f, float DepthM = 300.f);
 
 private:
-	// A waterfall spilling off the rim down to a pond on the ground (GroundBaseZ:
-	// the terrain actor's Z in cm).
-	void BuildWaterfall(const terrain::Generator& Gen, const FVector& LipLocal, double GroundBaseZ);
+	// The lake on top, its stream to the rim, the waterfall and the pool on the
+	// ground (positions in island-local meters; GroundBaseZ: terrain actor Z, cm).
+	void BuildWaterfall(const terrain::Generator& Gen, const TArray<FVector>& StreamLocal, const FVector& LakeLocal, float LakeRadius, double GroundBaseZ);
 
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> FallParts;

@@ -1,6 +1,7 @@
 #include "SnowmanFaeGlade.h"
 
 #include "EncounterActor.h"
+#include "FaePortal.h"
 #include "FairyCage.h"
 #include "SnowmanTerrain.h"
 #include "TerrainGen.h"
@@ -266,6 +267,42 @@ void ASnowmanFaeGlade::Build(const ASnowmanTerrain& Terrain)
 		++Houses;
 	}
 
+	// --- The Fae Queen's hall, floating high above the glade (reached through the Fae Gate).
+	const FVector Heart = Ground(L::FaeX, L::FaeY);
+	const FVector Hall(L::FaeX * FaeUU, L::FaeY * FaeUU, Terrain.GetActorLocation().Z + 2600.0 * FaeUU);
+	{
+		constexpr double HallR = 40.0, WallH = 20.0;
+		// Floor, a ring of wall stones, a roof, and pillars inside.
+		Add(EFaeShape::Cylinder, EFaeLook::Stone, FTransform(FRotator::ZeroRotator, Hall - FVector(0, 0, 100.0), FVector(HallR * 2.0 + 4.0, HallR * 2.0 + 4.0, 2.0)));
+		for (int32 I = 0; I < 40; ++I)
+		{
+			const double A = 2.0 * PI * I / 40;
+			Add(EFaeShape::Cube, EFaeLook::Stone, FTransform(FRotator(0.0, FMath::RadiansToDegrees(A), 0.0),
+				Hall + FVector(FMath::Cos(A) * HallR * 100.0, FMath::Sin(A) * HallR * 100.0, WallH * 50.0), FVector(2.0, 6.6, WallH)));
+		}
+		Add(EFaeShape::Cylinder, EFaeLook::Stone, FTransform(FRotator::ZeroRotator, Hall + FVector(0, 0, WallH * 100.0 + 50.0), FVector(HallR * 2.0 + 4.0, HallR * 2.0 + 4.0, 1.0)));
+		for (int32 I = 0; I < 8; ++I)
+		{
+			const double A = 2.0 * PI * I / 8 + 0.2;
+			const FVector P = Hall + FVector(FMath::Cos(A) * 2800.0, FMath::Sin(A) * 2800.0, 0.0);
+			Add(EFaeShape::Cylinder, EFaeLook::Stem, FTransform(FRotator::ZeroRotator, P + FVector(0, 0, WallH * 50.0), FVector(2.2, 2.2, WallH)));
+			Add(EFaeShape::Sphere, Caps[I % 3], FTransform(FRotator::ZeroRotator, P + FVector(0, 0, 280.0), FVector(1.4, 1.4, 0.7)));
+			for (int32 C = 0; C < 3; ++C)
+			{
+				Add(EFaeShape::Cone, EFaeLook::Crystal, FTransform(FRotator(Rng.FRandRange(-25.f, 25.f), Rng.FRandRange(0.f, 360.f), 0.0), P + FVector(Rng.FRandRange(-300.f, 300.f), Rng.FRandRange(-300.f, 300.f), 60.0), FVector(0.8, 0.8, 2.2)));
+			}
+			AddLight(P + FVector(0, 0, 900.0), FLinearColor(0.75f, 0.55f, 1.f), 120.f, 5000.f);
+		}
+		// A dais for the queen.
+		Add(EFaeShape::Cylinder, EFaeLook::Stone, FTransform(FRotator::ZeroRotator, Hall + FVector(0, 0, 10.0), FVector(16.0, 16.0, 0.4)));
+		AddLight(Hall + FVector(0, 0, 1500.0), FLinearColor(0.9f, 0.75f, 1.f), 250.f, 7000.f);
+		for (int32 I = 0; I < 400; ++I)
+		{
+			const double A = Rng.FRandRange(0.f, 2.f * PI), D = Rng.FRandRange(500.f, HallR * 95.0);
+			Add(EFaeShape::Sphere, EFaeLook::Firefly, FTransform(FRotator::ZeroRotator, Hall + FVector(FMath::Cos(A) * D, FMath::Sin(A) * D, Rng.FRandRange(100.f, 1500.f)), FVector(0.08)));
+		}
+	}
+
 	for (TPair<int32, TArray<FTransform>>& It : Pieces)
 	{
 		const int32 Shape = It.Key / 16, Look = It.Key % 16;
@@ -280,6 +317,51 @@ void ASnowmanFaeGlade::Build(const ASnowmanTerrain& Terrain)
 		ISM->RegisterComponent();
 		ISM->AddInstances(It.Value, false, true);
 		Parts.Add(ISM);
+	}
+
+	// The Fae Gate at the heart of the ring, woken by any of four rune stones around it.
+	{
+		const FVector Entry = Hall + FVector(-3200.0, 0.0, 150.0);
+		const FTransform GateAt(FRotator(0.f, 0.f, 0.f), Heart + FVector(0, 0, 10.0));
+		AFaePortal* Gate = GetWorld()->SpawnActorDeferred<AFaePortal>(AFaePortal::StaticClass(), GateAt, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (Gate)
+		{
+			Gate->Kind = EFaePortalKind::Gate;
+			Gate->Destination = Entry;
+			Gate->DestinationYaw = 0.f;
+			Gate->FinishSpawning(GateAt);
+		}
+		for (int32 I = 0; I < 4; ++I)
+		{
+			const double A = 2.0 * PI * I / 4 + PI / 4.0;
+			const double X = L::FaeX + FMath::Cos(A) * 30.0, Y = L::FaeY + FMath::Sin(A) * 30.0;
+			// The rune faces the gate.
+			const FTransform StoneAt(FRotator(0.0, FMath::RadiansToDegrees(A) + 180.0, 0.0), Ground(X, Y));
+			if (AFaePortal* Stone = GetWorld()->SpawnActorDeferred<AFaePortal>(AFaePortal::StaticClass(), StoneAt, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+			{
+				Stone->Kind = EFaePortalKind::RuneStone;
+				Stone->GateToOpen = Gate;
+				Stone->FinishSpawning(StoneAt);
+			}
+		}
+		// The way back, just inside the hall's wall behind where you arrive.
+		const FTransform BackAt(FRotator(0.f, 0.f, 0.f), Hall + FVector(-3700.0, 0.0, 0.0));
+		if (AFaePortal* Back = GetWorld()->SpawnActorDeferred<AFaePortal>(AFaePortal::StaticClass(), BackAt, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+		{
+			Back->Kind = EFaePortalKind::Return;
+			Back->Destination = Ground(L::FaeX + 26.0, L::FaeY) + FVector(0.0, 0.0, 150.0);
+			Back->DestinationYaw = 180.f;
+			Back->FinishSpawning(BackAt);
+		}
+		// The boss: the Fae Queen's ring on the dais (hard mode).
+		const FTransform BossAt(FRotator(0.f, 180.f, 0.f), Hall + FVector(0, 0, 120.0));
+		if (AEncounterActor* Boss = GetWorld()->SpawnActorDeferred<AEncounterActor>(AEncounterActor::StaticClass(), BossAt, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+		{
+			Boss->Theme = AEncounterActor::ETheme::Fae;
+			Boss->Tags.Add(TEXT("FaeBoss"));
+			Boss->Tags.Add(TEXT("HardZone"));
+			Boss->FinishSpawning(BossAt);
+		}
 	}
 
 	// Caged fairies around the glade, each guarded by a fairy-mob fight nearby.

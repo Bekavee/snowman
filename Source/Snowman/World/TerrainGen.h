@@ -43,7 +43,7 @@ struct ZoneLayout
 	// The floating island (its actor's position, meters) and the pond below its
 	// waterfall, which pours from the rim on the side facing the start camp.
 	static constexpr double IslandX = 2600, IslandY = -1900, IslandZ = 1100, IslandR = 420;
-	static constexpr double PondX = 2335, PondY = -1706, PondR = 30;
+	static constexpr double PondX = 2335, PondY = -1706, PondR = 75;
 	static bool InPond(double X, double Y, double Pad = 0.0) { return (X - PondX) * (X - PondX) + (Y - PondY) * (Y - PondY) < (PondR + Pad) * (PondR + Pad); }
 	static bool InElfVillage(double X, double Y, double Pad = 0.0) { return (X - ElfX) * (X - ElfX) + (Y - ElfY) * (Y - ElfY) < (ElfR + Pad) * (ElfR + Pad); }
 };
