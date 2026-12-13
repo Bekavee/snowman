@@ -434,8 +434,8 @@ void AEncounterActor::SetDueling(bool bOn)
 		for (int32 i = 0; i < CircleMats.Num(); ++i) SnowmanVisuals::SetGlow(CircleMats[i], 0.f);
 		CircleRoot->SetVisibility(true, true);
 	}
-	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 2000.f * Dark : 0.f);
-	if (FillLight) FillLight->SetIntensity(bOn ? 1200.f * Dark : 0.f);
+	if (ArenaLight) ArenaLight->SetIntensity(bOn ? 4000.f * Dark : 0.f);
+	if (FillLight) FillLight->SetIntensity(bOn ? 2400.f * Dark : 0.f);
 	for (UPointLightComponent* Glow : { BruteGlow.Get(), CallerGlow.Get() })
 	{
 		if (Glow) { Glow->SetIntensity(bOn ? FMath::Lerp(800.f, 4000.f, Dark) : 2500.f); Glow->SetAttenuationRadius(bOn ? 450.f : 260.f); }
