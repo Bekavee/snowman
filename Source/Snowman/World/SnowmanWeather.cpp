@@ -992,7 +992,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// by day it is scaled way down (it washed noon out to white).
 		const float NightFill = bFixedAmbient ? 1.4f : 1.1f;
 		const float DayFill = bFixedAmbient ? DayAmbient : 1.f;
-		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.35f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.f : 1.f) + (bUnderground ? 0.3f : 0.f));
+		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.1f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.f : 1.f) + (bUnderground ? 0.3f : 0.f));
 		if (bUnderground)
 		{
 			// Underground the "sky" light is the glow of the lava sea: warm and low.
@@ -1007,7 +1007,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// Underground: the hellish cavern is lit by lava and fire, so it needs
 		// less help than the sealed desert lair (and lava mustn't blow out).
 		const float Below = bUnderground ? (bHell ? 1.2f : 1.5f) : 0.f;
-		const float Target = (bUnderground ? DayExposure : FMath::Lerp(DayExposure, NightExposure * (1.f - 0.25f * Haunted), Night)) + Below;
+		const float Target = (bUnderground ? DayExposure : FMath::Lerp(DayExposure, NightExposure * (1.f - 0.08f * Haunted), Night)) + Below;
 		ExposureNow = FMath::FInterpTo(ExposureNow, Target, DeltaSeconds, 1.5f);
 		Exposure->Settings.AutoExposureBias = ExposureNow;
 		// Night vision is less colorful: desaturate and cool the night so it
@@ -1029,7 +1029,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 			const FVector ToCam = (Cam - At).GetSafeNormal2D();
 			PlayerFill->SetWorldLocation(bUnderground ? At + ToCam * 150.f - FVector(0.f, 0.f, 120.f) : At + ToCam * 250.f + FVector(0.f, 0.f, 220.f));
 			PlayerFill->SetLightColor(bUnderground ? FLinearColor(1.f, 0.5f, 0.22f) : FLinearColor(0.7f, 0.78f, 1.f));
-			PlayerFill->SetIntensity((bUnderground ? 40.f : 20.f) * Dark * (1.f - 0.3f * Haunted));
+			PlayerFill->SetIntensity((bUnderground ? 40.f : 20.f) * Dark);
 		}
 		else
 		{
@@ -1154,10 +1154,10 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 			// Haunted forest: thick grey-violet fog. Bright meadows: thin golden haze.
 			// Clear up close everywhere except the Haunted Forest, where fog hugs you.
 			Fog->SetStartDistance(FMath::Lerp(40000.f, 1500.f, Haunted));
-			Fog->SetFogDensity(FogScale * L.Fog * FMath::Lerp(1.f, 1.2f, Night) * (1.f + 3.5f * Haunted) * (1.f - 0.5f * Bright) * (1.f + 0.6f * Desert));
+			Fog->SetFogDensity(FogScale * L.Fog * FMath::Lerp(1.f, 1.2f, Night) * (1.f + 2.2f * Haunted) * (1.f - 0.5f * Bright) * (1.f + 0.6f * Desert));
 			// Night: a luminous blue-violet starlit haze, so the land stays readable.
 			FLinearColor FogC = FMath::Lerp(L.FogColor, FLinearColor(0.07f, 0.065f, 0.17f), Night);
-			FogC = FMath::Lerp(FogC, FLinearColor(0.06f, 0.05f, 0.075f), Haunted);
+			FogC = FMath::Lerp(FogC, FLinearColor(0.085f, 0.08f, 0.11f), Haunted); // pale ghostly murk, not black
 			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.30f, 0.26f, 0.16f), FLinearColor(0.05f, 0.07f, 0.12f), Night), Bright);
 			// Rain city: grey drizzle haze.
 			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.10f, 0.11f, 0.13f), FLinearColor(0.04f, 0.05f, 0.08f), Night), City * 0.7f);

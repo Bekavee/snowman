@@ -4,6 +4,7 @@
 #include "SnowmanTerrain.h"
 #include "TerrainGen.h"
 
+#include <algorithm>
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/PlatformTime.h"
@@ -171,8 +172,7 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 		{
 			Candidates.Swap(I, Rng.RandRange(0, I));
 		}
-		// Stable sort keeps the shuffle inside each group (UE 5.8 has no Algo::StablePartition).
-		Candidates.StableSort([](const FCandidate& A, const FCandidate& B) { return A.bNear && !B.bNear; });
+		std::stable_partition(Candidates.GetData(), Candidates.GetData() + Candidates.Num(), [](const FCandidate& C) { return C.bNear; });
 		const int32 Placed = FMath::Min(Candidates.Num(), Rule.Max);
 		for (int32 I = 0; I < Placed; ++I)
 		{
@@ -193,7 +193,7 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 			Layer->SetCastShadow(Rule.CullCm > 20000.f); // small bushes and debris skip shadows (perf)
 			Layer->RegisterComponent();
 			Layer->AddInstances(PerMesh[M], false, true);
-			ScatterLayers.Add(Layer);
+			Layers.Add(Layer);
 		}
 		UE_LOG(LogSnowmanWorld, Log, TEXT("Scatter: %d %s from %d models"), Placed, Rule.Kind, Meshes->Num());
 		Total += Placed;
