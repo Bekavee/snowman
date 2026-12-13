@@ -302,8 +302,8 @@ Rgb Generator::Color(double X, double Y, double H, double Slope) const
 	{
 		// Fairy Glade: deep blue-green moss with violet patches and specks of
 		// bright blue and pink blossoms.
-		Rgb Moss2 = Mix(Rgb{ 0.10f, 0.30f, 0.26f }, Rgb{ 0.22f, 0.40f, 0.22f }, Smooth(0.35, 0.7, B));
-		Moss2 = Mix(Moss2, Rgb{ 0.30f, 0.20f, 0.42f }, Smooth(0.6, 0.85, A) * 0.6);
+		Rgb Moss2 = Mix(Rgb{ 0.10f, 0.20f, 0.24f }, Rgb{ 0.17f, 0.25f, 0.19f }, Smooth(0.35, 0.7, B)); // muted teal, not bright green
+		Moss2 = Mix(Moss2, Rgb{ 0.28f, 0.19f, 0.40f }, Smooth(0.45, 0.8, A) * 0.75);
 		const double Bloom = Fbm(X / 7.0 - 1.1, Y / 7.0 + 4.4, 2);
 		const Rgb Petal = Fbm(X / 90.0 + 5.0, Y / 90.0, 2) < 0.0 ? Rgb{ 0.45f, 0.70f, 1.0f } : Rgb{ 1.0f, 0.55f, 0.85f };
 		Moss2 = Mix(Moss2, Petal, Smooth(0.28, 0.45, Bloom) * 0.8);
