@@ -85,6 +85,9 @@ private:
 	TObjectPtr<class UMaterialInterface> LookOverlay;
 	UPROPERTY()
 	TObjectPtr<class UAnimationAsset> LookIdle;
+	struct FLookPart { TObjectPtr<class UStaticMesh> Mesh; TArray<TObjectPtr<class UMaterialInterface>> Materials; FTransform Rel; };
+	TArray<FLookPart> LookParts;   // shape add-ons (lizard body, shrine, hats); assets held by the creature
+	bool bHasLook = false;
 	float LookScale = 1.f;
 	float LookYaw = -90.f;
 

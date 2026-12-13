@@ -15,6 +15,7 @@
 #include "SpellFx.h"
 #include "Animation/AnimSequence.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 
 namespace
@@ -261,7 +262,7 @@ void AEncounterActor::BeginPlay()
 		BruteGlow->SetLightColor(FLinearColor(0.85f, 0.5f, 0.2f));
 		CallerGlow->SetLightColor((Seed & 1) ? FLinearColor(0.3f, 1.f, 0.45f) : FLinearColor(0.75f, 0.35f, 1.f));
 	}
-	if (LookMesh)
+	if (bHasLook)
 	{
 		ApplyCreatureLook();
 	}
@@ -282,7 +283,33 @@ void AEncounterActor::BeginPlay()
 
 void AEncounterActor::SetCreatureLook(const USkeletalMeshComponent* From, float InMeshYaw, UAnimationAsset* InIdle)
 {
-	if (!From || !From->GetSkeletalMeshAsset())
+	if (!From)
+	{
+		return;
+	}
+	// Shape add-ons under the body (lizards and shrines are built from these;
+	// leprechaun hats, island monster auras), frozen in their current pose.
+	LookParts.Reset();
+	TArray<USceneComponent*> Children;
+	From->GetChildrenComponents(true, Children);
+	for (USceneComponent* C : Children)
+	{
+		const UStaticMeshComponent* SM = Cast<UStaticMeshComponent>(C);
+		if (!SM || !SM->GetStaticMesh() || !SM->IsVisible())
+		{
+			continue;
+		}
+		FLookPart Part;
+		Part.Mesh = SM->GetStaticMesh();
+		for (int32 m = 0; m < SM->GetNumMaterials(); ++m)
+		{
+			Part.Materials.Add(SM->GetMaterial(m));
+		}
+		Part.Rel = SM->GetComponentTransform().GetRelativeTransform(From->GetComponentTransform());
+		LookParts.Add(Part);
+	}
+	bHasLook = From->GetSkeletalMeshAsset() != nullptr || LookParts.Num() > 0;
+	if (!bHasLook)
 	{
 		return;
 	}
@@ -320,6 +347,19 @@ void AEncounterActor::ApplyCreatureLook()
 			Body->PlayAnimation(LookIdle, true);
 		}
 		Body->ComponentTags.AddUnique(TEXT("CreatureLook"));
+		for (const FLookPart& P : LookParts)
+		{
+			UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(this);
+			M->SetStaticMesh(P.Mesh);
+			for (int32 m = 0; m < P.Materials.Num(); ++m)
+			{
+				M->SetMaterial(m, P.Materials[m]);
+			}
+			M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			M->SetupAttachment(Body);
+			M->SetRelativeTransform(P.Rel);
+			M->RegisterComponent();
+		}
 		// Same size as the creature that charged you; its packmate a bit smaller.
 		Body->SetWorldScale3D(FVector(LookScale * (i == 0 ? 1.f : 0.8f)));
 		// Paragon bodies are set up for -90; turn by the creature's own offset.
