@@ -5,6 +5,7 @@
 #include "SnowmanPortal.generated.h"
 
 class UBoxComponent;
+class UInstancedStaticMeshComponent;
 class UPointLightComponent;
 class UPrimitiveComponent;
 class UProceduralMeshComponent;
@@ -39,6 +40,22 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> Sheet;
+
+	// Swirl: a pivot facing forward, with two spiral vortex layers spinning
+	// opposite ways in front of a dark well, and embers drifting into it.
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USceneComponent> VortexPivot;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UProceduralMeshComponent> VortexA;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UProceduralMeshComponent> VortexB;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UInstancedStaticMeshComponent> Embers;
+
+	TArray<FTransform> EmberT;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UBoxComponent> Trigger;
