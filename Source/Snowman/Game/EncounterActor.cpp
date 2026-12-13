@@ -174,7 +174,7 @@ float AEncounterActor::EnemyScale(int32 EnemyIndex) const
 	// Monsters tower over you: brutes (ogres, orcs, mummies, demons) about 2x the
 	// player, casters about 1.5x. Fairy-folk stay small; bosses are huge.
 	const bool bBrute = EnemyIndex == 0;
-	if (ActorHasTag(TEXT("HellLord")) || ActorHasTag(TEXT("LairBoss"))) return bBrute ? 2.8f : 2.0f;
+	if (ActorHasTag(TEXT("HellLord")) || ActorHasTag(TEXT("LairBoss")) || ActorHasTag(TEXT("LavaWyrm"))) return bBrute ? 2.8f : 2.0f;
 	if (ActorHasTag(TEXT("TempleBoss")) || ActorHasTag(TEXT("CastleGate"))) return bBrute ? 2.4f : 1.8f;
 	switch (GetTheme())
 	{
