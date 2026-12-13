@@ -62,6 +62,15 @@ public:
 
 	USkeletalMeshComponent* GetBody() const { return Body; }
 
+	// Ticking and animation on or off (ASnowmanWildlife decides by distance).
+	void SetAwake(bool bAwake);
+	// Never ticks or animates (the frozen ones).
+	void MakeStatic();
+	bool IsEngaged() const { return bEngaged; }
+	// How close the player must be for this one to tick: past its aggro range
+	// with room to spare, more for big ones seen from afar.
+	float WakeRange() const { return FMath::Max(7000.f, Setup.AggroRange * 1.6f); }
+
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:
@@ -83,6 +92,7 @@ private:
 	void Engage(class ASnowmanPlayerController* PC, const APawn* Player);
 	double GroundZ(double X, double Y) const;
 	bool Walkable(double X, double Y) const;
+	bool PathClear(const FVector2D& Here, const FVector2D& Fwd, float DeltaSeconds);
 
 	UPROPERTY()
 	TObjectPtr<USkeletalMeshComponent> Body;
@@ -101,7 +111,10 @@ private:
 	float StateTime = 0.f;
 	bool bWalking = false;
 	bool bChasing = false;
-	bool bFar = false;
+	bool bStatic = false;
+	bool bAwakeNow = true;
+	bool bAheadOk = true;
+	float CheckIn = 0.f;
 	bool bEngaged = false;
 	float RespawnAt = 0.f;
 	TWeakObjectPtr<AEncounterActor> Fight;
@@ -255,4 +268,10 @@ private:
 	void SpawnDrakes(const terrain::Generator& Gen);
 	void SpawnRoamers(const ASnowmanTerrain& Terrain);
 	void SpawnLavaLife(const ASnowmanTerrain& Terrain);
+
+public:
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	TArray<TWeakObjectPtr<AWildCreature>> Creatures;
 };
