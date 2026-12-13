@@ -955,7 +955,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		if (SunElev > -3.f)
 		{
 			LightFrom = SkyDir(FMath::Max(SunElev, 1.f), SunAz);
-			Intensity = L.Sun * Day * (1.f - 0.5f * Haunted) * (1.f - (bCityStorm ? 0.75f : 0.55f) * City) * (1.f + 0.45f * Bright) * (1.f + 0.3f * Desert);
+			Intensity = L.Sun * Day * (1.f - 0.5f * Haunted) * (1.f - (bCityStorm ? 0.75f : 0.55f) * City) * (1.f + 0.2f * Bright) * (1.f + 0.3f * Desert);
 			Color = FMath::Lerp(SunColor, FLinearColor(1.f, 0.94f, 0.86f), SunUp);
 		}
 		else
@@ -1012,7 +1012,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// at night (they read as glowing, not black).
 		const float ZoneNightLift = 1.f + Night * (0.4f * City + 0.2f * Bright - 0.25f * Fae);
 		const float DayFill = bFixedAmbient ? DayAmbient : 1.f;
-		Sky->GetLightComponent()->SetIntensity((SkyWeather * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.1f * Haunted) * (1.f + 0.35f * Bright) * ZoneNightLift + Flash * 2.f) * (bUnderground ? 0.f : 1.f) + (bUnderground ? 0.3f : 0.f));
+		Sky->GetLightComponent()->SetIntensity((SkyWeather * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.1f * Haunted) * (1.f + 0.15f * Bright) * ZoneNightLift + Flash * 2.f) * (bUnderground ? 0.f : 1.f) + (bUnderground ? 0.3f : 0.f));
 		if (bUnderground)
 		{
 			// Underground the "sky" light is the glow of the lava sea: warm and low.
@@ -1030,7 +1030,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// Eyes adjust from dusk on (NightAmount starts while the sun is still up),
 		// and open up a stop under heavy cloud, like a camera on an overcast day.
 		const float Dusk = FMath::Max(Night, 0.85f * NightAmount);
-		const float CloudLift = 1.f * Clouds * (1.f - Night);
+		const float CloudLift = 0.6f * FMath::SmoothStep(0.4f, 1.f, Clouds) * (1.f - Night);
 		const float Target = (bUnderground ? DayExposure : FMath::Lerp(DayExposure, NightExposure * (1.f - 0.08f * Haunted), Dusk) + CloudLift) + Below;
 		ExposureNow = FMath::FInterpTo(ExposureNow, Target, DeltaSeconds, 1.5f);
 		Exposure->Settings.AutoExposureBias = ExposureNow;
@@ -1155,7 +1155,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 			Fog->SetVolumetricFog(true);
 		}
 		Fog->SetVolumetricFogScatteringDistribution(0.4f);
-		Fog->SetVolumetricFogExtinctionScale(bUnderground ? 1.f : FMath::Lerp(0.15f, 0.6f, VolAmt) + 1.4f * Haunted);
+		Fog->SetVolumetricFogExtinctionScale(bUnderground ? 1.f : FMath::Lerp(0.01f, 0.6f, VolAmt) + 1.4f * Haunted);
 		// Height fog is measured from the fog actor near the surface, so 1.4 km
 		// down it became a white-pink wall. Underground it's made flat (no height
 		// falloff) and thin enough that things 3 km away still show as silhouettes.
