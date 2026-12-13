@@ -12,6 +12,9 @@
 #include "SnowmanVisuals.h"
 #include "EngineUtils.h"
 #include "SnowmanWeather.h"
+#include "SpellFx.h"
+#include "Animation/AnimSequence.h"
+#include "Engine/SkeletalMesh.h"
 
 namespace
 {
@@ -222,6 +225,26 @@ void AEncounterActor::BeginPlay()
 		Rel.Z = FMath::Clamp(Feet.Z - GetActorLocation().Z, -250.f, 250.f);
 		Body->SetRelativeLocation(Rel);
 	}
+	// Wyvern Peak boss: the brute becomes a pale white drake hovering over the
+	// ring, frost sheen on top of the Ashwing mesh.
+	if (ActorHasTag(TEXT("WhiteDragon")) && BruteBody)
+	{
+		if (USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, SpellFx::DragonMeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			BruteBody->SetSkeletalMesh(Mesh);
+			BruteBody->SetRelativeScale3D(FVector(0.7f));
+			FRotator Rot = BruteBody->GetRelativeRotation();
+			Rot.Yaw += SpellFx::DragonMeshYaw;
+			BruteBody->SetRelativeRotation(Rot);
+			if (UAnimSequence* Loop = LoadObject<UAnimSequence>(nullptr, SpellFx::DragonFlyPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
+			{
+				BruteBody->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+				BruteBody->PlayAnimation(Loop, true);
+			}
+			BruteBody->SetOverlayMaterial(SnowmanVisuals::MakeGlow(this, FLinearColor(0.75f, 0.9f, 1.f), 0.4f));
+			BruteBody->AddRelativeLocation(FVector(0.f, 0.f, 120.f));
+		}
+	}
 	const bool bZoneGlow = ZoneGlow.A > 0.f;
 	BruteGlow->SetLightColor(bZoneGlow ? ZoneGlow : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
 	CallerGlow->SetLightColor(bZoneGlow ? ZoneGlow : SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
@@ -334,6 +357,21 @@ TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 			for (SnowmanDuel::Combatant& E : Enemies) { E.Hp = E.MaxHp = FMath::RoundToInt(E.MaxHp * 1.3f); E.GearDamage += 10; }
 		}
 	}
+	// Frostwing, the white wyrm on top of Wyvern Peak: a real boss fight.
+	if (ActorHasTag(TEXT("WhiteDragon")))
+	{
+		Enemies[0].Name = "Frostwing, the White Wyrm";
+		if (Enemies.Num() > 1) Enemies[1].Name = "Frost Cultist";
+		for (int32 i = 0; i < Enemies.Num(); ++i)
+		{
+			SnowmanDuel::Combatant& E = Enemies[i];
+			const float Scale = i == 0 ? 5.f : 2.5f;
+			E.Hp = E.MaxHp = FMath::RoundToInt(E.MaxHp * Scale);
+			E.GearDamage += i == 0 ? 60 : 35;
+			E.Level = i == 0 ? 40 : 37;
+		}
+		return Enemies;
+	}
 	// Difficulty by place, Elden Ring style: easy near the start camp (the world
 	// origin), harder the farther you roam, and hard mode on Wyvern Peak and the
 	// floating island (the underworld has its own hard mode above).
@@ -363,6 +401,24 @@ TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
 			E.Hp = E.MaxHp = FMath::Max(50, FMath::RoundToInt(E.MaxHp * HpScale));
 			E.GearDamage += ExtraDamage;
 		}
+	}
+	// Levels 1-50, shown only in duels as "LVL N". Easy near camp, rising with
+	// distance; the hard zones and bosses sit near the cap.
+	{
+		const float DistM = FVector2D(GetActorLocation()).Size() / 100.f;
+		int32 Level;
+		if (ActorHasTag(TEXT("HellLord"))) Level = 50;
+		else if (ActorHasTag(TEXT("CastleGate"))) Level = 45;
+		else if (ActorHasTag(TEXT("LavaWyrm"))) Level = 42;
+		else if (GetTheme() == ETheme::Demon) Level = 38;
+		else if (ActorHasTag(TEXT("LairBoss"))) Level = 32;
+		else if (GetTheme() == ETheme::Peak || ActorHasTag(TEXT("FloatingIsland")) || ActorHasTag(TEXT("HardZone"))) Level = 30;
+		else if (ActorHasTag(TEXT("TempleBoss"))) Level = 25;
+		else if (DistM < 900.f) Level = 1 + FMath::FloorToInt(DistM / 300.f);
+		else if (DistM < 2000.f) Level = 4 + FMath::FloorToInt((DistM - 900.f) / 110.f);
+		else Level = FMath::Min(25, 15 + FMath::FloorToInt((DistM - 2000.f) / 150.f));
+		Level = FMath::Clamp(Level, 1, 50);
+		for (int32 i = 0; i < Enemies.Num(); ++i) Enemies[i].Level = FMath::Max(1, Level - (i == 0 ? 0 : 1));
 	}
 	return Enemies;
 }

@@ -95,6 +95,7 @@ struct Combatant
 	Element Class = Element::Neutral;
 	int Hp = 0;
 	int MaxHp = 0;
+	int Level = 0;   // 1-50 for creatures (shown only in duels); 0 = not shown
 	int Focus = 0;
 
 	std::vector<std::string> Deck;    // draw pile, back = top

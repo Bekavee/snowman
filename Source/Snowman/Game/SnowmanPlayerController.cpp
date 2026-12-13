@@ -423,6 +423,17 @@ void ASnowmanPlayerController::BeginPlay()
 
 void ASnowmanPlayerController::ShowRacePicker()
 {
+	// Human only for now (Branden, 2026-12-13): no race pick, start straight in
+	// as a human with the common wand.
+	if (ASnowmanCharacter* Char = Cast<ASnowmanCharacter>(GetPawn()))
+	{
+		Char->SetRace(SnowmanVisuals::ERace::Human);
+	}
+	Profile->WeaponId = SnowmanWeapons::Default(SnowmanVisuals::EWeaponType::Wand, SnowmanVisuals::EWeapon::Common).Id;
+	ApplyLoadout();
+	SetInputMode(FInputModeGameOnly());
+	SpawnFirstEncounter();
+	if (true) return;
 	if (!GEngine || !GEngine->GameViewport)
 	{
 		return;
@@ -798,7 +809,8 @@ void ASnowmanPlayerController::SyncAura(int32 CombatantIndex)
 		Look.bStun = C.Stunned;
 		// Nameplate over the head: name, health, then any effects.
 		const FString Effects = DescribeStatus(C, false);
-		Look.Tags = FString::Printf(TEXT("%s\n%d / %d"), UTF8_TO_TCHAR(C.Name.c_str()), Session->GetShownHp(CombatantIndex), C.MaxHp)
+		const FString Title = C.Level > 0 ? FString::Printf(TEXT("%s  LVL %d"), UTF8_TO_TCHAR(C.Name.c_str()), C.Level) : FString(UTF8_TO_TCHAR(C.Name.c_str()));
+		Look.Tags = FString::Printf(TEXT("%s\n%d / %d"), *Title, Session->GetShownHp(CombatantIndex), C.MaxHp)
 			+ (Effects.IsEmpty() ? FString() : FString(TEXT("\n")) + Effects);
 	}
 	Aura->SetLook(Look);

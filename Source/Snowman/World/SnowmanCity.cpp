@@ -10,6 +10,9 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Components/PointLightComponent.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -19,7 +22,7 @@ enum class ECitySurface : uint8
 {
 	Stone, Plaster, Roof, Wood, Cobble, Slate, Timber, Marble, Sandstone,
 	ClothRed, ClothBlue, ClothGreen, Iron,
-	GlowWindow, GlowArcane, GlowWater,
+	GlowWindow, GlowArcane, GlowWater, GlowGold, GlowPale, GlowEmber,
 	Count
 };
 
@@ -50,12 +53,16 @@ const FCitySurfaceInfo CitySurfaces[] = {
 	{ nullptr, 100.f, FLinearColor::Black },                          // GlowWindow (beam material)
 	{ nullptr, 100.f, FLinearColor::Black },                          // GlowArcane
 	{ nullptr, 100.f, FLinearColor::Black },                          // GlowWater
+	{ nullptr, 100.f, FLinearColor::Black },                          // GlowGold (lanterns)
+	{ nullptr, 100.f, FLinearColor::Black },                          // GlowPale (cathedral quarter lanterns)
+	{ nullptr, 100.f, FLinearColor::Black },                          // GlowEmber (arena quarter lanterns)
 };
 static_assert(UE_ARRAY_COUNT(CitySurfaces) == static_cast<int32>(ECitySurface::Count), "one entry per surface");
 
 bool IsCityGlow(ECitySurface S)
 {
-	return S == ECitySurface::GlowWindow || S == ECitySurface::GlowArcane || S == ECitySurface::GlowWater;
+	return S == ECitySurface::GlowWindow || S == ECitySurface::GlowArcane || S == ECitySurface::GlowWater
+		|| S == ECitySurface::GlowGold || S == ECitySurface::GlowPale || S == ECitySurface::GlowEmber;
 }
 
 int32 CityPieceKey(ECityShape Shape, ECitySurface Surf, ECityKind Kind)
@@ -124,6 +131,12 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		Mats[static_cast<int32>(ECitySurface::GlowWindow)] = WindowGlow;
 		Mats[static_cast<int32>(ECitySurface::GlowArcane)] = ArcaneGlow;
 		Mats[static_cast<int32>(ECitySurface::GlowWater)] = WaterGlow;
+		GoldGlow = UMaterialInstanceDynamic::Create(Glow, this);
+		PaleGlow = UMaterialInstanceDynamic::Create(Glow, this);
+		EmberGlow = UMaterialInstanceDynamic::Create(Glow, this);
+		Mats[static_cast<int32>(ECitySurface::GlowGold)] = GoldGlow;
+		Mats[static_cast<int32>(ECitySurface::GlowPale)] = PaleGlow;
+		Mats[static_cast<int32>(ECitySurface::GlowEmber)] = EmberGlow;
 		UpdateGlow(0.f);
 	}
 
@@ -797,6 +810,112 @@ void ASnowmanCity::Build(const ASnowmanTerrain& Terrain)
 		}
 	}
 
+	// ---- Street lanterns ---------------------------------------------------------------------------
+	// Wrought-iron posts with a curled arm and a hanging glowing crystal, along every street.
+	// Each quarter has its own light: amber across most of the city, ember red around the
+	// arena, violet near the mage tower, pale moon-white by the cathedral. Lanterns on the
+	// avenues and around the palace square also carry a real light; the rest only glow.
+	{
+		float LanternCd = 150.f;
+		FParse::Value(FCommandLine::Get(), TEXT("CityLanternCd="), LanternCd);
+		const FVector ArenaQ = UV(-250.0, 250.0), MageQ = UV(-300.0, -250.0), ChurchQ = UV(190.0, -270.0);
+		auto QuarterGlow = [&](const FVector& P, FLinearColor& OutLight)
+		{
+			if (FVector::Dist2D(P, ArenaQ) < 16000.0) { OutLight = FLinearColor(1.f, 0.42f, 0.16f); return ECitySurface::GlowEmber; }
+			if (FVector::Dist2D(P, MageQ) < 13000.0) { OutLight = FLinearColor(0.7f, 0.45f, 1.f); return ECitySurface::GlowArcane; }
+			if (FVector::Dist2D(P, ChurchQ) < 13000.0) { OutLight = FLinearColor(0.75f, 0.85f, 1.f); return ECitySurface::GlowPale; }
+			OutLight = FLinearColor(1.f, 0.68f, 0.36f);
+			return ECitySurface::GlowGold;
+		};
+		auto AddLanternLight = [&](const FVector& At, const FLinearColor& Color, float Cd)
+		{
+			UPointLightComponent* Light = NewObject<UPointLightComponent>(this);
+			Light->SetupAttachment(RootComponent);
+			Light->RegisterComponent();
+			Light->SetWorldLocation(At);
+			Light->SetIntensityUnits(ELightUnits::Candelas);
+			Light->SetLightColor(Color);
+			Light->SetAttenuationRadius(1800.f);
+			Light->SetCastShadows(false);
+			Light->SetVolumetricScatteringIntensity(2.f);
+			LanternLights.Add({ Light, Cd });
+		};
+		// One lantern at ground point P; its arm reaches toward ArmDir (unit, horizontal).
+		auto Lantern = [&](const FVector& P, const FVector& ArmDir, bool bLight)
+		{
+			const double Z = Grd(P);
+			const double ArmYaw = FMath::RadiansToDegrees(FMath::Atan2(ArmDir.Y, ArmDir.X));
+			FLinearColor LightColor;
+			const ECitySurface Glow = QuarterGlow(P, LightColor);
+			BoxP(ECitySurface::Stone, P, 0.55, 0.55, 0.7, ArmYaw, Z - 20.0, ECityKind::Detail);
+			Cyl(ECitySurface::Iron, P, 0.18, 4.5, Z - 20.0);
+			Cone(ECitySurface::Iron, P, 0.35, 0.5, Z + 430.0, ECityKind::Detail);
+			const FVector Tip = P + ArmDir * 85.0;
+			BoxP(ECitySurface::Iron, P + ArmDir * 42.0, 0.9, 0.07, 0.07, ArmYaw, Z + 410.0, ECityKind::Detail);
+			BoxP(ECitySurface::Iron, P + ArmDir * 20.0, 0.5, 0.06, 0.06, ArmYaw, Z + 385.0, ECityKind::Detail);
+			Cone(ECitySurface::Iron, Tip, 0.6, 0.3, Z + 385.0, ECityKind::Detail);
+			// The crystal: two glowing cones point to point, hanging under the cap.
+			Put(ECityShape::Cone, Glow, Tip + FVector(0, 0, Z + 362.0), FRotator::ZeroRotator, FVector(0.42, 0.42, 0.45), ECityKind::Loose);
+			Put(ECityShape::Cone, Glow, Tip + FVector(0, 0, Z + 318.0), FRotator(180.0, 0.0, 0.0), FVector(0.42, 0.42, 0.45), ECityKind::Loose);
+			if (bLight)
+			{
+				AddLanternLight(Tip + FVector(0, 0, Z + 300.0), LightColor, LanternCd);
+			}
+		};
+		auto LanternOk = [&](double U, double V)
+		{
+			if (FMath::Abs(U) < TerraceHalf + 14.0 && FMath::Abs(V) < TerraceHalf + 14.0)
+			{
+				return false; // terrace and its stairs
+			}
+			return InsideWalls(U, V, OuterWallThick + 6.0) && !IsKeptOut(UV(U, V), 2.0) && !NearGate(UV(U, V), 6.0);
+		};
+		int32 NumLanterns = 0;
+		constexpr double Spacing = 24.0;
+		for (int32 IL = -13; IL <= 13; ++IL)
+		{
+			const double Line = IL * Grid;
+			const double Off = StreetHalfAt(Line) + 0.6;
+			const bool bAvenue = FMath::Abs(Line) < 1.0;
+			const bool bSquareEdge = FMath::Abs(FMath::Abs(Line) - SquareHalf) < 1.0;
+			for (int32 Dir = 0; Dir < 2; ++Dir) // streets along U, then along V
+			{
+				int32 N = 0;
+				for (double T = -650.0; T <= 650.0; T += Spacing, ++N)
+				{
+					const double Side = (N % 2 == 0) ? 1.0 : -1.0; // alternate sides of the street
+					const double U = Dir == 0 ? T : Line + Side * Off;
+					const double V = Dir == 0 ? Line + Side * Off : T;
+					if (!LanternOk(U, V))
+					{
+						continue;
+					}
+					// The arm reaches out over the street.
+					const FVector Arm = (UV(Dir == 0 ? U : Line, Dir == 0 ? Line : V) - UV(U, V)).GetSafeNormal2D();
+					const bool bOnSquare = bSquareEdge && FMath::Abs(T) < SquareHalf;
+					const bool bLight = (bAvenue && N % 2 == 0) || (bOnSquare && N % 2 == 0);
+					Lantern(UV(U, V), Arm, bLight);
+					++NumLanterns;
+				}
+			}
+		}
+		// Rings of lit lanterns around the landmarks of each quarter.
+		struct FRingSpot { FVector At; double RadiusM; int32 Count; };
+		const FRingSpot LandmarkRings[] = { { ArenaQ, 108.0, 12 }, { MageQ, 30.0, 6 }, { ChurchQ, 52.0, 6 }, { UV(330.0, 0.0), 52.0, 6 } };
+		for (const FRingSpot& RS : LandmarkRings)
+		{
+			for (int32 I = 0; I < RS.Count; ++I)
+			{
+				const double A = 360.0 * (I + 0.5) / RS.Count;
+				const FVector P = PolarAt(RS.At, RS.RadiusM, A);
+				Lantern(P, (RS.At - P).GetSafeNormal2D(), true);
+				++NumLanterns;
+			}
+		}
+		UE_LOG(LogSnowmanWorld, Log, TEXT("City lanterns: %d, %d with lights (%.0f cd)"), NumLanterns, LanternLights.Num(), LanternCd);
+	}
+	LastNight = -1.f; // the next tick sets every glow and light for the time of day
+
 	// ---- Make the instanced meshes ------------------------------------------------------------
 	for (TPair<int32, TArray<FTransform>>& It : Pieces)
 	{
@@ -838,6 +957,18 @@ void ASnowmanCity::UpdateGlow(float Night)
 	if (WindowGlow) { WindowGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(2.2f, 1.25f, 0.5f) * (0.06f + 0.94f * Night)); }
 	if (ArcaneGlow) { ArcaneGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.3f, 0.55f, 2.8f) * (0.3f + 0.7f * Night)); }
 	if (WaterGlow) { WaterGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.08f, 0.4f, 0.55f) * (0.4f + 0.6f * Night)); }
+	const float Lantern = 0.12f + 0.88f * Night;
+	if (GoldGlow) { GoldGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(3.2f, 1.7f, 0.6f) * Lantern); }
+	if (PaleGlow) { PaleGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.8f, 2.2f, 3.0f) * Lantern); }
+	if (EmberGlow) { EmberGlow->SetVectorParameterValue(TEXT("Color"), FLinearColor(3.6f, 1.1f, 0.25f) * Lantern); }
+	const float LightScale = 0.05f + 0.95f * Night;
+	for (FLanternLight& L : LanternLights)
+	{
+		if (L.Light)
+		{
+			L.Light->SetIntensity(L.Base * LightScale);
+		}
+	}
 }
 
 void ASnowmanCity::Tick(float DeltaSeconds)
