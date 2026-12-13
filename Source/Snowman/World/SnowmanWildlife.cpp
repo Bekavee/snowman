@@ -1216,8 +1216,8 @@ void ASnowmanWildlife::SpawnLavaLife(const ASnowmanTerrain& Terrain)
 	TArray<FVector2D> Taken;
 	for (int32 Try = 0; Try < 3000 && Serpents < 10; ++Try)
 	{
-		const double X = Cave->CenterX + Rng.FRandRange(-C::HalfSize * 0.85f, C::HalfSize * 0.85f);
-		const double Y = Cave->CenterY + Rng.FRandRange(-C::HalfSize * 0.85f, C::HalfSize * 0.85f);
+		const double X = Cave->CenterX + Rng.FRandRange(float(-C::HalfSize * 0.85), float(C::HalfSize * 0.85));
+		const double Y = Cave->CenterY + Rng.FRandRange(float(-C::HalfSize * 0.85), float(C::HalfSize * 0.85));
 		const double R = Rng.FRandRange(22.f, 45.f);
 		const double FromPath = FMath::Abs(Y - Cave->CenterY - Cave->CausewayBend(X));
 		if (FromPath > (Try < 1500 ? 350.0 : 1200.0) || FVector2D::Distance(FVector2D(X, Y), FVector2D(Cave->CastleX(), Cave->CastleY())) < C::MoatOuter + 60.0)
@@ -1246,7 +1246,7 @@ void ASnowmanWildlife::SpawnLavaLife(const ASnowmanTerrain& Terrain)
 	int32 Demons = 0;
 	for (int32 Try = 0; Try < 3000 && Demons < 4; ++Try)
 	{
-		const double X = Cave->CenterX + Rng.FRandRange(-C::HalfSize * 0.6f, C::HalfSize * 0.5f);
+		const double X = Cave->CenterX + Rng.FRandRange(float(-C::HalfSize * 0.6), float(C::HalfSize * 0.5));
 		const double Side = Rng.FRand() < 0.5f ? 1.0 : -1.0;
 		const double Y = Cave->CenterY + Cave->CausewayBend(X) + Side * Rng.FRandRange(90.f, 220.f);
 		if (!LoopInLava(X, Y, 14.0))
