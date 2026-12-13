@@ -54,6 +54,7 @@ void ASnowmanZoneLife::Build(const ASnowmanTerrain& Terrain)
 	}
 	SpawnZoneEncounters(Terrain);
 	SpawnWyvern(Terrain);
+	SpawnIslandEncounters();
 }
 
 void ASnowmanZoneLife::SpawnZoneEncounters(const ASnowmanTerrain& Terrain)
@@ -223,4 +224,35 @@ void ASnowmanZoneLife::Roar()
 	const UAnimSequenceBase* Seq = Cast<UAnimSequenceBase>(RoarAnim);
 	const float Len = Seq ? Seq->GetPlayLength() : 3.f;
 	GetWorldTimerManager().SetTimer(RoarTimer, this, &ASnowmanZoneLife::BackToIdle, FMath::Max(Len, 0.5f), false);
+}
+
+// Hard-mode fights on the floating island (tag "FloatingIsland": 2.5x HP,
+// +40 damage, see AEncounterActor::MakeEnemies). The island sits at the
+// position the game mode spawns it at, about 260 m across.
+void ASnowmanZoneLife::SpawnIslandEncounters()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const FVector Island(260000.f, -190000.f, 110000.f);
+	FRandomStream Rng(0x15A1Du);
+	constexpr int32 Count = 5;
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const float A = (I + Rng.FRandRange(-0.25f, 0.25f)) * 2.f * PI / Count;
+		const float R = Rng.FRandRange(6000.f, 13000.f); // within about half the radius, clear of the rim
+		const FVector At = Island + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 2400.f);
+		const FTransform Where(FRotator(0.f, FMath::RadiansToDegrees(A) + 180.f, 0.f), At);
+		AEncounterActor* E = World->SpawnActorDeferred<AEncounterActor>(AEncounterActor::StaticClass(), Where, nullptr, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (E)
+		{
+			E->Theme = (I % 2 == 0) ? EZoneTheme::Peak : EZoneTheme::Demon;
+			E->Tags.Add(TEXT("FloatingIsland"));
+			E->FinishSpawning(Where);
+		}
+	}
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Floating Island: %d hard-mode encounters"), Count);
 }
