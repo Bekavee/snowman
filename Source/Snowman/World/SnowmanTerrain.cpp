@@ -353,7 +353,7 @@ void ASnowmanTerrain::Build()
 					// Cut the cave mouth: drop cells inside the tunnel (shrunk a little so
 					// the ground overlaps the tunnel walls and leaves no gaps).
 					const FVector Mid = (Verts[V0] + Verts[V3]) * (0.5 / MetersToUU);
-					if (Cave->InTunnel(Mid.X, Mid.Y, Mid.Z, 2.0) || terrain::TempleLayout::CutsGround(Mid.X, Mid.Y, 4.0))
+					if (Cave->CutsGround(Mid.X, Mid.Y, Mid.Z) || terrain::TempleLayout::CutsGround(Mid.X, Mid.Y, 4.0))
 					{
 						continue;
 					}

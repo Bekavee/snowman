@@ -225,7 +225,7 @@ void ASnowmanUnderworld::BuildCave(const terrain::Generator& Gen, const terrain:
 		{
 			const terrain::V3& P = Path[R];
 			const FVector2D LU = Shape[K];
-			const double T = 5.0 + Gen.Fbm(R * 0.7 + 50.0, K * 0.5, 2) * 2.0;
+			const double T = CaveLayout::ShellCut + 1.8 + Gen.Fbm(R * 0.7 + 50.0, K * 0.5, 2) * 1.5;
 			const FVector2D Nrm2 = FVector2D(LU.X / (CaveLayout::HalfWidth * CaveLayout::HalfWidth), LU.Y / (CaveLayout::Height * CaveLayout::Height)).GetSafeNormal();
 			const FVector2D Off = LU + Nrm2 * T;
 			return FVector(P.X, P.Y, P.Z) + Side * Off.X + FVector(0.0, 0.0, FMath::Max(Off.Y, -1.0));
@@ -248,6 +248,15 @@ void ASnowmanUnderworld::BuildCave(const terrain::Generator& Gen, const terrain:
 			}
 			// Front face joining the inner arch to the outer shell.
 			S.Quad(RingPos(0, K), RingPos(0, K + 1), Outer(0, K + 1), Outer(0, K), C, -Dir);
+		}
+		// Rock apron under the mouth, wider than the shell: it covers the
+		// ground the terrain cut removed beside the walls (no holes to the
+		// water plane below).
+		const double ApronHalf = CaveLayout::HalfWidth + CaveLayout::ShellCut + 12.0;
+		for (int32 R = 0; R < FMath::Min(Thin + 2, N - 1); ++R)
+		{
+			const FVector A(Path[R].X, Path[R].Y, Path[R].Z - 0.08), B(Path[R + 1].X, Path[R + 1].Y, Path[R + 1].Z - 0.08);
+			S.Quad(A - Side * ApronHalf, A + Side * ApronHalf, B + Side * ApronHalf, B - Side * ApronHalf, Col(0.16f, 0.13f, 0.11f), FVector::UpVector);
 		}
 	}
 
@@ -703,7 +712,7 @@ void ASnowmanUnderworld::PlacePortals(const terrain::Generator& Gen, const terra
 	const FVector Surface = FVector(SX, SY, Gen.Height(SX, SY) + 2.0) * UU;
 
 	// The cave portal stands near the back wall, facing the mouth.
-	const FVector CaveSpot = FVector(Back.X - Dir.X * 10.0, Back.Y - Dir.Y * 10.0, Back.Z) * UU;
+	const FVector CaveSpot = FVector(Back.X - Dir.X * 16.0, Back.Y - Dir.Y * 16.0, Back.Z) * UU;
 	if (ASnowmanPortal* Down = GetWorld()->SpawnActor<ASnowmanPortal>(CaveSpot, FRotator(0.f, InYaw + 180.f, 0.f)))
 	{
 		Down->Setup(FLinearColor(3.f, 0.5f, 0.06f), Arrival, 0.f, 4.5f);
