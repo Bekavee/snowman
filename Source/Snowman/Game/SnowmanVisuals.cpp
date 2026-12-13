@@ -725,8 +725,16 @@ FLinearColor ElementColor(SnowmanDuel::Element E)
 
 void WarmEffects()
 {
-	LoadCached<UNiagaraSystem>(TEXT("/Niagara/DefaultAssets/Templates/Systems/SimpleExplosion.SimpleExplosion"));
-	LoadCached<UNiagaraSystem>(TEXT("/Niagara/DefaultAssets/Templates/Systems/RadialBurst.RadialBurst"));
+	for (const TCHAR* Path : { TEXT("/Niagara/DefaultAssets/Templates/Systems/SimpleExplosion.SimpleExplosion"),
+		TEXT("/Niagara/DefaultAssets/Templates/Systems/RadialBurst.RadialBurst") })
+	{
+		UNiagaraSystem* Sys = LoadCached<UNiagaraSystem>(Path);
+#if WITH_EDITORONLY_DATA
+		// Loading alone leaves the compile deferred until the first spell spawns
+		// it, so it still compiled mid-duel: finish it here, at game start.
+		if (Sys) Sys->WaitForCompilationComplete(false, false);
+#endif
+	}
 }
 
 void Burst(UWorld* World, const FVector& Where, const FLinearColor& Color, bool bBig, const FString& FloatingText)

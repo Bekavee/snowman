@@ -208,6 +208,8 @@ void ASnowmanPlayerController::LeaveDuel()
 		return;
 	}
 	const bool bWon = Session->IsFinished() && Session->IsVictory();
+	UE_LOG(LogTemp, Warning, TEXT("Duel left at %.1f s (finished %d, won %d, fled %d)"), GetWorld()->GetTimeSeconds(),
+		Session->IsFinished() ? 1 : 0, bWon ? 1 : 0, bFleeing ? 1 : 0);
 	ClearAuras();
 	Session.Reset();
 	HideScreen();
