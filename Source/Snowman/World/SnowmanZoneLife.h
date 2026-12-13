@@ -24,6 +24,7 @@ public:
 private:
 	void SpawnZoneEncounters(const ASnowmanTerrain& Terrain);
 	void SpawnWyvern(const ASnowmanTerrain& Terrain);
+	void SpawnIslandEncounters();
 	void Roar();
 	void BackToIdle();
 
