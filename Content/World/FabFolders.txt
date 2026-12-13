@@ -5,7 +5,6 @@ grass     /Game/PN_FoliageCollection/Meshes/grassMesh
 flower    /Game/PN_FoliageCollection/Meshes/flowerMesh
 flower    /Game/PN_FoliageCollection/Meshes/groundPlantMesh
 # Dead grass, Haunted Forest (Quixel dead shrubs)
-deadgrass /Game/Fab/DeadTrees/DeadShrubs
 # Green woods
 tree      /Game/KV_Foliage/Trees                         SM_LOW
 tree      /Game/HighPoly_Tree_Model/Meshes
