@@ -505,7 +505,7 @@ void ASnowmanWorldGameMode::Tick(float DeltaSeconds)
 	if (bFlying)
 	{
 		const bool bFast = PC->IsInputKeyDown(EKeys::LeftShift);
-		// 100x fly speed (about 4 km/s, Shift 12 km/s). The whole world is
+		// 3x fly speed (120 m/s, Shift 360 m/s). The whole world is
 		// built at start (no streaming), so the only risks are flying through
 		// the ground between frames and off the edge; both are caught below.
 		Move->MaxFlySpeed = (bFast ? 12000.f : 4000.f) * FlyScale;
