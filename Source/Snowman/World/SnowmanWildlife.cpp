@@ -993,6 +993,8 @@ void AWildCreature::Engage(ASnowmanPlayerController* PC, const APawn* Player)
 		E->Tags.Add(FName(*(TEXT("Mob:") + Setup.MobName)));
 		E->Tags.Add(FName(*FString::Printf(TEXT("Lvl:%d"), FMath::RandRange(Setup.MinLevel, FMath::Max(Setup.MinLevel, Setup.MaxLevel)))));
 	}
+	// The duel shows this exact creature (Branden: "the enemy I'm fighting").
+	E->SetCreatureLook(Body, Setup.MeshYaw, Setup.Idle);
 	E->FinishSpawning(Where);
 	bChasing = false;
 	bWalking = false;

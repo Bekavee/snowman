@@ -58,6 +58,12 @@ public:
 	// The weapon the Nth enemy casts with.
 	SnowmanVisuals::EWeapon GetWeapon(int32 EnemyIndex) const;
 
+	// A roaming creature that charged the player: the duel shows that exact
+	// creature (its mesh, materials, size and idle) instead of theme bodies.
+	// Call between SpawnActorDeferred and FinishSpawning. Enemy 1 becomes a
+	// smaller packmate of the same kind.
+	void SetCreatureLook(const USkeletalMeshComponent* From, float InMeshYaw, class UAnimationAsset* InIdle);
+
 	// The duel circle glows brighter while a duel is on.
 	void SetDueling(bool bOn);
 	// How big each enemy stands relative to a normal fighter (by theme and boss tags).
@@ -70,6 +76,18 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	void ApplyCreatureLook();
+	UPROPERTY()
+	TObjectPtr<class USkeletalMesh> LookMesh;
+	UPROPERTY()
+	TArray<TObjectPtr<class UMaterialInterface>> LookMaterials;
+	UPROPERTY()
+	TObjectPtr<class UMaterialInterface> LookOverlay;
+	UPROPERTY()
+	TObjectPtr<class UAnimationAsset> LookIdle;
+	float LookScale = 1.f;
+	float LookYaw = -90.f;
+
 	UFUNCTION()
 	void OnRingEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
 
