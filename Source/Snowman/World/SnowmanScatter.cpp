@@ -4,7 +4,6 @@
 #include "SnowmanTerrain.h"
 #include "TerrainGen.h"
 
-#include "Algo/StablePartition.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/PlatformTime.h"
@@ -172,7 +171,8 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 		{
 			Candidates.Swap(I, Rng.RandRange(0, I));
 		}
-		Algo::StablePartition(Candidates.GetData(), Candidates.Num(), [](const FCandidate& C) { return C.bNear; });
+		// Stable sort keeps the shuffle inside each group (UE 5.8 has no Algo::StablePartition).
+		Candidates.StableSort([](const FCandidate& A, const FCandidate& B) { return A.bNear && !B.bNear; });
 		const int32 Placed = FMath::Min(Candidates.Num(), Rule.Max);
 		for (int32 I = 0; I < Placed; ++I)
 		{
