@@ -527,6 +527,11 @@ UMaterialInterface* GlowMaterial()
 	Mat->BlendMode = BLEND_Additive;
 	Mat->SetShadingModel(MSM_Unlit);
 	Mat->TwoSided = true;
+	// Used on instanced meshes (lamps, flames) and as an overlay on skinned
+	// bodies (the white dragon frost sheen); without these flags those fall
+	// back to the grey default material.
+	Mat->bUsedWithInstancedStaticMeshes = true;
+	Mat->bUsedWithSkeletalMesh = true;
 
 	UMaterialExpressionVectorParameter* ColorParam = NewObject<UMaterialExpressionVectorParameter>(Mat);
 	ColorParam->ParameterName = TEXT("Color");
