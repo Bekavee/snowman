@@ -1004,7 +1004,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		const float NightFill = bFixedAmbient ? 1.4f : 1.1f;
 		// The glade and the city sit under mist and cloud, so they get extra fill
 		// at night (they read as glowing, not black).
-		const float ZoneNightLift = 1.f + Night * (1.2f * Fae + 1.4f * City + 0.3f * Bright);
+		const float ZoneNightLift = 1.f + Night * (0.35f * Fae + 0.4f * City + 0.2f * Bright);
 		const float DayFill = bFixedAmbient ? DayAmbient : 1.f;
 		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.1f * Haunted) * (1.f + 0.35f * Bright) * ZoneNightLift + Flash * 2.f) * (bUnderground ? 0.f : 1.f) + (bUnderground ? 0.3f : 0.f));
 		if (bUnderground)
@@ -1021,7 +1021,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// Underground: the hellish cavern is lit by lava and fire, so it needs
 		// less help than the sealed desert lair (and lava mustn't blow out).
 		const float Below = bUnderground ? (bHell ? 1.2f : 1.5f) : 0.f;
-		const float Target = (bUnderground ? DayExposure : FMath::Lerp(DayExposure, NightExposure * (1.f - 0.08f * Haunted) + 0.5f * Fae + 0.5f * City, Night)) + Below;
+		const float Target = (bUnderground ? DayExposure : FMath::Lerp(DayExposure, NightExposure * (1.f - 0.08f * Haunted), Night)) + Below;
 		ExposureNow = FMath::FInterpTo(ExposureNow, Target, DeltaSeconds, 1.5f);
 		Exposure->Settings.AutoExposureBias = ExposureNow;
 		// Night vision is less colorful: desaturate and cool the night so it
@@ -1137,13 +1137,15 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// Volumetric fog: lamps and campfires glow through the mist at night.
 		// By day it only made a milky veil right in front of the camera, so it's
 		// on at night, underground and in the Haunted Forest.
-		const bool bVolumetric = bUnderground || Night > 0.3f || Haunted > 0.2f;
-		if (Fog->bEnableVolumetricFog != bVolumetric)
+		// (Kept on all the time and thinned by day instead of toggling it, so the
+		// renderer never rebuilds the volumetric fog state mid-game.)
+		const float VolAmt = FMath::Max3(bUnderground ? 1.f : 0.f, Night, Haunted);
+		if (!Fog->bEnableVolumetricFog)
 		{
-			Fog->SetVolumetricFog(bVolumetric);
+			Fog->SetVolumetricFog(true);
 		}
 		Fog->SetVolumetricFogScatteringDistribution(0.4f);
-		Fog->SetVolumetricFogExtinctionScale(bUnderground ? 1.f : 0.6f);
+		Fog->SetVolumetricFogExtinctionScale(bUnderground ? 1.f : FMath::Lerp(0.15f, 0.6f, VolAmt));
 		// Height fog is measured from the fog actor near the surface, so 1.4 km
 		// down it became a white-pink wall. Underground it's made flat (no height
 		// falloff) and thin enough that things 3 km away still show as silhouettes.

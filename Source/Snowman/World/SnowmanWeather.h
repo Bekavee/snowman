@@ -154,7 +154,7 @@ private:
 
 	bool bEmbers = false;
 	float NightAmount = 0.f;
-	float NightExposure = 2.6f;   // extra stops at full night (-NightExposure=)
+	float NightExposure = 2.1f;   // extra stops at full night (-NightExposure=)
 	float ExposureNow = 0.f;
 	float FogScale = 0.25f;       // overall fog thickness (-Fog=)
 	bool bFixedAmbient = false;  // sky light uses a fixed ambient cubemap
