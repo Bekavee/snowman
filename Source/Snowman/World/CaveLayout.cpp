@@ -112,6 +112,29 @@ double CaveLayout::CavernFloor(double X, double Y) const
 		const double Off = std::fabs(Y - ArrivalY()) - CausewayBend(X);
 		H = std::max(H, H + (Flat - 1.0 - H) * (1.0 - Smooth(CauseHalfW, CauseHalfW + 25.0, Off)));
 	}
+	// A lava river alongside the causeway, flowing into the moat.
+	if (X > ArrivalX() + 250.0 && X < CastleX() - MoatInner + 10.0)
+	{
+		const double RY = Y - ArrivalY() - CausewayBend(X) - RiverOffset - Gen.Fbm(X / 150.0, 9.0, 2) * 12.0;
+		const double Edge = RiverHalfW - std::fabs(RY);
+		if (Edge > 0.0)
+		{
+			H = std::min(H, Flat - 30.0 * Smooth(0.0, 6.0, Edge));
+		}
+	}
+	// Gaps where the lava has broken through the causeway, joined to the river.
+	if (X > ArrivalX() && X < CastleX())
+	{
+		const double Side = Y - ArrivalY() - CausewayBend(X);
+		for (int I = 0; I < NumBreaks; ++I)
+		{
+			const double Edge = BreakHalf - std::fabs(X - BreakX(I));
+			if (Edge > 0.0 && Side > -CauseHalfW - 30.0 && Side < RiverOffset)
+			{
+				H = std::min(H, Flat - 30.0 * Smooth(0.0, 5.0, Edge));
+			}
+		}
+	}
 	// A lava moat rings the castle; the causeway bridges it on the west side.
 	if (CD > MoatInner && CD < MoatOuter && !bOnCauseway)
 	{
@@ -119,6 +142,24 @@ double CaveLayout::CavernFloor(double X, double Y) const
 		H = std::min(H, Flat - 30.0 * Smooth(0.0, 12.0, Edge));
 	}
 	return H;
+}
+
+double CaveLayout::BreakX(int I) const
+{
+	static constexpr double At[NumBreaks] = { 0.32, 0.56, 0.78 };
+	return ArrivalX() + (CastleX() - CastleR - ArrivalX()) * At[I];
+}
+
+bool CaveLayout::NearBreak(double X, double Margin) const
+{
+	for (int I = 0; I < NumBreaks; ++I)
+	{
+		if (std::fabs(X - BreakX(I)) < BreakHalf + Margin)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 double CaveLayout::CausewayBend(double X) const

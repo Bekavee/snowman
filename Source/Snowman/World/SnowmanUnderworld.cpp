@@ -4,6 +4,7 @@
 #include "EncounterActor.h"
 #include "ProcMeshKit.h"
 #include "SnowmanHellCastle.h"
+#include "SnowmanHellRuins.h"
 #include "SnowmanPortal.h"
 #include "SnowmanTerrain.h"
 #include "TerrainGen.h"
@@ -77,6 +78,8 @@ ASnowmanUnderworld::ASnowmanUnderworld()
 	BrazierFlames = MakeISM(this, Mesh, TEXT("BrazierFlames"), Cone.Object, false);
 	CreatureBody = MakeISM(this, Mesh, TEXT("CreatureBody"), Sphere.Object, false);
 	CreatureGlow = MakeISM(this, Mesh, TEXT("CreatureGlow"), Sphere.Object, false);
+	CoilBody = MakeISM(this, Mesh, TEXT("CoilBody"), Sphere.Object, true);
+	CoilGlow = MakeISM(this, Mesh, TEXT("CoilGlow"), Sphere.Object, false);
 	Lake = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Lake"));
 	Lake->SetupAttachment(Mesh);
 	Lake->SetStaticMesh(Plane.Object);
@@ -121,6 +124,11 @@ void ASnowmanUnderworld::Build(const terrain::Generator& Gen, const terrain::Cav
 	if (Castle)
 	{
 		Castle->Build(Cave.CastleX(), Cave.CastleY(), Cave.CavernFloor(Cave.CastleX(), Cave.CastleY()));
+	}
+	// Ruined bridges over the broken causeway, ruins and hidden chests.
+	if (ASnowmanHellRuins* Ruins = GetWorld()->SpawnActor<ASnowmanHellRuins>(FVector::ZeroVector, FRotator::ZeroRotator))
+	{
+		Ruins->Build(Gen, Cave);
 	}
 	SpawnDemons(Cave);
 
@@ -623,6 +631,10 @@ void ASnowmanUnderworld::PlaceBraziers(const terrain::CaveLayout& Cave)
 	int32 Index = 0;
 	for (double X = Cave.ArrivalX() + 90.0; X < Cave.CastleX() - CaveLayout::MoatInner; X += 60.0, ++Index)
 	{
+		if (Cave.NearBreak(X, 10.0))
+		{
+			continue; // the ruined bridges have no braziers
+		}
 		for (int32 E = -1; E <= 1; E += 2)
 		{
 			const double Y = Cave.ArrivalY() + Cave.CausewayBend(X) + E * (CaveLayout::CauseHalfW - 4.0);
@@ -679,13 +691,17 @@ void ASnowmanUnderworld::SpawnDemons(const terrain::CaveLayout& Cave)
 	TArray<FSpot> Spots;
 	FRandomStream Rng(666);
 	const double Run = Cave.CastleX() - CaveLayout::MoatOuter - 60.0 - (Cave.ArrivalX() + 260.0);
-	for (int32 I = 0; I < 6; ++I)
+	for (int32 I = 0; I < 8; ++I)
 	{
-		const double X = Cave.ArrivalX() + 260.0 + Run * I / 5.0;
+		double X = Cave.ArrivalX() + 260.0 + Run * I / 7.0;
+		if (Cave.NearBreak(X, 30.0))
+		{
+			X += CaveLayout::BreakHalf + 45.0;
+		}
 		Spots.Add({ FVector2D(X, Cave.ArrivalY() + Cave.CausewayBend(X) + (I % 2 ? 12.0 : -12.0)), NAME_None });
 	}
 	const double Span = CaveLayout::HalfSize - 300.0;
-	for (int32 Try = 0; Try < 600 && Spots.Num() < 30; ++Try)
+	for (int32 Try = 0; Try < 3000 && Spots.Num() < 60; ++Try)
 	{
 		const FVector2D P(Cave.CenterX + Rng.FRandRange(-Span, Span), Cave.CenterY + Rng.FRandRange(-Span, Span));
 		bool bFar = !Cave.OnCauseway(P.X, P.Y, 40.0)
@@ -693,7 +709,7 @@ void ASnowmanUnderworld::SpawnDemons(const terrain::CaveLayout& Cave)
 			&& FVector2D::Distance(P, FVector2D(Cave.ArrivalX(), Cave.ArrivalY())) > 200.0;
 		for (const FSpot& Q : Spots)
 		{
-			bFar &= FVector2D::Distance(P, Q.P) > 220.0;
+			bFar &= FVector2D::Distance(P, Q.P) > 170.0;
 		}
 		const double Z = Cave.CavernFloor(P.X, P.Y);
 		if (bFar && Z > CaveLayout::LavaLevel + 4.0 && Cave.CavernCeiling(P.X, P.Y) - Z > 40.0)
@@ -911,7 +927,7 @@ void ASnowmanUnderworld::PlaceLavaCreatures(const terrain::CaveLayout& Cave)
 
 	// Magma wyrm fights on lava shores (hard).
 	int32 Wyrms = 0;
-	for (int32 Try = 0; Try < 400 && Wyrms < 6 && ShorePoints.Num() > 0; ++Try)
+	for (int32 Try = 0; Try < 800 && Wyrms < 12 && ShorePoints.Num() > 0; ++Try)
 	{
 		const FVector P = ShorePoints[Rng.RandRange(0, ShorePoints.Num() - 1)];
 		if (Cave.OnCauseway(P.X, P.Y, 40.0) || FVector2D::Distance(FVector2D(P), FVector2D(Cave.ArrivalX(), Cave.ArrivalY())) < 250.0
@@ -920,6 +936,25 @@ void ASnowmanUnderworld::PlaceLavaCreatures(const terrain::CaveLayout& Cave)
 		{
 			continue;
 		}
+		// The wyrm itself lies coiled on the rock between the fight and the lava.
+		const FVector Coil = FVector(P.X, P.Y, P.Z) + Rng.GetUnitVector().GetSafeNormal2D() * 14.0;
+		const float CoilR = Rng.FRandRange(4.f, 6.f);
+		const float Thick = Rng.FRandRange(1.6f, 2.2f);
+		const float Spin = Rng.FRandRange(0.f, 6.2831853f);
+		constexpr int32 Segs = 30;
+		for (int32 K = 0; K < Segs; ++K)
+		{
+			const float U = float(K) / (Segs - 1);              // 0 tail .. 1 head
+			const float A = Spin + U * 6.2831853f * 1.6f;
+			const float R = FMath::Lerp(CoilR, CoilR * 0.25f, U);
+			const float Rise = U > 0.82f ? (U - 0.82f) / 0.18f : 0.f; // head rears up
+			FVector At = Coil + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 0.0);
+			At.Z = Cave.CavernFloor(At.X, At.Y) + Thick * 0.7 + Rise * 7.0;
+			const float Sz = Thick * FMath::Lerp(0.45f, 1.1f, FMath::Min(U * 1.6f, 1.f)) * (K == Segs - 1 ? 1.25f : 1.f);
+			const FVector Tangent(-FMath::Sin(A), FMath::Cos(A), Rise > 0.f ? 0.8f : 0.f);
+			CoilBase.Add(FTransform(Tangent.Rotation(), At * UU, FVector(Sz * 1.5f, Sz, Sz * 0.85f)));
+		}
+		CoilHeads.Add(CoilBase.Num() - 1);
 		const FTransform T(FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f), FVector(P.X, P.Y, P.Z + 1.0) * UU);
 		if (AEncounterActor* E = GetWorld()->SpawnActorDeferred<AEncounterActor>(AEncounterActor::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
 		{
@@ -929,7 +964,39 @@ void ASnowmanUnderworld::PlaceLavaCreatures(const terrain::CaveLayout& Cave)
 			++Wyrms;
 		}
 	}
-	UE_LOG(LogSnowmanWorld, Log, TEXT("Underworld: %d lava serpents, 1 leviathan, %d magma wyrm fights"), Creatures.Num() - 1, Wyrms);
+	if (UMaterialInterface* RockM = snowman_underworld::RockMaterial())
+	{
+		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(RockM, this);
+		MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.09f, 0.035f, 0.02f));
+		CoilBody->SetMaterial(0, MID);
+	}
+	CoilGlow->SetMaterial(0, CreatureGlow->GetMaterial(0));
+	CoilBody->AddInstances(CoilBase, false, true);
+	// Eyes and molten seams along each coiled body.
+	TArray<FTransform> Embers;
+	for (int32 I = 0; I < CoilBase.Num(); ++I)
+	{
+		const FTransform& B = CoilBase[I];
+		const FVector S3 = B.GetScale3D();
+		if (CoilHeads.Contains(I))
+		{
+			const FVector F = B.GetRotation().GetForwardVector(), R = B.GetRotation().GetRightVector();
+			for (int32 E = -1; E <= 1; E += 2)
+			{
+				Embers.Add(FTransform(FRotator::ZeroRotator, B.GetLocation() + (F * 0.55f + R * (0.32f * E) + FVector::UpVector * 0.3f) * S3.Y * UU, FVector(S3.Y * 0.2f)));
+			}
+		}
+		else if (I % 2 == 0)
+		{
+			Embers.Add(FTransform(FRotator::ZeroRotator, B.GetLocation() + FVector::UpVector * S3.Z * 0.42f * UU, FVector(S3.Y * 0.25f, S3.Y * 0.25f, S3.Y * 0.4f)));
+		}
+	}
+	CoilGlow->AddInstances(Embers, false, true);
+	for (int32 H : CoilHeads)
+	{
+		AddLight(CoilBase[H].GetLocation() / UU + FVector(0, 0, 4.0), FLinearColor(1.f, 0.35f, 0.07f), 600.f, 50.f);
+	}
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Underworld: %d lava serpents, 1 leviathan, %d magma wyrm fights (coiled on the rock)"), Creatures.Num() - 1, Wyrms);
 }
 
 void ASnowmanUnderworld::UpdateLavaCreatures()
