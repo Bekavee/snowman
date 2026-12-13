@@ -1005,11 +1005,14 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// The ambient cubemap is far brighter than the live-captured sky was, so
 		// by day it is scaled way down (it washed noon out to white).
 		const float NightFill = bFixedAmbient ? 1.4f : 1.1f;
+		// Under cloud and rain the light is mostly diffuse sky light, so bad
+		// weather must not take the ambient away (rainy dusk went pitch black).
+		const float SkyWeather = FMath::Max(L.Sky, 0.55f);
 		// The glade and the city sit under mist and cloud, so they get extra fill
 		// at night (they read as glowing, not black).
 		const float ZoneNightLift = 1.f + Night * (0.4f * City + 0.2f * Bright - 0.25f * Fae);
 		const float DayFill = bFixedAmbient ? DayAmbient : 1.f;
-		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.1f * Haunted) * (1.f + 0.35f * Bright) * ZoneNightLift + Flash * 2.f) * (bUnderground ? 0.f : 1.f) + (bUnderground ? 0.3f : 0.f));
+		Sky->GetLightComponent()->SetIntensity((SkyWeather * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.1f * Haunted) * (1.f + 0.35f * Bright) * ZoneNightLift + Flash * 2.f) * (bUnderground ? 0.f : 1.f) + (bUnderground ? 0.3f : 0.f));
 		if (bUnderground)
 		{
 			// Underground the "sky" light is the glow of the lava sea: warm and low.
@@ -1024,7 +1027,11 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// Underground: the hellish cavern is lit by lava and fire, so it needs
 		// less help than the sealed desert lair (and lava mustn't blow out).
 		const float Below = bUnderground ? (bHell ? 1.2f : 1.5f) : 0.f;
-		const float Target = (bUnderground ? DayExposure : FMath::Lerp(DayExposure, NightExposure * (1.f - 0.08f * Haunted), Night)) + Below;
+		// Eyes adjust from dusk on (NightAmount starts while the sun is still up),
+		// and open up a stop under heavy cloud, like a camera on an overcast day.
+		const float Dusk = FMath::Max(Night, 0.85f * NightAmount);
+		const float CloudLift = 1.f * Clouds * (1.f - Night);
+		const float Target = (bUnderground ? DayExposure : FMath::Lerp(DayExposure, NightExposure * (1.f - 0.08f * Haunted), Dusk) + CloudLift) + Below;
 		ExposureNow = FMath::FInterpTo(ExposureNow, Target, DeltaSeconds, 1.5f);
 		Exposure->Settings.AutoExposureBias = ExposureNow;
 		// Night vision is less colorful: desaturate and cool the night so it
@@ -1038,7 +1045,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	if (PlayerFill)
 	{
 		const APawn* Pawn = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
-		const float Dark = bUnderground ? 1.f : FMath::Clamp(NightAmount, 0.f, 1.f);
+		const float Dark = bUnderground ? 1.f : FMath::Clamp(FMath::Max(NightAmount, 0.6f * Clouds), 0.f, 1.f);
 		if (Pawn && Dark > 0.02f)
 		{
 			const FVector At = Pawn->GetActorLocation();
