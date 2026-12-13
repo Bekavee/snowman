@@ -499,7 +499,12 @@ void ASnowmanWorldGameMode::Tick(float DeltaSeconds)
 		FParse::Value(FCommandLine::Get(), TEXT("FlyScale="), FlyScale);
 		FlyScale = FMath::Clamp(FlyScale, 1.f, 200.f);
 		Move->BrakingDecelerationFlying = 4000.f * FlyScale;
-		bWasAboveGround = true;
+		// Only pop back on top for a flight that started above the ground: one
+		// that starts in the cave or the underworld stays down there.
+		{
+			const FVector Here = Hero->GetActorLocation();
+			bWasAboveGround = Here.Z > Terrain->GroundZ(Here.X, Here.Y) - 50.f;
+		}
 		if (!bFlying) { Move->MaxAcceleration = 2048.f; Move->Velocity = FVector::ZeroVector; }
 	}
 	if (bFlying)
