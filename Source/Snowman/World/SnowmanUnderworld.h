@@ -79,6 +79,16 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UInstancedStaticMeshComponent> CreatureGlow;
 
+	// Magma wyrms coiled on the rock by the lava: walk into one to fight it.
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UInstancedStaticMeshComponent> CoilBody;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UInstancedStaticMeshComponent> CoilGlow;
+
+	TArray<FTransform> CoilBase; // body segments; the head sways a little
+	TArray<int32> CoilHeads;     // index of each wyrm's head segment in CoilBase
+
 	UPROPERTY()
 	TObjectPtr<ASnowmanHellCastle> Castle;
 

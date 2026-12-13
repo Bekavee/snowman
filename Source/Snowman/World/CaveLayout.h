@@ -52,6 +52,15 @@ public:
 	// The causeway's sideways wiggle at X, and whether a point is on it
 	// (widened by Margin meters).
 	double CausewayBend(double X) const;
+
+	// The causeway is broken: lava cuts across it in a few places, each spanned
+	// by a ruined stone bridge (built by ASnowmanHellRuins). A lava river runs
+	// alongside it toward the castle moat.
+	static constexpr int NumBreaks = 3;
+	static constexpr double BreakHalf = 11.0;  // half length of each gap
+	static constexpr double RiverOffset = 85.0, RiverHalfW = 16.0;
+	double BreakX(int I) const;
+	bool NearBreak(double X, double Margin) const;
 	bool OnCauseway(double X, double Y, double Margin) const;
 
 	double CavernFloor(double X, double Y) const;

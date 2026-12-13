@@ -71,9 +71,21 @@ int main()
 		for (double T = 0.0; T <= 1.0; T += 0.05)
 		{
 			const double X = Cave.ArrivalX() + (Cave.CastleX() - Cave.ArrivalX()) * T;
-			CHECK(Cave.CavernFloor(X, Cave.ArrivalY()) > terrain::CaveLayout::LavaLevel + 2.0);
+			const double CY = Cave.ArrivalY() + Cave.CausewayBend(X);
+			if (Cave.NearBreak(X, 1.0))
+			{
+				CHECK(Cave.CavernFloor(X, CY) < terrain::CaveLayout::LavaLevel); // broken: lava runs through
+				continue;
+			}
+			CHECK(Cave.CavernFloor(X, CY) > terrain::CaveLayout::LavaLevel + 2.0);
 			CHECK(Cave.CavernCeiling(X, Cave.ArrivalY()) - Cave.CavernFloor(X, Cave.ArrivalY()) > 150.0);
-			CHECK(Cave.OnCauseway(X, Cave.ArrivalY(), 0.0) || T == 0.0 || T >= 1.0);
+			CHECK(Cave.OnCauseway(X, CY, 0.0) || T == 0.0 || T >= 1.0);
+		}
+		for (int I = 0; I < terrain::CaveLayout::NumBreaks; ++I)
+		{
+			const double X = Cave.BreakX(I);
+			CHECK(Cave.CavernFloor(X, Cave.ArrivalY() + Cave.CausewayBend(X)) < terrain::CaveLayout::LavaLevel);
+			CHECK(Cave.CavernFloor(X + 30.0, Cave.ArrivalY() + Cave.CausewayBend(X + 30.0)) > terrain::CaveLayout::LavaLevel + 2.0);
 		}
 		// Huge dome over the castle, and a lava moat around its walls.
 		CHECK(Cave.CavernCeiling(Cave.CastleX(), Cave.CastleY()) - Cave.CavernFloor(Cave.CastleX(), Cave.CastleY()) > 1000.0);
