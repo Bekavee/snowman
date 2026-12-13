@@ -653,8 +653,22 @@ void AEncounterActor::Tick(float DeltaSeconds)
 		const APawn* P = PCBase ? PCBase->GetPawn() : nullptr;
 		if (P)
 		{
-			const FVector D = P->GetActorLocation() - Aggro->GetComponentLocation();
-			if (D.SizeSquared2D() < FMath::Square(AggroRadius) && FMath::Abs(D.Z) < 400.f)
+			// Near the middle of the pair, or right up against either enemy: the
+			// bigger monsters (2x and up) block the player's capsule before it
+			// can reach the middle, so their own bodies count too.
+			const FVector Me = P->GetActorLocation();
+			const FVector D = Me - Aggro->GetComponentLocation();
+			const FVector C = Me - GetActorLocation(); // the circle's centre counts too
+			bool bNear = (D.SizeSquared2D() < FMath::Square(AggroRadius) && FMath::Abs(D.Z) < 400.f)
+				|| (C.SizeSquared2D() < FMath::Square(AggroRadius) && FMath::Abs(C.Z) < 400.f);
+			for (const USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
+			{
+				if (bNear || !Body) continue;
+				const float Reach = 250.f + 120.f * Body->GetComponentScale().X;
+				const FVector B = Me - Body->GetComponentLocation();
+				bNear = B.SizeSquared2D() < FMath::Square(Reach) && FMath::Abs(B.Z) < 600.f;
+			}
+			if (bNear)
 			{
 				if (ASnowmanPlayerController* PC = Cast<ASnowmanPlayerController>(PCBase))
 				{

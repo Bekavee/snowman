@@ -942,6 +942,11 @@ void ASnowmanPlayerController::TickWalkTest()
 	case 2:
 		if (IsInDuel()) { Next(3, TEXT("duel started")); break; }
 		Me->AddMovementInput(To, 1.f);
+		if (FMath::Fmod(Now, 2.f) < GetWorld()->GetDeltaSeconds())
+		{
+			UE_LOG(LogTemp, Warning, TEXT("WalkTest: %.0f cm from the encounter (tick %d) at %.1f s"),
+				FVector::Dist(Me->GetActorLocation(), TestEncounter->GetActorLocation()), TestEncounter->IsActorTickEnabled() ? 1 : 0, Now);
+		}
 		break;
 	case 3: if (Now - WalkSince > 6.f) { Next(4, TEXT("fleeing")); FleeDuel(); } break;
 	case 4:
