@@ -1,5 +1,6 @@
 #include "SnowmanWildlife.h"
 
+#include "CaveLayout.h"
 #include "SnowmanElfVillage.h"
 #include "SnowmanTerrain.h"
 #include "SnowmanVisuals.h"
@@ -305,16 +306,16 @@ TArray<FSource> SourcesFor(EKind K)
 	{
 	case EKind::Ogre:
 		return { { TEXT("/Game/Creatures"), TEXT("Ogre"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Ogre"), nullptr, 1.f, -90.f, N },
-			{ TEXT("/Game/ParagonGrux"), TEXT("Grux"), nullptr, 1.3f, -90.f, N } };
+			{ TEXT("/Game/ParagonGrux"), TEXT("Grux"), nullptr, 2.2f, -90.f, N } };
 	case EKind::Orc:
 		return { { TEXT("/Game/Creatures"), TEXT("Orc"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Orc"), nullptr, 1.f, -90.f, N },
-			{ TEXT("/Game/ParagonMinions"), TEXT("Melee"), TEXT("Dusk"), 1.15f, -90.f, N }, { TEXT("/Game/ParagonGrux"), TEXT("Grux"), nullptr, 0.95f, -90.f, N } };
+			{ TEXT("/Game/ParagonMinions"), TEXT("Melee"), TEXT("Dusk"), 1.7f, -90.f, N }, { TEXT("/Game/ParagonGrux"), TEXT("Grux"), nullptr, 1.6f, -90.f, N } };
 	case EKind::Troll:
 		return { { TEXT("/Game/Creatures"), TEXT("Troll"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Troll"), nullptr, 1.f, -90.f, N },
-			{ TEXT("/Game/ParagonRampage"), TEXT("Rampage"), nullptr, 1.15f, -90.f, N } };
+			{ TEXT("/Game/ParagonRampage"), TEXT("Rampage"), nullptr, 2.4f, -90.f, N } };
 	case EKind::Cyclops:
 		return { { TEXT("/Game/Creatures"), TEXT("Cyclops"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Cyclops"), nullptr, 1.f, -90.f, N },
-			{ TEXT("/Game/ParagonRampage"), TEXT("Rampage"), nullptr, 1.9f, -90.f, N } };
+			{ TEXT("/Game/ParagonRampage"), TEXT("Rampage"), nullptr, 3.0f, -90.f, N } };
 	case EKind::Leprechaun:
 		return { { TEXT("/Game/Creatures"), TEXT("Leprechaun"), nullptr, 1.f, -90.f, N },
 			{ TEXT("/Game/Characters/Mannequins"), TEXT("SKM_Manny"), TEXT("Simple"), 0.45f, -90.f, ELook::Leprechaun } };
@@ -322,14 +323,14 @@ TArray<FSource> SourcesFor(EKind K)
 		return { { TEXT("/Game/Creatures"), TEXT("Unicorn"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Unicorn"), nullptr, 1.f, -90.f, N } };
 	case EKind::Wraith:
 		return { { TEXT("/Game/Creatures"), TEXT("Wraith"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Reaper"), TEXT("Abyssal"), 1.f, -90.f, N },
-			{ TEXT("/Game/ParagonGreystone"), TEXT("Greystone"), nullptr, 1.15f, -90.f, ELook::Ghost } };
+			{ TEXT("/Game/ParagonGreystone"), TEXT("Greystone"), nullptr, 1.6f, -90.f, ELook::Ghost } };
 	case EKind::Ghoul:
 		return { { TEXT("/Game/Creatures"), TEXT("Ghoul"), nullptr, 1.f, -90.f, N }, { TEXT("/Game/PolyReady"), TEXT("Revenant"), nullptr, 1.f, -90.f, N },
 			{ TEXT("/Game/PolyReady"), TEXT("Skeleton"), TEXT("Undead"), 1.f, -90.f, N },
-			{ TEXT("/Game/ParagonMinions"), TEXT("Melee"), TEXT("Dusk"), 1.0f, -90.f, ELook::Rot } };
+			{ TEXT("/Game/ParagonMinions"), TEXT("Melee"), TEXT("Dusk"), 1.5f, -90.f, ELook::Rot } };
 	case EKind::Banshee:
 		return { { TEXT("/Game/Creatures"), TEXT("Banshee"), nullptr, 1.f, -90.f, N },
-			{ TEXT("/Game/ParagonCountess"), TEXT("Countess"), nullptr, 1.05f, -90.f, ELook::Ghost } };
+			{ TEXT("/Game/ParagonCountess"), TEXT("Countess"), nullptr, 1.4f, -90.f, ELook::Ghost } };
 	default:
 		return {}; // the shrine and the lizards are built from shapes
 	}
@@ -808,6 +809,7 @@ void ASnowmanWildlife::Build(const ASnowmanTerrain& Terrain)
 	}
 	SpawnDrakes(*Terrain.GetGenerator());
 	SpawnRoamers(Terrain);
+	SpawnLavaLife(Terrain);
 }
 
 void ASnowmanWildlife::SpawnDrakes(const terrain::Generator& Gen)
@@ -968,8 +970,8 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 				case EKind::Leprechaun: S.ViewDistance = 25000.f; break;
 				case EKind::Wraith: S.bGlide = true; S.WalkSpeed = 90.f; S.Hover = 45.f; S.Bob = 25.f; break;
 				case EKind::Banshee: S.bGlide = true; S.WalkSpeed = 120.f; S.Hover = 110.f; S.Bob = 45.f; break;
-				case EKind::Shrine: S.bGlide = true; S.WalkSpeed = 45.f; S.Bob = 12.f; S.MeshYaw = 0.f; S.Scale = Rng.FRandRange(0.9f, 1.15f); S.ViewDistance = 60000.f; break;
-				case EKind::Lizard: S.bGlide = true; S.WalkSpeed = 260.f; S.MeshYaw = 0.f; S.Scale = Rng.FRandRange(0.8f, 1.3f); S.ViewDistance = 25000.f; break;
+				case EKind::Shrine: S.bGlide = true; S.WalkSpeed = 45.f; S.Bob = 12.f; S.MeshYaw = 0.f; S.Scale = Rng.FRandRange(1.3f, 1.7f); S.ViewDistance = 60000.f; break;
+				case EKind::Lizard: S.bGlide = true; S.WalkSpeed = 260.f; S.MeshYaw = 0.f; S.Scale = Rng.FRandRange(1.3f, 2.0f); S.ViewDistance = 30000.f; break;
 				default: break;
 				}
 				AWildCreature* C = Plan.Kind == EKind::Lizard
@@ -1011,7 +1013,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 		AWildCreature::FSetup S;
 		S.Mesh = B.Mesh;
 		S.Idle = B.Anims.Walk ? B.Anims.Walk : B.Anims.Idle;
-		S.Scale = FMath::Min(B.Scale, 1.4f);
+		S.Scale = FMath::Min(B.Scale, 2.4f);
 		S.MeshYaw = B.MeshYaw;
 		S.Home = P * WildUU;
 		S.ViewDistance = 50000.f;
@@ -1168,4 +1170,247 @@ void AWildLizard::Tick(float DeltaSeconds)
 		const float Phase = ((I == 0 || I == 3) ? 0.f : PI);
 		Legs[I]->SetRelativeLocationAndRotation(At, FRotator(0.f, (bMoving ? 35.f : 4.f) * FMath::Sin(Gait + Phase), 0.f));
 	}
+}
+
+// ===========================================================================
+// Lava life in the underworld
+
+void ASnowmanWildlife::SpawnLavaLife(const ASnowmanTerrain& Terrain)
+{
+	const terrain::CaveLayout* Cave = Terrain.GetCave();
+	if (!Cave)
+	{
+		return;
+	}
+	using C = terrain::CaveLayout;
+	const double Lava = C::LavaLevel;
+	const float LavaZ = float(Lava * WildUU);
+	// Deep enough lava everywhere along a loop, and clear of the causeway.
+	auto LoopInLava = [&](double X, double Y, double R) -> bool
+	{
+		for (int32 I = 0; I < 16; ++I)
+		{
+			const double A = 2.0 * PI * I / 16;
+			for (const double D : { R - 12.0, R, R + 12.0 })
+			{
+				const double PX = X + FMath::Cos(A) * D, PY = Y + FMath::Sin(A) * D;
+				if (!Cave->InCavern(PX, PY) || Cave->CavernFloor(PX, PY) > Lava - 2.0 || Cave->OnCauseway(PX, PY, 8.0))
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	};
+
+	FRandomStream Rng(6661);
+	int32 Serpents = 0;
+	// One great serpent patrols the moat around the castle walls.
+	const double MoatR = 0.5 * (C::MoatInner + C::MoatOuter);
+	if (AWildLavaSerpent* S = GetWorld()->SpawnActor<AWildLavaSerpent>(AWildLavaSerpent::StaticClass(), FTransform::Identity))
+	{
+		S->Init(FVector(Cave->CastleX() * WildUU, Cave->CastleY() * WildUU, LavaZ), float(MoatR * WildUU), LavaZ, 1.8f, 0.05f);
+		++Serpents;
+	}
+	// More in the lava lakes, favoring the ones you can see from the causeway.
+	TArray<FVector2D> Taken;
+	for (int32 Try = 0; Try < 3000 && Serpents < 10; ++Try)
+	{
+		const double X = Cave->CenterX + Rng.FRandRange(-C::HalfSize * 0.85f, C::HalfSize * 0.85f);
+		const double Y = Cave->CenterY + Rng.FRandRange(-C::HalfSize * 0.85f, C::HalfSize * 0.85f);
+		const double R = Rng.FRandRange(22.f, 45.f);
+		const double FromPath = FMath::Abs(Y - Cave->CenterY - Cave->CausewayBend(X));
+		if (FromPath > (Try < 1500 ? 350.0 : 1200.0) || FVector2D::Distance(FVector2D(X, Y), FVector2D(Cave->CastleX(), Cave->CastleY())) < C::MoatOuter + 60.0)
+		{
+			continue;
+		}
+		bool bFar = true;
+		for (const FVector2D& Q : Taken)
+		{
+			bFar &= FVector2D::Distance(Q, FVector2D(X, Y)) > 160.0;
+		}
+		if (!bFar || !LoopInLava(X, Y, R))
+		{
+			continue;
+		}
+		if (AWildLavaSerpent* S = GetWorld()->SpawnActor<AWildLavaSerpent>(AWildLavaSerpent::StaticClass(), FTransform::Identity))
+		{
+			const float Dir = Rng.FRand() < 0.5f ? 1.f : -1.f;
+			S->Init(FVector(X * WildUU, Y * WildUU, LavaZ), float(R * WildUU), LavaZ, Rng.FRandRange(0.9f, 1.4f), Dir * Rng.FRandRange(0.12f, 0.2f));
+			Taken.Add(FVector2D(X, Y));
+			++Serpents;
+		}
+	}
+
+	// Demons rising out of the lava within sight of the causeway.
+	int32 Demons = 0;
+	for (int32 Try = 0; Try < 3000 && Demons < 4; ++Try)
+	{
+		const double X = Cave->CenterX + Rng.FRandRange(-C::HalfSize * 0.6f, C::HalfSize * 0.5f);
+		const double Side = Rng.FRand() < 0.5f ? 1.0 : -1.0;
+		const double Y = Cave->CenterY + Cave->CausewayBend(X) + Side * Rng.FRandRange(90.f, 220.f);
+		if (!LoopInLava(X, Y, 14.0))
+		{
+			continue;
+		}
+		bool bFar = true;
+		for (const FVector2D& Q : Taken)
+		{
+			bFar &= FVector2D::Distance(Q, FVector2D(X, Y)) > 120.0;
+		}
+		if (!bFar)
+		{
+			continue;
+		}
+		// Face the causeway.
+		const float Yaw = Side > 0.0 ? -90.f : 90.f;
+		AWildLavaDemon* D = GetWorld()->SpawnActor<AWildLavaDemon>(AWildLavaDemon::StaticClass(), FTransform::Identity);
+		if (D && D->Init(FVector(X * WildUU, Y * WildUU, LavaZ), LavaZ, Yaw))
+		{
+			Taken.Add(FVector2D(X, Y));
+			++Demons;
+		}
+		else if (D)
+		{
+			D->Destroy();
+			break; // no demon mesh imported
+		}
+	}
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Wildlife underworld: %d lava serpents, %d lava demons"), Serpents, Demons);
+}
+
+AWildLavaSerpent::AWildLavaSerpent()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void AWildLavaSerpent::Init(const FVector& CenterCm, float RadiusCm, float LavaZCm, float InSize, float InSpeed)
+{
+	using namespace SnowmanVisuals;
+	Center = CenterCm;
+	Radius = RadiusCm;
+	LavaZ = LavaZCm;
+	Size = InSize;
+	Speed = InSpeed;
+	Angle = FMath::FRandRange(0.f, 2.f * PI);
+	Clock = FMath::FRandRange(0.f, 20.f);
+	SetActorLocation(Center);
+
+	UMaterialInterface* Crust = MakeSolid(this, FLinearColor(0.035f, 0.02f, 0.015f));
+	UMaterialInterface* Molten = MakeGlow(this, FLinearColor(1.f, 0.32f, 0.04f), 4.f);
+	UMaterialInterface* Eye = MakeGlow(this, FLinearColor(1.f, 0.85f, 0.3f), 12.f);
+	constexpr int32 Count = 22;
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const float T = float(I) / (Count - 1);
+		const float W = (I == 0 ? 1.15f : FMath::Lerp(1.f, 0.3f, T)) * 1.6f; // meters across
+		USceneComponent* Seg = NewObject<USceneComponent>(this);
+		Seg->SetupAttachment(RootComponent);
+		Seg->RegisterComponent();
+		Seg->SetRelativeScale3D(FVector(Size));
+		// Glowing molten body under a cracked dark crust on the back.
+		AddShape(this, Seg, EShape::Sphere, FVector::ZeroVector, FRotator::ZeroRotator, FVector(W * 1.3f, W, W * 0.95f), Molten, false);
+		AddShape(this, Seg, EShape::Sphere, FVector(0, 0, W * 22.f), FRotator::ZeroRotator, FVector(W * 1.2f, W * 0.85f, W * 0.55f), Crust);
+		if (I % 2 == 0 && I > 0 && I < Count - 4)
+		{
+			AddShape(this, Seg, EShape::Cone, FVector(0, 0, W * 48.f), FRotator(-25.f, 0.f, 0.f), FVector(W * 0.25f, W * 0.15f, W * 0.55f), Crust);
+		}
+		if (I == 0)
+		{
+			// Horns and blazing eyes on the head.
+			for (const float S : { 1.f, -1.f })
+			{
+				AddShape(this, Seg, EShape::Cone, FVector(-30.f, S * 45.f, 60.f), FRotator(-55.f, 0.f, S * 20.f), FVector(0.22f, 0.22f, 0.9f), Crust);
+				AddShape(this, Seg, EShape::Sphere, FVector(60.f, S * 42.f, 30.f), FRotator::ZeroRotator, FVector(0.22f, 0.22f, 0.16f), Eye, false);
+			}
+			UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+			L->SetupAttachment(Seg);
+			L->SetRelativeLocation(FVector(0, 0, 250));
+			L->SetLightColor(FLinearColor(1.f, 0.4f, 0.1f));
+			L->SetIntensity(30000.f);
+			L->SetAttenuationRadius(3500.f);
+			L->SetCastShadows(false);
+			L->RegisterComponent();
+		}
+		Segments.Add(Seg);
+	}
+	Tick(0.f);
+}
+
+void AWildLavaSerpent::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Clock += DeltaSeconds;
+	Angle += Speed * DeltaSeconds;
+	const float Dir = Speed >= 0.f ? 1.f : -1.f;
+	const float Spacing = 130.f * Size / Radius; // radians between segments
+	// A slow wave runs down the body: the head surfaces and dives, the coils follow.
+	for (int32 I = 0; I < Segments.Num(); ++I)
+	{
+		const float A = Angle - Dir * Spacing * I;
+		const FVector P = Center + FVector(FMath::Cos(A) * Radius, FMath::Sin(A) * Radius, 0.f);
+		const float Wave = FMath::Sin(Clock * 0.6f - I * 0.45f);
+		const float Z = LavaZ + Size * (Wave * 260.f - 40.f);
+		const FVector Tangent(-FMath::Sin(A) * Dir, FMath::Cos(A) * Dir, 0.f);
+		const float Slope = -FMath::Cos(Clock * 0.6f - I * 0.45f) * 0.6f;
+		const FRotator Rot = FRotationMatrix::MakeFromX(Tangent + FVector(0, 0, Slope)).Rotator();
+		Segments[I]->SetWorldLocationAndRotation(FVector(P.X, P.Y, Z), Rot);
+	}
+}
+
+AWildLavaDemon::AWildLavaDemon()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Body = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Body"));
+	RootComponent = Body;
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glow"));
+	Glow->SetupAttachment(Body);
+	Glow->SetLightColor(FLinearColor(1.f, 0.3f, 0.06f));
+	Glow->SetAttenuationRadius(4000.f);
+	Glow->SetCastShadows(false);
+}
+
+bool AWildLavaDemon::Init(const FVector& AtCm, float LavaZCm, float Yaw)
+{
+	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, SpellFx::DemonMeshPath);
+	if (!Mesh)
+	{
+		UE_LOG(LogSnowmanWorld, Warning, TEXT("Wildlife: demon mesh not found at %s; no lava demons"), SpellFx::DemonMeshPath);
+		return false;
+	}
+	Body->SetSkeletalMesh(Mesh);
+	Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	if (UAnimationAsset* Idle = LoadObject<UAnimationAsset>(nullptr, SpellFx::DemonIdlePath))
+	{
+		Body->PlayAnimation(Idle, true);
+	}
+	const float Scale = SpellFx::DemonScale * 2.2f;
+	Body->SetWorldScale3D(FVector(Scale));
+	Height = Mesh->GetBounds().BoxExtent.Z * 2.f * Scale;
+	Base = AtCm;
+	LavaZ = LavaZCm;
+	Cycle = FMath::FRandRange(26.f, 40.f);
+	Clock = FMath::FRandRange(0.f, Cycle);
+	Glow->SetRelativeLocation(FVector(0, 0, 150.f / Scale));
+	SetActorRotation(FRotator(0.f, Yaw + SpellFx::DemonYawOffset, 0.f));
+	Tick(0.f);
+	return true;
+}
+
+void AWildLavaDemon::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Clock = FMath::Fmod(Clock + DeltaSeconds, Cycle);
+	// Under 40% of the cycle, rise over 5 s, stand ~35%, sink over 5 s.
+	const float Up = FMath::Clamp((Clock - 0.4f * Cycle) / 5.f, 0.f, 1.f) * FMath::Clamp((Cycle - Clock) / 5.f, 0.f, 1.f);
+	const float Ease = FMath::SmoothStep(0.f, 1.f, Up);
+	// Fully under, the top of the head sits a little below the lava; risen, the
+	// body is out to the waist.
+	const float Z = LavaZ - Height * 1.05f + Ease * Height * 0.62f;
+	SetActorLocation(FVector(Base.X, Base.Y, Z));
+	Body->SetVisibility(Ease > 0.01f);
+	Glow->SetIntensity(Ease * 60000.f);
 }
