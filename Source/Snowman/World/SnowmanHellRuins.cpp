@@ -51,13 +51,16 @@ void ASnowmanHellRuins::Build(const terrain::Generator& Gen, const terrain::Cave
 		const double CY = Cave.ArrivalY() + Cave.CausewayBend(BX);
 		const double X0 = BX - CaveLayout::BreakHalf - 8.0, X1 = BX + CaveLayout::BreakHalf + 8.0;
 		constexpr double Tile = 4.0;
+		const double HalfW = FMath::Min(Cave.CausewayHalfW(BX) + 4.0, CaveLayout::CauseHalfW);
+		// The surviving lane wanders a little across the span.
+		const double LaneShift = Rng.FRandRange(-4.f, 4.f);
 		for (double X = X0; X < X1; X += Tile)
 		{
-			for (double Y = -CaveLayout::CauseHalfW + Tile * 0.5; Y < CaveLayout::CauseHalfW; Y += Tile)
+			for (double Y = -HalfW + Tile * 0.5; Y < HalfW; Y += Tile)
 			{
-				const bool bLane = FMath::Abs(Y) < 7.0;
+				const bool bLane = FMath::Abs(Y - LaneShift) < 4.5;
 				const bool bOverGap = FMath::Abs(X + Tile * 0.5 - BX) < CaveLayout::BreakHalf + 1.0;
-				const float Keep = bLane ? 1.f : (bOverGap ? 0.35f : 0.75f) - float(FMath::Abs(Y) / CaveLayout::CauseHalfW) * 0.3f;
+				const float Keep = bLane ? 1.f : (bOverGap ? 0.22f : 0.6f) - float(FMath::Abs(Y) / HalfW) * 0.3f;
 				if (Rng.FRand() > Keep)
 				{
 					// Fallen into the lava below.
@@ -71,7 +74,7 @@ void ASnowmanHellRuins::Build(const terrain::Generator& Gen, const terrain::Cave
 				const double Sag = bOverGap ? Rng.FRandRange(0.f, 0.35f) : 0.0;
 				Rock.Box(FVector(X + Tile * 0.5, CY + Y, Flat - 1.2 - Sag), FVector(Tile * 0.5 - 0.05, Tile * 0.5 - 0.05, 1.25), Rng.FRandRange(-1.5f, 1.5f), Shade(Stone), true);
 				// Parapet stubs along whatever outer edge survived.
-				if (FMath::Abs(Y) > CaveLayout::CauseHalfW - Tile && Rng.FRand() < 0.7f)
+				if (FMath::Abs(Y) > HalfW - Tile && Rng.FRand() < 0.7f)
 				{
 					const double H = Rng.FRandRange(0.6f, 2.8f);
 					Rock.Box(FVector(X + Tile * 0.5, CY + Y + FMath::Sign(Y) * 1.4, Flat + H * 0.5), FVector(Tile * 0.5 - 0.2, 0.6, H * 0.5), 0.f, Shade(DarkStone));
@@ -82,7 +85,7 @@ void ASnowmanHellRuins::Build(const terrain::Generator& Gen, const terrain::Cave
 		for (int32 E = -1; E <= 1; E += 2)
 		{
 			const double PX = BX + E * (CaveLayout::BreakHalf + 1.5);
-			for (double Y = -CaveLayout::CauseHalfW + 6.0; Y <= CaveLayout::CauseHalfW - 6.0; Y += 12.0)
+			for (double Y = -HalfW + 6.0; Y <= HalfW - 6.0; Y += 12.0)
 			{
 				Rock.Box(FVector(PX, CY + Y, (Flat - 2.4 + CaveLayout::LavaLevel - 6.0) * 0.5), FVector(2.2, 2.6, (Flat - 2.4 - CaveLayout::LavaLevel + 6.0) * 0.5), 0.f, Shade(DarkStone));
 			}
@@ -94,6 +97,39 @@ void ASnowmanHellRuins::Build(const terrain::Generator& Gen, const terrain::Cave
 			const float A = Rng.FRandRange(0.f, 6.28f);
 			const FVector D(FMath::Cos(A) * 2.5, FMath::Sin(A) * 2.5, 0.0), W(-D.Y * 0.06, D.X * 0.06, 0.0);
 			Glow.Quad(C - D - W, C + D - W, C + D + W, C - D + W, Rune, FVector::UpVector);
+		}
+	}
+
+	// ---- Rubble, toppled pillars and sunken slabs all along the causeway.
+	for (double X = Cave.ArrivalX() + 140.0; X < Cave.CastleX() - CaveLayout::MoatOuter; X += 16.0)
+	{
+		if (Cave.NearBreak(X, 4.0))
+		{
+			continue;
+		}
+		const double CY = Cave.ArrivalY() + Cave.CausewayBend(X);
+		const double W = Cave.CausewayHalfW(X);
+		const int32 Count = Rng.RandRange(0, 3);
+		for (int32 K = 0; K < Count; ++K)
+		{
+			const double Y = CY + Rng.FRandRange(0.45f, 0.95f) * W * (Rng.FRand() < 0.5f ? -1.0 : 1.0);
+			const double Sz = Rng.FRandRange(0.6f, 2.2f);
+			Rock.Box(FVector(X + Rng.FRandRange(-6.f, 6.f), Y, Flat + Sz * 0.4), FVector(Sz, Sz * 0.8, Sz * 0.6), Rng.FRandRange(0.f, 360.f), Shade(DarkStone));
+		}
+		if (Rng.FRand() < 0.18f)
+		{
+			// A broken pillar stump at the edge, its top half lying beside it.
+			const double Y = CY + (W - 3.0) * (Rng.FRand() < 0.5f ? -1.0 : 1.0);
+			const double H = Rng.FRandRange(2.f, 7.f);
+			Rock.Prism(FVector(X, Y, Flat - 0.2), 1.4, 1.3, H, 8, Shade(Stone), true);
+			Rock.Box(FVector(X + 4.0, Y - FMath::Sign(Y - CY) * 3.0, Flat + 1.1), FVector(4.0, 1.2, 1.1), Rng.FRandRange(-40.f, 40.f), Shade(Stone));
+		}
+		if (Rng.FRand() < 0.12f)
+		{
+			// A cracked, sunken slab with lava glowing through the crack.
+			const FVector C(X, CY + Rng.FRandRange(-8.f, 8.f), Flat - 0.35);
+			Rock.Box(C, FVector(3.5, 2.5, 0.4), Rng.FRandRange(0.f, 360.f), Shade(Scorched));
+			Glow.Quad(C + FVector(-3.0, -0.15, 0.42), C + FVector(3.0, -0.15, 0.42), C + FVector(3.0, 0.15, 0.42), C + FVector(-3.0, 0.15, 0.42), Rune, FVector::UpVector);
 		}
 	}
 

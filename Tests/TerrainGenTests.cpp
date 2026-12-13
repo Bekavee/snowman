@@ -53,12 +53,14 @@ int main()
 		terrain::CaveLayout Cave(CG);
 		const terrain::V3 E = Cave.Entrance();
 		const double D = std::sqrt(E.X * E.X + E.Y * E.Y);
-		CHECK(D > 600.0 && D < 1700.0);
+		CHECK(D > 450.0 && D < 1700.0);
 		const auto& Path = Cave.Path();
 		CHECK(Path.size() > 8);
-		for (size_t I = 6; I < Path.size(); ++I)
+		// Free-standing outcrop: the cave floor sits on flat ground, never under it.
+		for (size_t I = 0; I < Path.size(); ++I)
 		{
-			CHECK(CG.Height(Path[I].X, Path[I].Y) > Path[I].Z + terrain::CaveLayout::Height + 3.0);
+			const double G = CG.Height(Path[I].X, Path[I].Y);
+			CHECK(G <= Path[I].Z && G > Path[I].Z - 4.5);
 		}
 		for (double X = -2300; X <= 2300; X += 100)
 			for (double Y = -2300; Y <= 2300; Y += 100)

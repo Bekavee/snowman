@@ -18,40 +18,39 @@ double Smooth(double E0, double E1, double V)
 CaveLayout::CaveLayout(const Generator& InGen)
 	: Gen(InGen)
 {
-	// Find a mountainside 700-1600 m from the start: steep enough to read as a
-	// cliff face, low enough to walk to, with mountain rising behind it.
-	double BestScore = 1e18, EX = 900.0, EY = 0.0;
+	// Find flat open ground 500-1600 m from the start for a free-standing rocky
+	// outcrop: the cave and its rock are built as their own mesh, so nothing is
+	// cut out of the terrain. The mouth faces back toward the start camp.
+	double BestScore = 1e18, EX = 900.0, EY = 0.0, BestTop = 0.0;
 	const double Pi = 3.14159265358979323846;
-	for (int A = 0; A < 72; ++A)
+	for (int A = 0; A < 144; ++A)
 	{
-		const double Ang = A * 2.0 * Pi / 72.0;
-		for (double D = 700.0; D <= 1600.0; D += 25.0)
+		const double Ang = A * 2.0 * Pi / 144.0;
+		const double UX = std::cos(Ang), UY = std::sin(Ang);
+		for (double D = 500.0; D <= 1600.0; D += 20.0)
 		{
-			const double X = std::cos(Ang) * D, Y = std::sin(Ang) * D;
-			const double H = Gen.Height(X, Y);
-			const double GX = (Gen.Height(X + 4.0, Y) - Gen.Height(X - 4.0, Y)) / 8.0;
-			const double GY = (Gen.Height(X, Y + 4.0) - Gen.Height(X, Y - 4.0)) / 8.0;
-			const double Slope = std::sqrt(GX * GX + GY * GY);
-			if (H < 20.0 || H > 220.0 || Slope < 0.45 || Slope > 1.2)
+			const double X = UX * D, Y = UY * D;
+			const ZoneWeights Z = Gen.Zones(X, Y);
+			if (Z.Haunted > 0.15 || Z.City > 0.05 || Z.Desert > 0.05 || Z.Fae > 0.05 || Z.Peak > 0.15)
 			{
 				continue;
 			}
-			const double UX = GX / Slope, UY = GY / Slope;
-			// Mountain must keep rising into the slope for a good while.
-			bool bCovered = true;
-			for (double In = 40.0; In <= 400.0; In += 40.0)
+			// Footprint: the cave plus its rock shell all round.
+			double Lo = 1e9, Hi = -1e9;
+			for (double In = -8.0; In <= CaveDepth + 16.0; In += 6.0)
 			{
-				if (Gen.Height(X + UX * In, Y + UY * In) < H + In * 0.35)
+				for (double Lat = -(HalfWidth + 12.0); Lat <= HalfWidth + 12.0; Lat += 6.0)
 				{
-					bCovered = false;
-					break;
+					const double H = Gen.Height(X + UX * In - UY * Lat, Y + UY * In + UX * Lat);
+					Lo = std::min(Lo, H);
+					Hi = std::max(Hi, H);
 				}
 			}
-			if (!bCovered)
+			if (Lo < 3.0 || Hi > 200.0 || Hi - Lo > 4.0)
 			{
 				continue;
 			}
-			const double Score = std::fabs(D - 950.0) + std::fabs(Slope - 0.7) * 200.0;
+			const double Score = std::fabs(D - 950.0) + (Hi - Lo) * 150.0;
 			if (Score < BestScore)
 			{
 				BestScore = Score;
@@ -59,12 +58,14 @@ CaveLayout::CaveLayout(const Generator& InGen)
 				EY = Y;
 				DX = UX;
 				DY = UY;
+				BestTop = Hi;
 			}
 		}
 	}
 
-	// Path: a short level cave into the mountain; the portal waits at its back.
-	const double H0 = Gen.Height(EX, EY);
+	// Path: a short level cave into the outcrop; the portal waits at its back.
+	// The rock floor sits just above the highest ground under the footprint.
+	const double H0 = BestScore < 1e17 ? BestTop + 0.15 : Gen.Height(EX, EY);
 	double X = EX, Y = EY;
 	for (double Run = 0.0; Run <= CaveDepth; Run += Step)
 	{
@@ -109,8 +110,11 @@ double CaveLayout::CavernFloor(double X, double Y) const
 	const bool bOnCauseway = OnCauseway(X, Y, 0.0);
 	if (X > ArrivalX() && X < CastleX())
 	{
-		const double Off = std::fabs(Y - ArrivalY()) - CausewayBend(X);
-		H = std::max(H, H + (Flat - 1.0 - H) * (1.0 - Smooth(CauseHalfW, CauseHalfW + 25.0, Off)));
+		// Crumbled edges: the lava has eaten into the sides in places. The
+		// sides drop steeply so the broken edge reads.
+		const double Off = std::fabs(Y - ArrivalY() - CausewayBend(X));
+		const double W = CausewayHalfW(X);
+		H = std::max(H, H + (Flat - 1.0 - H) * (1.0 - Smooth(W, W + 6.0, Off)));
 	}
 	// A lava river alongside the causeway, flowing into the moat.
 	if (X > ArrivalX() + 250.0 && X < CastleX() - MoatInner + 10.0)
@@ -144,9 +148,16 @@ double CaveLayout::CavernFloor(double X, double Y) const
 	return H;
 }
 
+double CaveLayout::CausewayHalfW(double X) const
+{
+	// Ragged, chewed edges: between 15 m and the full half width.
+	const double Bite = std::max(0.0, std::min(1.0, Gen.Fbm(X / 38.0 + 17.0, 5.0, 3) * 2.8));
+	return CauseHalfW - 15.0 * Bite;
+}
+
 double CaveLayout::BreakX(int I) const
 {
-	static constexpr double At[NumBreaks] = { 0.32, 0.56, 0.78 };
+	static constexpr double At[NumBreaks] = { 0.14, 0.27, 0.40, 0.53, 0.66, 0.80 };
 	return ArrivalX() + (CastleX() - CastleR - ArrivalX()) * At[I];
 }
 
@@ -169,7 +180,7 @@ double CaveLayout::CausewayBend(double X) const
 
 bool CaveLayout::OnCauseway(double X, double Y, double Margin) const
 {
-	return X > ArrivalX() && X < CastleX() && std::fabs(Y - ArrivalY()) - CausewayBend(X) < CauseHalfW + Margin;
+	return X > ArrivalX() && X < CastleX() && std::fabs(Y - ArrivalY() - CausewayBend(X)) < CausewayHalfW(X) + Margin;
 }
 
 double CaveLayout::CavernCeiling(double X, double Y) const

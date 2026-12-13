@@ -216,47 +216,68 @@ void ASnowmanUnderworld::BuildCave(const terrain::Generator& Gen, const terrain:
 			}
 		}
 	}
-	// Thick rock around the mouth: where the hillside over the cave is thin,
-	// an outer shell and a front face give the opening real rock thickness
-	// instead of a paper-thin arch.
+	// The outcrop: a thick, lumpy rock hill built over the whole cave on open
+	// ground (nothing is cut out of the terrain). Its foot is buried in the
+	// ground, a front face frames the mouth, and a rock ramp leads up to the
+	// cave floor.
 	{
 		const FVector Dir(Cave.DirX(), Cave.DirY(), 0.0);
 		auto Outer = [&](int32 R, int32 K)
 		{
 			const terrain::V3& P = Path[R];
 			const FVector2D LU = Shape[K];
-			const double T = CaveLayout::ShellCut + 1.8 + Gen.Fbm(R * 0.7 + 50.0, K * 0.5, 2) * 1.5;
+			const double Hump = FMath::Sin(PI * FMath::Clamp((R + 1.0) / (N + 1.0), 0.0, 1.0));
+			const double T = 6.0 + 7.0 * Hump + Gen.Fbm(R * 0.45 + 50.0, K * 0.35, 3) * 3.5;
 			const FVector2D Nrm2 = FVector2D(LU.X / (CaveLayout::HalfWidth * CaveLayout::HalfWidth), LU.Y / (CaveLayout::Height * CaveLayout::Height)).GetSafeNormal();
 			const FVector2D Off = LU + Nrm2 * T;
-			return FVector(P.X, P.Y, P.Z) + Side * Off.X + FVector(0.0, 0.0, FMath::Max(Off.Y, -1.0));
+			FVector W = FVector(P.X, P.Y, P.Z) + Side * Off.X + FVector(0.0, 0.0, Off.Y);
+			if (K == 0 || K == ArchSteps)
+			{
+				W.Z = Gen.Height(W.X, W.Y) - 1.5; // foot buried in the ground
+			}
+			return W;
 		};
-		int32 Thin = 0;
-		while (Thin < N - 1 && Gen.Height(Path[Thin].X, Path[Thin].Y) - Path[Thin].Z < CaveLayout::Height + 6.0)
+		const FColor RockA = Col(0.24f, 0.21f, 0.18f), RockB = Col(0.15f, 0.13f, 0.12f), Moss = Col(0.16f, 0.20f, 0.11f);
+		auto RockColor = [&](int32 R, int32 K)
 		{
-			++Thin;
-		}
-		Thin = FMath::Min(Thin + 1, N - 1);
+			FColor C = Mix(RockA, RockB, static_cast<float>(0.5 + 0.5 * Gen.Fbm(R * 0.9 + 3.0, K * 0.8, 2)));
+			if (K > ArchSteps / 3 && K < ArchSteps * 2 / 3 && Gen.Fbm(R * 0.6, K * 0.6 + 40.0, 2) > 0.1)
+			{
+				C = Mix(C, Moss, 0.6f); // moss on top
+			}
+			return C;
+		};
 		for (int32 K = 0; K < ArchSteps; ++K)
 		{
-			const FColor C = Mix(Mouth, Col(0.18f, 0.15f, 0.13f), static_cast<float>(0.5 + 0.5 * Gen.Fbm(K * 0.8, 7.0, 2)));
-			for (int32 R = 0; R < Thin; ++R)
+			for (int32 R = 0; R + 1 < N; ++R)
 			{
 				const FVector A = Outer(R, K), B = Outer(R, K + 1), Cc = Outer(R + 1, K + 1), D = Outer(R + 1, K);
-				const FVector Mid = (A + Cc) * 0.5;
 				const FVector Center(Path[R].X, Path[R].Y, Path[R].Z + CaveLayout::Height * 0.3);
-				S.Quad(A, B, Cc, D, C, Mid - Center);
+				S.Quad(A, B, Cc, D, RockColor(R, K), (A + Cc) * 0.5 - Center);
 			}
-			// Front face joining the inner arch to the outer shell.
-			S.Quad(RingPos(0, K), RingPos(0, K + 1), Outer(0, K + 1), Outer(0, K), C, -Dir);
+			// Front face joining the inner arch to the outer rock.
+			S.Quad(RingPos(0, K), RingPos(0, K + 1), Outer(0, K + 1), Outer(0, K), RockColor(0, K), -Dir);
+			// Back of the hill.
+			const terrain::V3& PB = Path[N - 1];
+			const FVector Tip = FVector(PB.X, PB.Y, PB.Z + CaveLayout::Height * 0.4) + Dir * 16.0;
+			S.Triangle(Outer(N - 1, K), Outer(N - 1, K + 1), Tip, RockColor(N - 1, K), Dir);
 		}
-		// Rock apron under the mouth, wider than the shell: it covers the
-		// ground the terrain cut removed beside the walls (no holes to the
-		// water plane below).
-		const double ApronHalf = CaveLayout::HalfWidth + CaveLayout::ShellCut + 12.0;
-		for (int32 R = 0; R < FMath::Min(Thin + 2, N - 1); ++R)
+		// Rock ramp from the ground up to the cave floor in front of the mouth.
 		{
-			const FVector A(Path[R].X, Path[R].Y, Path[R].Z - 0.08), B(Path[R + 1].X, Path[R + 1].Y, Path[R + 1].Z - 0.08);
-			S.Quad(A - Side * ApronHalf, A + Side * ApronHalf, B + Side * ApronHalf, B - Side * ApronHalf, Col(0.16f, 0.13f, 0.11f), FVector::UpVector);
+			const terrain::V3& P0 = Path[0];
+			const FVector Top(P0.X, P0.Y, P0.Z - 0.02);
+			const FVector FootXY = FVector(P0.X, P0.Y, 0.0) - Dir * 16.0;
+			const double HalfW = CaveLayout::HalfWidth - 1.0;
+			auto Ground = [&Gen](const FVector& V) { return FVector(V.X, V.Y, Gen.Height(V.X, V.Y) - 0.25); };
+			const FVector TL = Top - Side * HalfW, TR = Top + Side * HalfW;
+			const FVector FL = Ground(FootXY - Side * HalfW), FR = Ground(FootXY + Side * HalfW);
+			const FColor RampC = Col(0.20f, 0.17f, 0.15f);
+			S.Quad(TL, TR, FR, FL, RampC, FVector::UpVector);
+			for (int32 E = -1; E <= 1; E += 2)
+			{
+				const FVector T0 = E < 0 ? TL : TR, F0 = E < 0 ? FL : FR;
+				S.Quad(T0, F0, Ground(F0), Ground(T0) - FVector(0, 0, 1.0), RampC, Side * E);
+			}
 		}
 	}
 
@@ -681,7 +702,7 @@ void ASnowmanUnderworld::PlaceBraziers(const terrain::CaveLayout& Cave)
 		}
 		for (int32 E = -1; E <= 1; E += 2)
 		{
-			const double Y = Cave.ArrivalY() + Cave.CausewayBend(X) + E * (CaveLayout::CauseHalfW - 4.0);
+			const double Y = Cave.ArrivalY() + Cave.CausewayBend(X) + E * (Cave.CausewayHalfW(X) - 4.0);
 			const double Z = Cave.CavernFloor(X, Y);
 			// Engine cube: 1 m, centered.
 			PillarT.Add(FTransform(FRotator(0.f, 45.f, 0.f), FVector(X, Y, Z + 3.0) * UU, FVector(2.2, 2.2, 6.0)));
@@ -842,7 +863,7 @@ void ASnowmanUnderworld::FindLavaEdges(const terrain::CaveLayout& Cave)
 	{
 		for (int32 E = -1; E <= 1; E += 2)
 		{
-			const double Y = Cave.ArrivalY() + Cave.CausewayBend(X) + E * (CaveLayout::CauseHalfW + 18.0);
+			const double Y = Cave.ArrivalY() + Cave.CausewayBend(X) + E * (Cave.CausewayHalfW(X) + 10.0);
 			if (Cave.CavernFloor(X, Y) < CaveLayout::LavaLevel)
 			{
 				LavaEdges.Add(FVector(X, Y, CaveLayout::LavaLevel + 5.0) * UU);
