@@ -46,6 +46,10 @@ public:
 		bool bHostile = false;   // charges the player and starts a duel on contact
 		uint8 Theme = 0;         // AEncounterActor::ETheme of that duel
 		float AggroRange = 1800.f; // cm
+		// Lives on something other than the terrain (the floating island): find
+		// the ground by tracing down around this height (cm), only onto Surface.
+		float TraceTopZ = 0.f;
+		TWeakObjectPtr<AActor> Surface;
 	};
 	void Init(const terrain::Generator* InGen, const FSetup& InSetup, int32 Seed);
 
@@ -86,6 +90,27 @@ private:
 	bool bEngaged = false;
 	float RespawnAt = 0.f;
 	TWeakObjectPtr<AEncounterActor> Fight;
+};
+
+// A swarm of fairy lights fluttering about a glade: glowing motes drifting
+// on lazy loops around a center, with one soft light.
+UCLASS()
+class AWildSprites : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AWildSprites();
+	void Init(const FVector& CenterCm, const FLinearColor& Color, int32 Count);
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> Motes;
+
+	TArray<FVector> Seeds;
+	FVector Center = FVector::ZeroVector;
+	float Clock = 0.f;
 };
 
 // A desert lizard built from shapes (no free realistic model yet): a long
