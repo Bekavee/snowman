@@ -198,6 +198,9 @@ void ASnowmanZoneLife::SpawnWyvern(const ASnowmanTerrain& Terrain)
 	Wyvern->SetWorldLocationAndRotation(FVector(Perch.X * ZoneLifeUU, Perch.Y * ZoneLifeUU, Top * ZoneLifeUU),
 		FRotator(0.f, LookYaw + SpellFx::DragonMeshYaw, 0.f));
 	Wyvern->SetWorldScale3D(FVector(ZoneLifeWyvernScale));
+	// Branden: one dragon on the Peak, the white boss in its ring. The perched
+	// drake stood 18 m away and showed up inside that duel, so it stays hidden.
+	Wyvern->SetVisibility(false);
 	BackToIdle();
 	UE_LOG(LogSnowmanWorld, Log, TEXT("Wyvern Peak: drake perched at (%.0f, %.0f, %.0f) m, boss ring at (%.0f, %.0f) m"),
 		Perch.X, Perch.Y, Top, Ring.X, Ring.Y);

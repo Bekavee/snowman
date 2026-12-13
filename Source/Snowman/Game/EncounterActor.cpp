@@ -256,7 +256,15 @@ void AEncounterActor::BeginPlay()
 				BruteBody->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 				BruteBody->PlayAnimation(Loop, true);
 			}
-			BruteBody->SetOverlayMaterial(SnowmanVisuals::MakeGlow(this, FLinearColor(0.8f, 0.92f, 1.f), 0.7f));
+			// Solid pale hide (an additive overlay made it see-through).
+			if (UMaterialInstanceDynamic* Hide = SnowmanVisuals::MakeSolidSkin(this, FLinearColor(0.82f, 0.88f, 0.95f)))
+			{
+				for (int32 m = 0; m < BruteBody->GetNumMaterials(); ++m)
+				{
+					BruteBody->SetMaterial(m, Hide);
+				}
+			}
+			BruteBody->SetOverlayMaterial(nullptr);
 			BruteBody->AddRelativeLocation(FVector(0.f, 0.f, 300.f));
 		}
 		// Nothing else in this ring: no second fighter.

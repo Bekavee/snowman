@@ -53,6 +53,8 @@ UStaticMesh* ShapeMesh(EShape Shape);
 // MakeGlow falls back to the plain basic-shape material).
 UMaterialInterface* GlowMaterial();
 UMaterialInstanceDynamic* MakeGlow(UObject* Outer, const FLinearColor& Color, float Strength);
+// Solid lit color for a skinned body (replaces its textures).
+UMaterialInstanceDynamic* MakeSolidSkin(UObject* Outer, const FLinearColor& Color);
 // A plain lit, opaque material in a color (for solid things like the dragon's body or rocks).
 UMaterialInstanceDynamic* MakeSolid(UObject* Outer, const FLinearColor& Color);
 void SetGlow(UMaterialInstanceDynamic* Mat, float Strength);

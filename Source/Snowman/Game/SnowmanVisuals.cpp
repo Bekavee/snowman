@@ -574,6 +574,38 @@ UMaterialInterface* GlowMaterial()
 	return Cached.Get();
 }
 
+// Plain lit, solid color for skinned bodies (the white dragon's hide).
+UMaterialInstanceDynamic* MakeSolidSkin(UObject* Outer, const FLinearColor& Color)
+{
+	static TStrongObjectPtr<UMaterialInterface> Cached;
+	static bool bTried = false;
+	if (!Cached.IsValid() && !bTried)
+	{
+		bTried = true;
+#if WITH_EDITOR
+		UMaterial* Mat = NewObject<UMaterial>(GetTransientPackage(), TEXT("M_SnowmanSolidSkin"));
+		Mat->bUsedWithSkeletalMesh = true;
+		UMaterialExpressionVectorParameter* ColorParam = NewObject<UMaterialExpressionVectorParameter>(Mat);
+		ColorParam->ParameterName = TEXT("Color");
+		ColorParam->DefaultValue = FLinearColor::White;
+		ColorParam->Material = Mat;
+		Mat->GetExpressionCollection().AddExpression(ColorParam);
+		Mat->GetEditorOnlyData()->BaseColor.Connect(0, ColorParam);
+		Mat->GetEditorOnlyData()->Roughness.Constant = 0.55f;
+		Mat->PreEditChange(nullptr);
+		Mat->PostEditChange();
+		Cached.Reset(Mat);
+#endif
+	}
+	if (!Cached.IsValid())
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Cached.Get(), Outer);
+	MID->SetVectorParameterValue(TEXT("Color"), Color);
+	return MID;
+}
+
 UMaterialInstanceDynamic* MakeGlow(UObject* Outer, const FLinearColor& Color, float Strength)
 {
 	UMaterialInterface* Parent = GlowMaterial();
