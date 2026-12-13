@@ -512,6 +512,9 @@ void ASnowmanWeather::Init(ASnowmanTerrain* InTerrain)
 		// aren't hidden behind it. The map itself is only 8 km across.
 		FogActor->GetComponent()->SetFogCutoffDistance(1000000.f);
 		FogFalloff = FMath::Max(FogActor->GetComponent()->FogHeightFalloff, 0.2f);
+		FogBaseZ = FogActor->GetActorLocation().Z;
+		// Movable so the Haunted Forest's ground fog can sit on the ground under you.
+		FogActor->GetComponent()->SetMobility(EComponentMobility::Movable);
 	}
 	if (SunActor.IsValid())
 	{
@@ -1150,7 +1153,17 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// down it became a white-pink wall. Underground it's made flat (no height
 		// falloff) and thin enough that things 3 km away still show as silhouettes.
 		// Haunted Forest: a heavy fog bank that hugs the ground (thick at head height, thinner above the trees).
-		Fog->SetFogHeightFalloff(bUnderground ? 0.001f : FMath::Lerp(FogFalloff, 1.2f, Haunted));
+		Fog->SetFogHeightFalloff(bUnderground ? 0.001f : FMath::Lerp(FogFalloff, 0.6f, Haunted));
+		if (Terrain.IsValid() && !bUnderground)
+		{
+			// Height fog thins with height above the fog actor, so in the forest the
+			// fog's base is moved down to the ground under the camera.
+			const float BaseZ = FMath::Lerp(FogBaseZ, Terrain->GroundZ(Cam.X, Cam.Y) + 300.f, Haunted);
+			if (FMath::Abs(FogA->GetActorLocation().Z - BaseZ) > 50.f)
+			{
+				FogA->SetActorLocation(FVector(FogA->GetActorLocation().X, FogA->GetActorLocation().Y, BaseZ));
+			}
+		}
 		Fog->SetFogMaxOpacity(bUnderground ? 0.92f : FMath::Lerp(0.85f, 0.97f, Haunted));
 		if (bUnderground && !bHell)
 		{
