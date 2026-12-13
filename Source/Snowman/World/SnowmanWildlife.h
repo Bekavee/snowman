@@ -168,7 +168,7 @@ class AWildLavaDemon : public AActor
 
 public:
 	AWildLavaDemon();
-	bool Init(const FVector& AtCm, float LavaZCm, float Yaw);
+	bool Init(USkeletalMesh* Mesh, UAnimationAsset* Idle, float Scale, float MeshYaw, bool bBurning, const FVector& AtCm, float LavaZCm, float Yaw);
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
