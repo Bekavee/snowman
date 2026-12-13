@@ -822,6 +822,7 @@ AWildCreature::AWildCreature()
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 	Body->bEnableUpdateRateOptimizations = true; // fewer anim updates further away
+	PrimaryActorTick.bStartWithTickEnabled = false; // ASnowmanWildlife wakes the ones near the player
 	Body->bCastDynamicShadow = true;
 }
 
@@ -899,6 +900,38 @@ double AWildCreature::GroundZ(double X, double Y) const
 		return SurfaceAt(GetWorld(), Setup.Surface.Get(), X, Y, Setup.TraceTopZ, Z) ? Z : GetActorLocation().Z - Setup.Hover;
 	}
 	return Gen ? Gen->Height(X / WildUU, Y / WildUU) * WildUU : GetActorLocation().Z;
+}
+
+bool AWildCreature::PathClear(const FVector2D& Here, const FVector2D& Fwd, float DeltaSeconds)
+{
+	// The ground check samples terrain noise several times, so look 3 m
+	// ahead a few times a second instead of every step.
+	CheckIn -= DeltaSeconds;
+	if (CheckIn <= 0.f)
+	{
+		CheckIn = 0.4f;
+		const FVector2D Ahead = Here + Fwd * 300.f;
+		bAheadOk = Walkable(Ahead.X, Ahead.Y);
+	}
+	return bAheadOk;
+}
+
+void AWildCreature::SetAwake(bool bAwake)
+{
+	if (bStatic || bAwake == bAwakeNow)
+	{
+		return;
+	}
+	bAwakeNow = bAwake;
+	SetActorTickEnabled(bAwake);
+	Body->bPauseAnims = !bAwake;
+}
+
+void AWildCreature::MakeStatic()
+{
+	bStatic = true;
+	SetActorTickEnabled(false);
+	Body->Stop();
 }
 
 bool AWildCreature::Walkable(double X, double Y) const
@@ -981,22 +1014,6 @@ void AWildCreature::Tick(float DeltaSeconds)
 		Wings[I]->SetRelativeRotation(FRotator(0.f, 0.f, Side * (20.f + 35.f * FMath::Sin(Clock * 22.f))));
 	}
 	FVector Here = GetActorLocation();
-	// Beyond ~110 m nobody can tell they're wandering: freeze the pose,
-	// stop moving and only wake twice a second to check the distance.
-	if (const APawn* P = PlayerPawn(GetWorld()))
-	{
-		const bool bNowFar = !bEngaged && FVector::DistSquared2D(P->GetActorLocation(), Here) > FMath::Square(11000.f);
-		if (bNowFar != bFar)
-		{
-			bFar = bNowFar;
-			Body->bPauseAnims = bFar;
-			SetActorTickInterval(bFar ? 0.5f : 0.f);
-		}
-		if (bFar)
-		{
-			return;
-		}
-	}
 	if (Setup.bHostile && UpdateHostile(DeltaSeconds, Here))
 	{
 		return;
@@ -1015,7 +1032,7 @@ void AWildCreature::Tick(float DeltaSeconds)
 			Yaw = FMath::FixedTurn(Yaw, Want, 110.f * DeltaSeconds);
 			const FVector2D Fwd(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw)));
 			const FVector2D Next = FVector2D(Here) + Fwd * Setup.WalkSpeed * Setup.Scale * DeltaSeconds;
-			if (Walkable(Next.X, Next.Y))
+			if (PathClear(FVector2D(Here), Fwd, DeltaSeconds))
 			{
 				Here = FVector(Next.X, Next.Y, Here.Z);
 			}
@@ -1030,7 +1047,7 @@ void AWildCreature::Tick(float DeltaSeconds)
 		StartWalk();
 	}
 	Here.Z = GroundZ(Here.X, Here.Y) + Setup.Hover + Setup.Bob * FMath::Sin(Clock * 0.9f);
-	SetActorLocationAndRotation(Here, FRotator(0.f, Yaw + Setup.MeshYaw, 0.f));
+	SetActorLocationAndRotation(Here, FRotator(0.f, Yaw + Setup.MeshYaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
 }
 
 bool AWildCreature::UpdateHostile(float DeltaSeconds, FVector& Here)
@@ -1119,12 +1136,12 @@ bool AWildCreature::UpdateHostile(float DeltaSeconds, FVector& Here)
 	Yaw = FMath::FixedTurn(Yaw, Want, 240.f * DeltaSeconds);
 	const FVector2D Fwd(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw)));
 	const FVector2D Next = Me + Fwd * FMath::Max(Setup.WalkSpeed * Setup.Scale, 150.f) * 1.5f * DeltaSeconds;
-	if (Walkable(Next.X, Next.Y))
+	if (PathClear(Me, Fwd, DeltaSeconds))
 	{
 		Here = FVector(Next.X, Next.Y, Here.Z);
 	}
 	Here.Z = GroundZ(Here.X, Here.Y) + Setup.Hover + Setup.Bob * FMath::Sin(Clock * 0.9f);
-	SetActorLocationAndRotation(Here, FRotator(0.f, Yaw + Setup.MeshYaw, 0.f));
+	SetActorLocationAndRotation(Here, FRotator(0.f, Yaw + Setup.MeshYaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
 	return true;
 }
 
@@ -1250,8 +1267,33 @@ void AWildDrake::Tick(float DeltaSeconds)
 
 ASnowmanWildlife::ASnowmanWildlife()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.25f;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void ASnowmanWildlife::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	// Only creatures near the player tick and animate (a few dozen at most);
+	// everything else stands frozen. One cheap distance pass four times a second.
+	const APawn* P = PlayerPawn(GetWorld());
+	if (!P)
+	{
+		return;
+	}
+	const FVector At = P->GetActorLocation();
+	for (int32 I = Creatures.Num() - 1; I >= 0; --I)
+	{
+		AWildCreature* C = Creatures[I].Get();
+		if (!C)
+		{
+			Creatures.RemoveAtSwap(I);
+			continue;
+		}
+		const float Range = C->WakeRange();
+		C->SetAwake(C->IsEngaged() || FVector::DistSquared2D(C->GetActorLocation(), At) < Range * Range);
+	}
 }
 
 void ASnowmanWildlife::Build(const ASnowmanTerrain& Terrain)
@@ -1265,6 +1307,11 @@ void ASnowmanWildlife::Build(const ASnowmanTerrain& Terrain)
 	SpawnDrakes(*Terrain.GetGenerator());
 	SpawnRoamers(Terrain);
 	SpawnLavaLife(Terrain);
+	for (TActorIterator<AWildCreature> It(GetWorld()); It; ++It)
+	{
+		Creatures.Add(*It);
+	}
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Wildlife: %d creatures, only those near the player tick"), Creatures.Num());
 }
 
 void ASnowmanWildlife::SpawnDrakes(const terrain::Generator& Gen)
@@ -1517,8 +1564,7 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 		if (AWildCreature* C = GetWorld()->SpawnActor<AWildCreature>(AWildCreature::StaticClass(), FTransform::Identity))
 		{
 			C->Init(&Gen, S, Rng.RandHelper(1 << 30));
-			C->SetActorTickEnabled(false);
-			C->GetBody()->Stop();
+			C->MakeStatic();
 			EncaseInIce(C, C->GetBody());
 			++Frozen;
 		}
