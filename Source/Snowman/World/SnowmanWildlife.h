@@ -10,7 +10,7 @@ class USkeletalMesh;
 class USkeletalMeshComponent;
 class USceneComponent;
 class AEncounterActor;
-namespace terrain { class Generator; }
+namespace terrain { class Generator; class CaveLayout; }
 
 // World life that isn't a duel: drakes flying across the sky and creatures
 // roaming each zone (ogres, orcs, trolls, cyclopes, leprechaun folk, unicorns).
@@ -54,6 +54,8 @@ public:
 		// "Mob:<Name>" and "Lvl:<N>" for the duel to show and scale.
 		FString MobName;
 		int32 MinLevel = 1, MaxLevel = 1;
+		// Lives in the underworld cavern: ground from the cave floor, stays on dry rock.
+		const terrain::CaveLayout* Cave = nullptr;
 	};
 	void Init(const terrain::Generator* InGen, const FSetup& InSetup, int32 Seed);
 
@@ -64,6 +66,13 @@ public:
 protected:
 	bool IsWalking() const { return bWalking; }
 	float Clock = 0.f;
+
+public:
+	// Components that flap like wings (rolled back and forth each tick).
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> Wings;
+
+protected:
 
 private:
 	void StartIdle();

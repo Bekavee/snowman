@@ -112,6 +112,21 @@ extra = {
 for k,v in extra.items():
     for r,n in v.items():
         K[k].setdefault(r,[]).extend(n)
+
+more = {
+ 'zombie': {'Haunted':['Zombie','Shambling Corpse','Bloated Zombie','Drowned Zombie','Plague Zombie','Zombie Gravekeeper','Swamp Walker','Headless Wanderer'], 'Wilds':['Roadside Corpse']},
+ 'skeleton': {'Haunted':['Skeleton Warrior','Skeleton Archer','Rattling Bones','Skeleton Knight','Barrow Skeleton','Bonecaller'], 'Desert':['Sun-Bleached Skeleton','Tomb Skeleton'], 'Underworld':['Burning Skeleton']},
+ 'evil fairy': {'Fae':['Wicked Pixie','Thorn Sprite','Nightshade Fairy','Fae Hexer','Bloodwing Pixie','Glimmer Thief','Moth Fairy','Fae Queen\'s Wasp']},
+ 'hell brute': {'Underworld':['Hell Brute','Pit Fiend','Brimstone Bull','Chain Demon','Gatebreaker','Demon of the Bridge']},
+ 'hell sorcerer': {'Underworld':['Hell Sorcerer','Flame Witch','Ram Warlock','Ember Priestess','Soulburner']},
+ 'plague reaper': {'Haunted':['Plague Reaper','Crow Herald','Carrion Prophet']},
+ 'chitin stalker': {'Desert':['Chitin Stalker','Dune Scuttler','Sand Burrower','Glass Mantis']},
+ 'mushroom demon': {'Fae':['Mushroom Demon','Sporefiend','Toadstool Horror']},
+}
+for k,v in more.items():
+    K.setdefault(k,{})
+    for r,n in v.items():
+        K[k].setdefault(r,[]).extend(n)
 friendly = {'leprechaun','unicorn'}
 rows=[]
 for kind, regs in K.items():
