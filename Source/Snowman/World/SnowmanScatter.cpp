@@ -193,7 +193,7 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 			Layer->SetCastShadow(Rule.CullCm > 20000.f); // small bushes and debris skip shadows (perf)
 			Layer->RegisterComponent();
 			Layer->AddInstances(PerMesh[M], false, true);
-			Layers.Add(Layer);
+			ScatterLayers.Add(Layer);
 		}
 		UE_LOG(LogSnowmanWorld, Log, TEXT("Scatter: %d %s from %d models"), Placed, Rule.Kind, Meshes->Num());
 		Total += Placed;
