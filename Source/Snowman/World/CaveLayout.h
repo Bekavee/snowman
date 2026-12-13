@@ -71,6 +71,12 @@ public:
 	// meters (used to cut the terrain and cavern surfaces where the tunnel passes).
 	bool InTunnel(double X, double Y, double Z, double Margin = 0.0) const;
 
+	// Whether the terrain surface should be cut away here: the tunnel plus the
+	// rock shell around its mouth (the underworld actor builds that shell and a
+	// floor apron that cover the cut, so no holes show).
+	static constexpr double ShellCut = 5.0;
+	bool CutsGround(double X, double Y, double Z) const { return InTunnel(X, Y, Z, -ShellCut); }
+
 private:
 	const Generator& Gen;
 	std::vector<V3> Floor;
