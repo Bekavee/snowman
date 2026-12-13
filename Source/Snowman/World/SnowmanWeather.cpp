@@ -1004,7 +1004,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		const float NightFill = bFixedAmbient ? 1.4f : 1.1f;
 		// The glade and the city sit under mist and cloud, so they get extra fill
 		// at night (they read as glowing, not black).
-		const float ZoneNightLift = 1.f + Night * (0.35f * Fae + 0.4f * City + 0.2f * Bright);
+		const float ZoneNightLift = 1.f + Night * (0.4f * City + 0.2f * Bright - 0.25f * Fae);
 		const float DayFill = bFixedAmbient ? DayAmbient : 1.f;
 		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.1f * Haunted) * (1.f + 0.35f * Bright) * ZoneNightLift + Flash * 2.f) * (bUnderground ? 0.f : 1.f) + (bUnderground ? 0.3f : 0.f));
 		if (bUnderground)
@@ -1027,10 +1027,10 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// Night vision is less colorful: desaturate and cool the night so it
 		// reads as moonlit instead of a dim, bright-green day.
 		const float NightLook = bUnderground ? 0.f : Night;
-		const float Sat = FMath::Lerp(1.05f, 0.72f, NightLook);
+		const float Sat = FMath::Lerp(1.05f, FMath::Lerp(0.72f, 1.1f, Fae), NightLook);
 		Exposure->Settings.ColorSaturation = FVector4(Sat, Sat, Sat, 1.f);
 		Exposure->Settings.bOverride_WhiteTemp = true;
-		Exposure->Settings.WhiteTemp = FMath::Lerp(6500.f, 7600.f, NightLook);
+		Exposure->Settings.WhiteTemp = FMath::Lerp(6500.f, 7600.f, NightLook * (1.f - 0.8f * Fae)); // the glade keeps its violet
 	}
 	if (PlayerFill)
 	{
@@ -1170,7 +1170,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 			// Haunted forest: thick grey-violet fog. Bright meadows: thin golden haze.
 			// Clear up close everywhere except the Haunted Forest, where fog hugs you.
 			Fog->SetStartDistance(FMath::Lerp(40000.f, 1500.f, Haunted));
-			Fog->SetFogDensity(FogScale * L.Fog * FMath::Lerp(1.f, 1.2f, Night) * (1.f + 2.2f * Haunted) * (1.f - 0.5f * Bright) * (1.f + 0.6f * Desert));
+			Fog->SetFogDensity(FogScale * L.Fog * FMath::Lerp(1.f, 1.2f, Night) * (1.f + 2.2f * Haunted) * (1.f - 0.5f * Bright) * (1.f + 0.6f * Desert) * (1.f - 0.6f * Fae));
 			// Night: a luminous blue-violet starlit haze, so the land stays readable.
 			FLinearColor FogC = FMath::Lerp(L.FogColor, FLinearColor(0.07f, 0.065f, 0.17f), Night);
 			FogC = FMath::Lerp(FogC, FLinearColor(0.085f, 0.08f, 0.11f), Haunted); // pale ghostly murk, not black
@@ -1178,7 +1178,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 			// Rain city: grey drizzle haze.
 			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.10f, 0.11f, 0.13f), FLinearColor(0.04f, 0.05f, 0.08f), Night), City * 0.7f);
 			// Fairy Glade: lilac mist.
-			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.22f, 0.17f, 0.30f), FLinearColor(0.09f, 0.06f, 0.18f), Night), Fae * 0.8f);
+			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.22f, 0.17f, 0.30f), FLinearColor(0.05f, 0.025f, 0.09f), Night), Fae * 0.8f);
 			// Desert: warm dust haze by day, cold blue at night.
 			FogC = FMath::Lerp(FogC, FMath::Lerp(FLinearColor(0.34f, 0.25f, 0.14f), FLinearColor(0.04f, 0.05f, 0.09f), Night), Desert);
 			Fog->SetFogInscatteringColor(FogC);
