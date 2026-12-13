@@ -348,10 +348,26 @@ void AEncounterActor::SetCreatureLook(const USkeletalMeshComponent* From, float 
 	// Shape add-ons under the body (lizards and shrines are built from these;
 	// leprechaun hats, island monster auras), frozen in their current pose.
 	LookParts.Reset();
+	LookSkins.Reset();
 	TArray<USceneComponent*> Attached;
 	From->GetChildrenComponents(true, Attached);
 	for (USceneComponent* C : Attached)
 	{
+		if (const USkeletalMeshComponent* SK = Cast<USkeletalMeshComponent>(C))
+		{
+			if (SK->GetSkeletalMeshAsset() && SK->IsVisible())
+			{
+				FLookSkin Skin;
+				Skin.Mesh = SK->GetSkeletalMeshAsset();
+				for (int32 m = 0; m < SK->GetNumMaterials(); ++m)
+				{
+					Skin.Materials.Add(SK->GetMaterial(m));
+				}
+				Skin.Rel = SK->GetComponentTransform().GetRelativeTransform(From->GetComponentTransform());
+				LookSkins.Add(Skin);
+			}
+			continue;
+		}
 		const UStaticMeshComponent* SM = Cast<UStaticMeshComponent>(C);
 		if (!SM || !SM->GetStaticMesh() || !SM->IsVisible())
 		{
@@ -366,7 +382,7 @@ void AEncounterActor::SetCreatureLook(const USkeletalMeshComponent* From, float 
 		Part.Rel = SM->GetComponentTransform().GetRelativeTransform(From->GetComponentTransform());
 		LookParts.Add(Part);
 	}
-	bHasLook = From->GetSkeletalMeshAsset() != nullptr || LookParts.Num() > 0;
+	bHasLook = From->GetSkeletalMeshAsset() != nullptr || LookParts.Num() > 0 || LookSkins.Num() > 0;
 	if (!bHasLook)
 	{
 		return;
@@ -405,6 +421,21 @@ void AEncounterActor::ApplyCreatureLook()
 			Body->PlayAnimation(LookIdle, true);
 		}
 		Body->ComponentTags.AddUnique(TEXT("CreatureLook"));
+		for (const FLookSkin& K : LookSkins)
+		{
+			USkeletalMeshComponent* Piece = NewObject<USkeletalMeshComponent>(this);
+			Piece->SetSkeletalMesh(K.Mesh);
+			for (int32 m = 0; m < K.Materials.Num(); ++m)
+			{
+				Piece->SetMaterial(m, K.Materials[m]);
+			}
+			Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Piece->SetupAttachment(Body);
+			Piece->SetRelativeTransform(K.Rel);
+			Piece->ComponentTags.AddUnique(TEXT("CreatureLook"));
+			Piece->RegisterComponent();
+			Piece->SetLeaderPoseComponent(Body);
+		}
 		for (const FLookPart& P : LookParts)
 		{
 			UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(this);
