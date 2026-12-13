@@ -191,9 +191,18 @@ bool HasAny(const FString& N, std::initializer_list<const TCHAR*> Words)
 	return false;
 }
 
+// Emotes, lobby poses and weapon-specific clips (Paragon's "Skywalk",
+// the mannequin's pistol set) look wrong on a creature wandering around.
+bool OddClip(const FString& N)
+{
+	return HasAny(N, { TEXT("Emote"), TEXT("Skywalk"), TEXT("Sky"), TEXT("Pistol"), TEXT("Rifle"), TEXT("Lobby"), TEXT("Taunt"),
+		TEXT("Dance"), TEXT("Recall"), TEXT("Spawn"), TEXT("Death"), TEXT("Stun"), TEXT("Hit"), TEXT("Attack"), TEXT("Ability"),
+		TEXT("Cinematic"), TEXT("Level"), TEXT("Victory"), TEXT("Defeat"), TEXT("Montage"), TEXT("Ironsights"), TEXT("ADS") });
+}
+
 int32 WalkScore(const FString& N)
 {
-	if (HasAny(N, { TEXT("Start"), TEXT("Stop"), TEXT("Pivot"), TEXT("Turn"), TEXT("Lean"), TEXT("Additive"), TEXT("_AO"),
+	if (OddClip(N) || HasAny(N, { TEXT("Start"), TEXT("Stop"), TEXT("Pivot"), TEXT("Turn"), TEXT("Lean"), TEXT("Additive"), TEXT("_AO"),
 			TEXT("Bwd"), TEXT("Back"), TEXT("Left"), TEXT("Right"), TEXT("_Lt"), TEXT("_Rt"), TEXT("_Bk"), TEXT("Jump"),
 			TEXT("Land"), TEXT("Strafe"), TEXT("Pose"), TEXT("Injured") }))
 	{
@@ -210,7 +219,7 @@ int32 WalkScore(const FString& N)
 
 int32 IdleScore(const FString& N)
 {
-	if (!N.Contains(TEXT("Idle")) || HasAny(N, { TEXT("Turn"), TEXT("Additive"), TEXT("_AO"), TEXT("Pose"), TEXT("Jump"), TEXT("Crouch") }))
+	if (!N.Contains(TEXT("Idle")) || OddClip(N) || HasAny(N, { TEXT("Turn"), TEXT("Additive"), TEXT("_AO"), TEXT("Pose"), TEXT("Jump"), TEXT("Crouch") }))
 	{
 		return -1;
 	}
@@ -433,7 +442,7 @@ void Decorate(AActor* Owner, USkeletalMeshComponent* Body, ELook Look)
 	{
 		// Mannequin stand-in: a dark green coat, a tall buckled hat and a ginger
 		// beard, placed in the body's own space (Z up, face toward +Y).
-		PaintBody(Body, false, FLinearColor(0.03f, 0.11f, 0.035f));
+		PaintBody(Body, false, FLinearColor(0.06f, 0.24f, 0.07f));
 		const FLinearColor HatGreen(0.02f, 0.08f, 0.025f);
 		const FRotator R = FRotator::ZeroRotator;
 		AddShape(Owner, Body, EShape::Cylinder, FVector(0, 2, 184), R, FVector(0.44f, 0.44f, 0.025f), MakeSolid(Owner, HatGreen));
@@ -1191,10 +1200,10 @@ void ASnowmanWildlife::SpawnLavaLife(const ASnowmanTerrain& Terrain)
 		for (int32 I = 0; I < 16; ++I)
 		{
 			const double A = 2.0 * PI * I / 16;
-			for (const double D : { R - 12.0, R, R + 12.0 })
+			for (const double D : { R - 5.0, R + 5.0 })
 			{
 				const double PX = X + FMath::Cos(A) * D, PY = Y + FMath::Sin(A) * D;
-				if (!Cave->InCavern(PX, PY) || Cave->CavernFloor(PX, PY) > Lava - 2.0 || Cave->OnCauseway(PX, PY, 8.0))
+				if (!Cave->InCavern(PX, PY) || Cave->CavernFloor(PX, PY) > Lava - 0.3 || Cave->OnCauseway(PX, PY, 6.0))
 				{
 					return false;
 				}
@@ -1214,13 +1223,13 @@ void ASnowmanWildlife::SpawnLavaLife(const ASnowmanTerrain& Terrain)
 	}
 	// More in the lava lakes, favoring the ones you can see from the causeway.
 	TArray<FVector2D> Taken;
-	for (int32 Try = 0; Try < 3000 && Serpents < 10; ++Try)
+	for (int32 Try = 0; Try < 6000 && Serpents < 12; ++Try)
 	{
 		const double X = Cave->CenterX + Rng.FRandRange(float(-C::HalfSize * 0.85), float(C::HalfSize * 0.85));
 		const double Y = Cave->CenterY + Rng.FRandRange(float(-C::HalfSize * 0.85), float(C::HalfSize * 0.85));
-		const double R = Rng.FRandRange(22.f, 45.f);
+		const double R = Rng.FRandRange(14.f, 32.f);
 		const double FromPath = FMath::Abs(Y - Cave->CenterY - Cave->CausewayBend(X));
-		if (FromPath > (Try < 1500 ? 350.0 : 1200.0) || FVector2D::Distance(FVector2D(X, Y), FVector2D(Cave->CastleX(), Cave->CastleY())) < C::MoatOuter + 60.0)
+		if (FromPath > (Try < 3000 ? 400.0 : 2000.0) || FVector2D::Distance(FVector2D(X, Y), FVector2D(Cave->CastleX(), Cave->CastleY())) < C::MoatOuter + 60.0)
 		{
 			continue;
 		}
@@ -1242,7 +1251,21 @@ void ASnowmanWildlife::SpawnLavaLife(const ASnowmanTerrain& Terrain)
 		}
 	}
 
-	// Demons rising out of the lava within sight of the causeway.
+	// Demons rising out of the lava within sight of the causeway: the Infernal
+	// Dragon Demon if it's imported, else a giant Rampage burning from within.
+	USkeletalMesh* DemonMesh = LoadObject<USkeletalMesh>(nullptr, SpellFx::DemonMeshPath);
+	UAnimationAsset* DemonIdle = DemonMesh ? LoadObject<UAnimationAsset>(nullptr, SpellFx::DemonIdlePath) : nullptr;
+	float DemonScale = SpellFx::DemonScale * 2.2f;
+	float DemonYaw = SpellFx::DemonYawOffset;
+	bool bBurning = false;
+	if (!DemonMesh)
+	{
+		DemonMesh = FindMesh(TEXT("/Game/ParagonRampage"), TEXT("Rampage"), nullptr);
+		DemonIdle = DemonMesh ? FindAnims(TEXT("/Game/ParagonRampage"), DemonMesh).Idle : nullptr;
+		DemonScale = 3.6f;
+		DemonYaw = -90.f;
+		bBurning = true;
+	}
 	int32 Demons = 0;
 	for (int32 Try = 0; Try < 3000 && Demons < 4; ++Try)
 	{
@@ -1265,7 +1288,7 @@ void ASnowmanWildlife::SpawnLavaLife(const ASnowmanTerrain& Terrain)
 		// Face the causeway.
 		const float Yaw = Side > 0.0 ? -90.f : 90.f;
 		AWildLavaDemon* D = GetWorld()->SpawnActor<AWildLavaDemon>(AWildLavaDemon::StaticClass(), FTransform::Identity);
-		if (D && D->Init(FVector(X * WildUU, Y * WildUU, LavaZ), LavaZ, Yaw))
+		if (D && D->Init(DemonMesh, DemonIdle, DemonScale, DemonYaw, bBurning, FVector(X * WildUU, Y * WildUU, LavaZ), LavaZ, Yaw))
 		{
 			Taken.Add(FVector2D(X, Y));
 			++Demons;
@@ -1373,21 +1396,23 @@ AWildLavaDemon::AWildLavaDemon()
 	Glow->SetCastShadows(false);
 }
 
-bool AWildLavaDemon::Init(const FVector& AtCm, float LavaZCm, float Yaw)
+bool AWildLavaDemon::Init(USkeletalMesh* Mesh, UAnimationAsset* Idle, float Scale, float MeshYaw, bool bBurning, const FVector& AtCm, float LavaZCm, float Yaw)
 {
-	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, SpellFx::DemonMeshPath);
 	if (!Mesh)
 	{
-		UE_LOG(LogSnowmanWorld, Warning, TEXT("Wildlife: demon mesh not found at %s; no lava demons"), SpellFx::DemonMeshPath);
+		UE_LOG(LogSnowmanWorld, Warning, TEXT("Wildlife: no demon or Rampage mesh; no lava demons"));
 		return false;
 	}
 	Body->SetSkeletalMesh(Mesh);
 	Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-	if (UAnimationAsset* Idle = LoadObject<UAnimationAsset>(nullptr, SpellFx::DemonIdlePath))
+	if (Idle)
 	{
 		Body->PlayAnimation(Idle, true);
 	}
-	const float Scale = SpellFx::DemonScale * 2.2f;
+	if (bBurning)
+	{
+		PaintBody(Body, true, FLinearColor(2.2f, 0.55f, 0.08f)); // a silhouette of fire
+	}
 	Body->SetWorldScale3D(FVector(Scale));
 	Height = Mesh->GetBounds().BoxExtent.Z * 2.f * Scale;
 	Base = AtCm;
@@ -1395,7 +1420,7 @@ bool AWildLavaDemon::Init(const FVector& AtCm, float LavaZCm, float Yaw)
 	Cycle = FMath::FRandRange(26.f, 40.f);
 	Clock = FMath::FRandRange(0.f, Cycle);
 	Glow->SetRelativeLocation(FVector(0, 0, 150.f / Scale));
-	SetActorRotation(FRotator(0.f, Yaw + SpellFx::DemonYawOffset, 0.f));
+	SetActorRotation(FRotator(0.f, Yaw + MeshYaw, 0.f));
 	Tick(0.f);
 	return true;
 }
