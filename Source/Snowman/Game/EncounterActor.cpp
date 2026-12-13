@@ -153,10 +153,8 @@ void AEncounterActor::BeginPlay()
 	// Ogre brute and elf stormcaller (cosmetic races, same as players get).
 	SnowmanVisuals::ApplyRace(BruteBody, SnowmanVisuals::ERace::Ogre, 0.f);
 	SnowmanVisuals::ApplyRace(CallerBody, SnowmanVisuals::ERace::Elf, 0.f);
-	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
-	{
-		if (Body) Body->SetRelativeScale3D(Body->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale);
-	}
+	BruteBody->SetRelativeScale3D(BruteBody->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale * EnemyScale(0));
+	CallerBody->SetRelativeScale3D(CallerBody->GetRelativeScale3D() * SnowmanVisuals::DuelBodyScale * EnemyScale(1));
 	BruteGlow->SetLightColor(SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
 	CallerGlow->SetLightColor(SnowmanVisuals::ElementColor(SnowmanDuel::Element::Storm));
 	SnowmanVisuals::AttachWeapon(BruteBody, GetWeapon(0), SnowmanVisuals::ElementColor(SnowmanDuel::Element::Stone));
@@ -169,6 +167,22 @@ void AEncounterActor::BeginPlay()
 	// The circle stays hidden until a duel starts here.
 	CircleGlow = 0.f;
 	CircleTarget = 0.f;
+}
+
+float AEncounterActor::EnemyScale(int32 EnemyIndex) const
+{
+	// Monsters tower over you: brutes (ogres, orcs, mummies, demons) about 2x the
+	// player, casters about 1.5x. Fairy-folk stay small; bosses are huge.
+	const bool bBrute = EnemyIndex == 0;
+	if (ActorHasTag(TEXT("HellLord")) || ActorHasTag(TEXT("LairBoss"))) return bBrute ? 2.8f : 2.0f;
+	if (ActorHasTag(TEXT("TempleBoss")) || ActorHasTag(TEXT("CastleGate"))) return bBrute ? 2.4f : 1.8f;
+	switch (GetTheme())
+	{
+	case ETheme::Fae: return bBrute ? 1.5f : 0.7f;   // thorn dryad, tiny wild sprite
+	case ETheme::Bright: return bBrute ? 1.4f : 0.9f;
+	case ETheme::Peak: return bBrute ? 2.2f : 1.5f;
+	default: return bBrute ? 2.0f : 1.5f;
+	}
 }
 
 TArray<SnowmanDuel::Combatant> AEncounterActor::MakeEnemies() const
