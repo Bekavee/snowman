@@ -93,6 +93,13 @@ void ApplyRace(USkeletalMeshComponent* Mesh, ERace Race, float FeetZ);
 // Same as ApplyRace for a body that isn't a playable race (enemies).
 void ApplyBody(USkeletalMeshComponent* Mesh, EBody Body, float Scale, float FeetZ);
 
+// Outfit variants of a Paragon body, found at runtime in the hero's pack
+// (<hero>/Skins/<Skin>/: a skin mesh on the same skeleton, or skin materials
+// matched slot by slot). NumLooks counts them for the mesh's current hero.
+// ApplyLook(Mesh, N) wears variant N-1 (wrapping); 0 keeps the default outfit.
+int32 NumLooks(const USkeletalMeshComponent* Mesh);
+void ApplyLook(USkeletalMeshComponent* Mesh, int32 Look);
+
 // Gives a skeletal mesh component the mannequin body and its walk/idle anim blueprint.
 void SetupMannequin(USkeletalMeshComponent* Mesh, EBody Body);
 
