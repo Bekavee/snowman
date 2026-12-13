@@ -1,7 +1,8 @@
 #pragma once
 
 // Plain C++ layout of the cave and the underground world (no Unreal types).
-// A short cave opens on a mountainside near the start; a portal at its back
+// A rocky outcrop stands on open ground near the start; a short cave runs into
+// it, and a portal at its back
 // takes you down to a huge hellish cavern far below the surface, with a giant
 // castle across from where you arrive. Units are meters.
 #include "TerrainGen.h"
@@ -56,10 +57,11 @@ public:
 	// The causeway is broken: lava cuts across it in a few places, each spanned
 	// by a ruined stone bridge (built by ASnowmanHellRuins). A lava river runs
 	// alongside it toward the castle moat.
-	static constexpr int NumBreaks = 3;
-	static constexpr double BreakHalf = 11.0;  // half length of each gap
+	static constexpr int NumBreaks = 6;
+	static constexpr double BreakHalf = 15.0;  // half length of each gap
 	static constexpr double RiverOffset = 85.0, RiverHalfW = 16.0;
 	double BreakX(int I) const;
+	double CausewayHalfW(double X) const; // ragged: 15 m to CauseHalfW
 	bool NearBreak(double X, double Margin) const;
 	bool OnCauseway(double X, double Y, double Margin) const;
 
@@ -71,11 +73,10 @@ public:
 	// meters (used to cut the terrain and cavern surfaces where the tunnel passes).
 	bool InTunnel(double X, double Y, double Z, double Margin = 0.0) const;
 
-	// Whether the terrain surface should be cut away here: the tunnel plus the
-	// rock shell around its mouth (the underworld actor builds that shell and a
-	// floor apron that cover the cut, so no holes show).
+	// Whether the terrain surface should be cut away here. Never, now: the cave
+	// is a free-standing rocky outcrop on flat ground (kept for the terrain's call).
 	static constexpr double ShellCut = 5.0;
-	bool CutsGround(double X, double Y, double Z) const { return InTunnel(X, Y, Z, -ShellCut); }
+	bool CutsGround(double, double, double) const { return false; } // the outcrop sits on the ground; nothing is cut
 
 private:
 	const Generator& Gen;
