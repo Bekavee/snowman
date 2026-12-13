@@ -9,6 +9,7 @@ class UAnimationAsset;
 class USkeletalMesh;
 class USkeletalMeshComponent;
 class USceneComponent;
+class AEncounterActor;
 namespace terrain { class Generator; }
 
 // World life that isn't a duel: drakes flying across the sky and creatures
@@ -42,6 +43,9 @@ public:
 		float Hover = 0.f;       // cm above the ground (ghosts)
 		float Bob = 0.f;         // cm of slow up-and-down drift
 		bool bGlide = false;     // moves even without a walk clip (ghosts, the shrine, code-built bodies)
+		bool bHostile = false;   // charges the player and starts a duel on contact
+		uint8 Theme = 0;         // AEncounterActor::ETheme of that duel
+		float AggroRange = 1800.f; // cm
 	};
 	void Init(const terrain::Generator* InGen, const FSetup& InSetup, int32 Seed);
 
@@ -56,6 +60,9 @@ protected:
 private:
 	void StartIdle();
 	void StartWalk();
+	// Hostile creatures: charge when the player comes close, start a duel on contact.
+	bool UpdateHostile(float DeltaSeconds, FVector& Here);
+	void Engage(class ASnowmanPlayerController* PC, const APawn* Player);
 	double GroundZ(double X, double Y) const;
 	bool Walkable(double X, double Y) const;
 
@@ -75,6 +82,10 @@ private:
 	float Yaw = 0.f;
 	float StateTime = 0.f;
 	bool bWalking = false;
+	bool bChasing = false;
+	bool bEngaged = false;
+	float RespawnAt = 0.f;
+	TWeakObjectPtr<AEncounterActor> Fight;
 };
 
 // A desert lizard built from shapes (no free realistic model yet): a long

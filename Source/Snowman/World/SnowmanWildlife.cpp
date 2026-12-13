@@ -2,6 +2,7 @@
 
 #include "CaveLayout.h"
 #include "EncounterActor.h"
+#include "SnowmanPlayerController.h"
 #include "SnowmanElfVillage.h"
 #include "SnowmanTerrain.h"
 #include "SnowmanVisuals.h"
@@ -690,6 +691,10 @@ void AWildCreature::Tick(float DeltaSeconds)
 			return;
 		}
 	}
+	if (Setup.bHostile && UpdateHostile(DeltaSeconds, Here))
+	{
+		return;
+	}
 	StateTime -= DeltaSeconds;
 	if (bWalking)
 	{
@@ -720,6 +725,133 @@ void AWildCreature::Tick(float DeltaSeconds)
 	}
 	Here.Z = GroundZ(Here.X, Here.Y) + Setup.Hover + Setup.Bob * FMath::Sin(Clock * 0.9f);
 	SetActorLocationAndRotation(Here, FRotator(0.f, Yaw + Setup.MeshYaw, 0.f));
+}
+
+bool AWildCreature::UpdateHostile(float DeltaSeconds, FVector& Here)
+{
+	UWorld* World = GetWorld();
+	const float Now = World->GetTimeSeconds();
+	APlayerController* RawPC = World->GetFirstPlayerController();
+	ASnowmanPlayerController* PC = Cast<ASnowmanPlayerController>(RawPC);
+	const APawn* Player = RawPC ? RawPC->GetPawn() : nullptr;
+
+	if (bEngaged)
+	{
+		// Clear the fight's ring once the duel is over and the player has moved
+		// on, then come back to life at home a while later.
+		AEncounterActor* E = Fight.Get();
+		const bool bInDuel = PC && PC->IsInDuel();
+		if (E && !bInDuel && (!Player || FVector::Dist2D(Player->GetActorLocation(), E->GetActorLocation()) > 3000.f))
+		{
+			E->Destroy();
+			Fight = nullptr;
+			RespawnAt = Now + 90.f;
+		}
+		else if (!E && RespawnAt <= 0.f)
+		{
+			RespawnAt = Now + 90.f;
+		}
+		if (!Fight.IsValid() && RespawnAt > 0.f && Now >= RespawnAt)
+		{
+			bEngaged = false;
+			RespawnAt = 0.f;
+			SetActorHiddenInGame(false);
+			Here = FVector(Setup.Home.X, Setup.Home.Y, GroundZ(Setup.Home.X, Setup.Home.Y) + Setup.Hover);
+			SetActorLocation(Here);
+			StartIdle();
+		}
+		return true;
+	}
+	if (!PC || !Player || PC->IsInDuel())
+	{
+		if (bChasing)
+		{
+			bChasing = false;
+			StartIdle();
+		}
+		return false;
+	}
+	const FVector2D Me(Here);
+	const FVector2D You(Player->GetActorLocation());
+	const float Dist = FVector2D::Distance(Me, You);
+	const float FromHome = FVector2D::Distance(Me, Setup.Home);
+	if (!bChasing)
+	{
+		if (Dist > Setup.AggroRange)
+		{
+			return false;
+		}
+		bChasing = true;
+		bWalking = true;
+		if (WalkAnim)
+		{
+			Body->PlayAnimation(WalkAnim, true);
+			Body->SetPlayRate(1.4f);
+		}
+	}
+	// Give up when the player outruns it or it strays far from home.
+	if (Dist > Setup.AggroRange * 2.f || FromHome > Setup.RoamRadius + 6000.f)
+	{
+		bChasing = false;
+		Body->SetPlayRate(1.f);
+		Target = Setup.Home;
+		StateTime = FromHome / FMath::Max(Setup.WalkSpeed * Setup.Scale, 50.f) + 5.f;
+		if (WalkAnim)
+		{
+			Body->PlayAnimation(WalkAnim, true);
+		}
+		return false;
+	}
+	if (Dist < 380.f + 70.f * Setup.Scale)
+	{
+		Engage(PC, Player);
+		return true;
+	}
+	// Charge straight at the player.
+	const FVector2D To = You - Me;
+	const float Want = FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X));
+	Yaw = FMath::FixedTurn(Yaw, Want, 240.f * DeltaSeconds);
+	const FVector2D Fwd(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw)));
+	const FVector2D Next = Me + Fwd * FMath::Max(Setup.WalkSpeed * Setup.Scale, 150.f) * 1.5f * DeltaSeconds;
+	if (Walkable(Next.X, Next.Y))
+	{
+		Here = FVector(Next.X, Next.Y, Here.Z);
+	}
+	Here.Z = GroundZ(Here.X, Here.Y) + Setup.Hover + Setup.Bob * FMath::Sin(Clock * 0.9f);
+	SetActorLocationAndRotation(Here, FRotator(0.f, Yaw + Setup.MeshYaw, 0.f));
+	return true;
+}
+
+void AWildCreature::Engage(ASnowmanPlayerController* PC, const APawn* Player)
+{
+	// The ring goes down between the two of them, the player on the near side
+	// facing the creature's side.
+	const FVector From = Player->GetActorLocation();
+	FVector Dir = GetActorLocation() - From;
+	Dir.Z = 0.f;
+	Dir = Dir.GetSafeNormal();
+	if (Dir.IsNearlyZero())
+	{
+		Dir = Player->GetActorForwardVector().GetSafeNormal2D();
+	}
+	const FVector C = From + Dir * 450.f;
+	const FTransform Where(Dir.Rotation(), FVector(C.X, C.Y, GroundZ(C.X, C.Y) + 100.f));
+	AEncounterActor* E = GetWorld()->SpawnActorDeferred<AEncounterActor>(AEncounterActor::StaticClass(), Where, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!E)
+	{
+		return;
+	}
+	E->Theme = (AEncounterActor::ETheme)Setup.Theme;
+	E->FinishSpawning(Where);
+	bChasing = false;
+	bWalking = false;
+	bEngaged = true;
+	RespawnAt = 0.f;
+	Fight = E;
+	Body->SetPlayRate(1.f);
+	SetActorHiddenInGame(true);
+	PC->StartDuel(E);
 }
 
 // ===========================================================================
@@ -979,6 +1111,16 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 				S.RoamRadius = Plan.Roam * WildUU;
 				S.ViewDistance = 45000.f;
 				S.Home = (P + FVector2D(Rng.FRandRange(-6.f, 6.f), Rng.FRandRange(-6.f, 6.f))) * WildUU;
+				{
+					using T = AEncounterActor::ETheme;
+					const Zone Z = Gen.ZoneAt(S.Home.X / WildUU, S.Home.Y / WildUU);
+					const T Theme = Z == Zone::Haunted ? T::Haunted : Z == Zone::Bright ? T::Bright : Z == Zone::Peak ? T::Peak
+						: Z == Zone::Desert ? T::Desert : Z == Zone::Fae ? T::Fae : T::Wilds;
+					S.Theme = (uint8)Theme;
+					// Everything roaming wants a fight, except unicorns and the leprechaun folk.
+					S.bHostile = Plan.Kind != EKind::Unicorn && Plan.Kind != EKind::Leprechaun;
+					S.AggroRange = Plan.Kind == EKind::Cyclops ? 2600.f : 1800.f;
+				}
 				switch (Plan.Kind)
 				{
 				case EKind::Cyclops: S.ViewDistance = 90000.f; break;
