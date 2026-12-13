@@ -54,6 +54,13 @@ T* LoadCached(const FString& Path)
 	{
 		UE_LOG(LogSnowman, Warning, TEXT("Missing asset: %s"), *Path);
 	}
+	else
+	{
+		// Keep it loaded for the whole session: a weak cache let garbage
+		// collection drop effects between spells, so they were reloaded and
+		// recompiled in the middle of a duel (the lead on the duel crashes).
+		Loaded->AddToRoot();
+	}
 	Cache.Add(Path, Loaded);
 	return Loaded;
 }
@@ -714,6 +721,12 @@ FLinearColor ElementColor(SnowmanDuel::Element E)
 	case Element::Stone: return FLinearColor(0.75f, 0.65f, 0.5f);
 	default: return FLinearColor(0.8f, 0.85f, 1.f);
 	}
+}
+
+void WarmEffects()
+{
+	LoadCached<UNiagaraSystem>(TEXT("/Niagara/DefaultAssets/Templates/Systems/SimpleExplosion.SimpleExplosion"));
+	LoadCached<UNiagaraSystem>(TEXT("/Niagara/DefaultAssets/Templates/Systems/RadialBurst.RadialBurst"));
 }
 
 void Burst(UWorld* World, const FVector& Where, const FLinearColor& Color, bool bBig, const FString& FloatingText)

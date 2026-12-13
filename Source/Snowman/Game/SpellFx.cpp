@@ -41,6 +41,7 @@ UNiagaraSystem* NiagaraSystem(bool bBig)
 		Slot = LoadObject<UNiagaraSystem>(nullptr, bBig
 			? TEXT("/Niagara/DefaultAssets/Templates/Systems/SimpleExplosion.SimpleExplosion")
 			: TEXT("/Niagara/DefaultAssets/Templates/Systems/RadialBurst.RadialBurst"));
+		if (Slot.IsValid()) Slot->AddToRoot();   // never reloaded mid-duel
 	}
 	return Slot.Get();
 }

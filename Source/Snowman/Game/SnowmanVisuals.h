@@ -112,6 +112,8 @@ FLinearColor ElementColor(SnowmanDuel::Element E);
 constexpr float DuelBodyScale = 1.3f;
 
 // A burst of particles plus a colored flash at a spot. Big = card impacts.
+// Loads the spell burst effects at game start so they never load or compile mid-duel.
+void WarmEffects();
 void Burst(UWorld* World, const FVector& Where, const FLinearColor& Color, bool bBig, const FString& FloatingText = FString());
 }
 

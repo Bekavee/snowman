@@ -359,6 +359,7 @@ void ASnowmanPlayerController::BeginPlay()
 	Super::BeginPlay();
 	// Build the glow material now so its shaders are ready by the first spell.
 	SnowmanVisuals::GlowMaterial();
+	SnowmanVisuals::WarmEffects();
 	if (!IsLocalController())
 	{
 		return;
