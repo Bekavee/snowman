@@ -65,6 +65,9 @@ private:
 	TWeakObjectPtr<class AEncounterActor> TestEncounter;
 	int32 WalkStage = 0;
 	float WalkSince = 0.f;
+	// Cloth and anim budget: every second, far bodies stop simulating cloth.
+	void UpdateBodyBudget();
+	float BodyBudgetAt = 0.f;
 	float FrameSum = 0.f;
 	float FrameWorst = 0.f;
 	int32 FrameCount = 0;

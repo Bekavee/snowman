@@ -30,6 +30,9 @@
 #include "UnrealClient.h"
 #include "Misc/Paths.h"
 #include "InteractionSystem.h"
+#include "UObject/UObjectIterator.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "EngineUtils.h"
 
 ASnowmanPlayerController::ASnowmanPlayerController()
@@ -104,9 +107,63 @@ void ASnowmanPlayerController::StartDuel(AEncounterActor* Encounter)
 	ShowScreen();
 }
 
+void ASnowmanPlayerController::UpdateBodyBudget()
+{
+	// Cloth (Paragon capes and skirts) cost ~21 ms a frame across the world's
+	// ~350 cloth bodies. Only bodies near the camera, the player and the duel
+	// fighters simulate it; everything else also animates only when on screen,
+	// at a reduced rate with distance.
+	FVector Eye;
+	FRotator EyeRot;
+	GetPlayerViewPoint(Eye, EyeRot);
+	const APawn* Me = GetPawn();
+	const float NearSq = FMath::Square(2000.f);
+	int32 Live = 0, Paused = 0;
+	for (TObjectIterator<USkeletalMeshComponent> It; It; ++It)
+	{
+		USkeletalMeshComponent* Body = *It;
+		if (!Body->IsRegistered() || Body->GetWorld() != GetWorld())
+		{
+			continue;
+		}
+		const bool bMine = Me && Body->GetOwner() == Me;
+		if (!bMine && !Body->bEnableUpdateRateOptimizations)
+		{
+			Body->bEnableUpdateRateOptimizations = true;
+			Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+		}
+		const USkeletalMesh* Mesh = Body->GetSkeletalMeshAsset();
+		if (!Mesh || !Mesh->HasActiveClothingAssets())
+		{
+			continue;
+		}
+		const bool bNear = bMine || FVector::DistSquared(Body->GetComponentLocation(), Eye) < NearSq;
+		if (bNear && Body->IsClothingSimulationSuspended())
+		{
+			Body->ResumeClothingSimulation();
+		}
+		else if (!bNear && !Body->IsClothingSimulationSuspended())
+		{
+			Body->SuspendClothingSimulation();
+		}
+		(bNear ? Live : Paused)++;
+	}
+	static int32 LastLive = -1;
+	if (Live != LastLive)
+	{
+		LastLive = Live;
+		UE_LOG(LogTemp, Verbose, TEXT("Body budget: %d cloth bodies live, %d paused"), Live, Paused);
+	}
+}
+
 void ASnowmanPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	if (GetWorld()->GetTimeSeconds() >= BodyBudgetAt)
+	{
+		BodyBudgetAt = GetWorld()->GetTimeSeconds() + 1.f;
+		UpdateBodyBudget();
+	}
 	// B opens the backpack while exploring (the backpack closes itself with B or Esc).
 	const bool bTalking = Interactor.IsValid() && Interactor->IsWindowOpen();
 	if (!Session.IsValid() && !RacePicker.IsValid() && !Backpack.IsValid() && !bTalking && WasInputKeyJustPressed(EKeys::B))
