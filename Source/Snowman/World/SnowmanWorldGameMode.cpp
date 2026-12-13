@@ -14,6 +14,7 @@
 #include "SnowmanFaeGlade.h"
 #include "SnowmanFlora.h"
 #include "CaveLayout.h"
+#include "EncounterActor.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "WorldMaterials.h"
@@ -324,6 +325,7 @@ void ASnowmanWorldGameMode::PlacePlayers()
 	// -Start=Cave (outside the cave mouth), Underworld (at the portal arrival), Castle (by its gate), Temple, Lair or Island.
 	FString Start;
 	FParse::Value(FCommandLine::Get(), TEXT("Start="), Start);
+	bool bPlacedAny = false;
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		if (APawn* Pawn = It->Get() ? It->Get()->GetPawn() : nullptr)
@@ -374,12 +376,20 @@ void ASnowmanWorldGameMode::PlacePlayers()
 			}
 			else if (Start.Equals(TEXT("Island"), ESearchCase::IgnoreCase))
 			{
-				At = FVector(260000.f, -190000.f, 110000.f + 4000.f);
+				// On the island top (its surface is 0 to 30 m above the island origin).
+				At = AEncounterActor::GroundAt(GetWorld(), FVector(260000.f, -190000.f, 110000.f + 2400.f), Pawn) + FVector(0.f, 0.f, 150.f);
 			}
 			Pawn->SetActorLocation(At, false, nullptr, ETeleportType::TeleportPhysics);
+			UE_LOG(LogSnowmanWorld, Log, TEXT("Placed player at %s (Start=%s)"), *At.ToString(), *Start);
+			bPlacedAny = true;
 		}
 	}
-	PlacedTime = GetWorld()->GetTimeSeconds();
+	// Only count it once a pawn really was placed: the pawn can spawn after
+	// StartPlay, and Tick retries until then (otherwise -Start= was ignored).
+	if (bPlacedAny)
+	{
+		PlacedTime = GetWorld()->GetTimeSeconds();
+	}
 }
 
 void ASnowmanWorldGameMode::Tick(float DeltaSeconds)
