@@ -133,9 +133,19 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 				F.ClassPaths.Add(UStaticMesh::StaticClass()->GetClassPathName());
 				TArray<FAssetData> Found;
 				Registry.GetAssets(F, Found);
+				// Load at most 16 variants per kind (picked at random, the same each run).
+				FRandomStream Pick(0xFAB);
+				for (int32 I = Found.Num() - 1; I > 0; --I)
+				{
+					Found.Swap(I, Pick.RandRange(0, I));
+				}
 				int32 Added = 0;
 				for (const FAssetData& A : Found)
 				{
+					if (FabByKind.FindOrAdd(Kind).Num() >= 16)
+					{
+						break;
+					}
 					const FString Name = A.AssetName.ToString();
 					// Skip impostor cards and collision helpers that come with tree packs.
 					if ((!Filter.IsEmpty() && !Name.Contains(Filter)) || Name.Contains(TEXT("Billboard")) || Name.Contains(TEXT("Impostor")) || Name.Contains(TEXT("Imposter")) || Name.StartsWith(TEXT("UCX_")))
@@ -178,11 +188,20 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 
 	for (const FKindRule& Rule : Rules)
 	{
-		const TArray<UStaticMesh*>* Meshes = ByKind.Find(Rule.Kind);
-		if (!Meshes || Meshes->Num() == 0)
+		const TArray<UStaticMesh*>* AllMeshes = ByKind.Find(Rule.Kind);
+		if (!AllMeshes || AllMeshes->Num() == 0)
 		{
 			continue;
 		}
+		// At most 16 variants per kind (a pack can hold 100+ grass meshes; each
+		// variant is its own draw batch and costs load time).
+		TArray<UStaticMesh*> Picked = *AllMeshes;
+		for (int32 I = Picked.Num() - 1; I > 0; --I)
+		{
+			Picked.Swap(I, Rng.RandRange(0, I));
+		}
+		Picked.SetNum(FMath::Min(Picked.Num(), 16));
+		const TArray<UStaticMesh*>* Meshes = &Picked;
 		TArray<TArray<FTransform>> PerMesh;
 		PerMesh.SetNum(Meshes->Num());
 		// Gather every candidate first and trim to the cap afterwards, so the cap
@@ -196,11 +215,20 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 		const bool bRandom = Rule.Spacing <= 0.0;
 		const int32 GridN = bRandom ? 0 : FMath::CeilToInt(2.0 * Half / Rule.Spacing);
 		const int64 SampleCount = bRandom ? static_cast<int64>(Rule.Max) * 2 : static_cast<int64>(GridN) * GridN;
+		// Kinds that only grow in one zone sample only that zone's disc.
+		const bool bHauntedOnly = KindName == TEXT("deadgrass");
+		using ZL = terrain::ZoneLayout;
 		for (int64 Sample = 0; Sample < SampleCount; ++Sample)
 		{
 			{
 				double JX, JY;
-				if (bRandom)
+				if (bRandom && bHauntedOnly)
+				{
+					const double A = Rng.FRandRange(0.f, 2.f * PI), D = (ZL::HauntedR + 200.0) * FMath::Sqrt(Rng.FRand());
+					JX = ZL::HauntedX + FMath::Cos(A) * D;
+					JY = ZL::HauntedY + FMath::Sin(A) * D;
+				}
+				else if (bRandom)
 				{
 					JX = Rng.FRandRange(-Half, Half);
 					JY = Rng.FRandRange(-Half, Half);
@@ -216,6 +244,15 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 					continue; // lakes and the start meadow stay clear
 				}
 				const terrain::ZoneWeights ZW = Gen->Zones(JX, JY);
+				// Cheap per-kind rejects before the costly checks below.
+				if ((KindName == TEXT("deadtree") || bHauntedOnly) ? ZW.Haunted <= 0.35
+					: KindName == TEXT("snowtree") ? (H >= 900.0 || !(ZW.Peak > 0.3 || H > 450.0))
+					: KindName == TEXT("grass") ? (ZW.Haunted >= 0.45 || ZW.Peak >= 0.4 || H >= 560.0)
+					: (KindName == TEXT("tree") || KindName == TEXT("bush")) ? H >= 480.0
+					: false)
+				{
+					continue;
+				}
 				if (ZW.City > 0.15 || ZW.Desert > 0.35 || terrain::ZoneLayout::InElfVillage(JX, JY, 10.0) || Gen->TrailDistance(JX, JY) < terrain::Generator::TrailHalfWidth + 3.0)
 				{
 					continue; // the city plateau has its own buildings
@@ -228,10 +265,11 @@ void ASnowmanScatter::Build(const ASnowmanTerrain& Terrain)
 				{
 					continue; // keep the cave mouth open
 				}
-				const double DX = (Gen->Height(JX + 3.0, JY) - Gen->Height(JX - 3.0, JY)) / 6.0;
-				const double DY = (Gen->Height(JX, JY + 3.0) - Gen->Height(JX, JY - 3.0)) / 6.0;
+				const double DX = (Gen->Height(JX + 3.0, JY) - H) / 3.0;
+				const double DY = (Gen->Height(JX, JY + 3.0) - H) / 3.0;
 				const double Slope = 1.0 - 1.0 / FMath::Sqrt(DX * DX + DY * DY + 1.0);
-				const double Forest = FMath::SmoothStep(-0.15, 0.35, Gen->Fbm(JX / 650.0 + 12.0, JY / 650.0 - 4.0, 3)) * 0.8 + Gen->Gloom(JX, JY, H) * 0.5;
+				const bool bNeedsForest = KindName == TEXT("tree") || KindName == TEXT("bush") || KindName == TEXT("debris");
+				const double Forest = bNeedsForest ? FMath::SmoothStep(-0.15, 0.35, Gen->Fbm(JX / 650.0 + 12.0, JY / 650.0 - 4.0, 3)) * 0.8 + Gen->Gloom(JX, JY, H) * 0.5 : 0.0;
 				// The start area is a lush wood around the camp meadow.
 				const double Near = 1.0 - FMath::SmoothStep(250.0, 1100.0, FMath::Sqrt(JX * JX + JY * JY));
 				const terrain::ZoneWeights& Z = ZW;
