@@ -1,6 +1,7 @@
 #include "SnowmanWildlife.h"
 
 #include "CaveLayout.h"
+#include "EncounterActor.h"
 #include "SnowmanElfVillage.h"
 #include "SnowmanTerrain.h"
 #include "SnowmanVisuals.h"
@@ -907,6 +908,10 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 		{ EKind::Unicorn, Zone::Fae, L::FaeX, L::FaeY, L::FaeR, 3, 2, 40.f },
 	};
 
+	// Branden wants every area full of mobs: scale the band counts (-WildDensity=).
+	float Density = 1.7f;
+	FParse::Value(FCommandLine::Get(), TEXT("-WildDensity="), Density);
+
 	FRandomStream Rng(9177);
 	TArray<FVector2D> Taken;
 	auto FindSpot = [&](Zone Where, double X, double Y, double R, double Sep, bool bAnyZone, double MinHeight, FVector2D& Out) -> bool
@@ -950,10 +955,11 @@ void ASnowmanWildlife::SpawnRoamers(const ASnowmanTerrain& Terrain)
 			continue;
 		}
 		const bool bShowcase = Plan.Where == Zone::City;
-		for (int32 Band = 0; Band < Plan.Bands; ++Band)
+		const int32 Bands = bShowcase ? Plan.Bands : FMath::Max(1, FMath::RoundToInt(Plan.Bands * Density));
+		for (int32 Band = 0; Band < Bands; ++Band)
 		{
 			FVector2D P;
-			if (!FindSpot(Plan.Where, Plan.X, Plan.Y, Plan.R, bShowcase ? 40.0 : 130.0, bShowcase, -1e9, P))
+			if (!FindSpot(Plan.Where, Plan.X, Plan.Y, Plan.R, bShowcase ? 40.0 : 95.0, bShowcase, -1e9, P))
 			{
 				break;
 			}
@@ -1299,7 +1305,59 @@ void ASnowmanWildlife::SpawnLavaLife(const ASnowmanTerrain& Terrain)
 			break; // no demon mesh imported
 		}
 	}
-	UE_LOG(LogSnowmanWorld, Log, TEXT("Wildlife underworld: %d lava serpents, %d lava demons"), Serpents, Demons);
+	// Lava worms coiled on dry rock by the lava, each guarding a duel ring:
+	// walk up to one to fight it.
+	int32 Worms = 0;
+	for (int32 Try = 0; Try < 6000 && Worms < 4; ++Try)
+	{
+		const double X = Cave->CenterX + Rng.FRandRange(float(-C::HalfSize * 0.7), float(C::HalfSize * 0.4));
+		const double Side = Rng.FRand() < 0.5f ? 1.0 : -1.0;
+		const double Y = Cave->CenterY + Cave->CausewayBend(X) + Side * Rng.FRandRange(60.f, 260.f);
+		if (!Cave->InCavern(X, Y) || Cave->OnCauseway(X, Y, 20.0))
+		{
+			continue;
+		}
+		// Dry, level rock for the ring, with lava close by for the worm to have come from.
+		const double H = Cave->CavernFloor(X, Y);
+		bool bOk = H > Lava + 1.0;
+		bool bLavaNear = false;
+		for (int32 I = 0; I < 8 && bOk; ++I)
+		{
+			const double A = 2.0 * PI * I / 8;
+			const double Near = Cave->CavernFloor(X + FMath::Cos(A) * 12.0, Y + FMath::Sin(A) * 12.0);
+			bOk &= Near > Lava + 0.5 && FMath::Abs(Near - H) < 3.0;
+			bLavaNear |= Cave->CavernFloor(X + FMath::Cos(A) * 45.0, Y + FMath::Sin(A) * 45.0) < Lava;
+		}
+		bool bFar = true;
+		for (const FVector2D& Q : Taken)
+		{
+			bFar &= FVector2D::Distance(Q, FVector2D(X, Y)) > 150.0;
+		}
+		if (!bOk || !bLavaNear || !bFar)
+		{
+			continue;
+		}
+		const float FaceCauseway = Side > 0.0 ? -90.f : 90.f;
+		const FVector Ring(X * WildUU, Y * WildUU, (H + 1.0) * WildUU);
+		const FTransform Where(FRotator(0.f, FaceCauseway + 180.f, 0.f), Ring);
+		if (AEncounterActor* E = GetWorld()->SpawnActorDeferred<AEncounterActor>(AEncounterActor::StaticClass(), Where, nullptr, nullptr,
+				ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+		{
+			E->Theme = AEncounterActor::ETheme::Demon;
+			E->FinishSpawning(Where);
+		}
+		// The worm lies coiled just beyond the enemies' side of the ring.
+		const FVector2D Away = FVector2D(0.0, -Side);
+		const FVector2D Coil = FVector2D(X, Y) + Away * 14.0;
+		if (AWildLavaSerpent* W = GetWorld()->SpawnActor<AWildLavaSerpent>(AWildLavaSerpent::StaticClass(), FTransform::Identity))
+		{
+			W->Init(FVector(Coil.X * WildUU, Coil.Y * WildUU, Cave->CavernFloor(Coil.X, Coil.Y) * WildUU), 450.f, LavaZ, 1.3f, 0.f);
+			W->Coil(FaceCauseway);
+			Taken.Add(FVector2D(X, Y));
+			++Worms;
+		}
+	}
+	UE_LOG(LogSnowmanWorld, Log, TEXT("Wildlife underworld: %d lava serpents, %d lava demons, %d lava worm duels"), Serpents, Demons, Worms);
 }
 
 AWildLavaSerpent::AWildLavaSerpent()
@@ -1361,10 +1419,49 @@ void AWildLavaSerpent::Init(const FVector& CenterCm, float RadiusCm, float LavaZ
 	Tick(0.f);
 }
 
+void AWildLavaSerpent::Coil(float FaceYaw)
+{
+	bCoiled = true;
+	Face = FaceYaw;
+	Tick(0.f);
+}
+
 void AWildLavaSerpent::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	Clock += DeltaSeconds;
+	if (bCoiled)
+	{
+		// Body in a spiral on the ground, the front third reared up, swaying,
+		// head facing Face.
+		const int32 N = Segments.Num();
+		const int32 Rear = N / 3;
+		const float Sway = FMath::Sin(Clock * 0.8f) * 12.f;
+		for (int32 I = 0; I < N; ++I)
+		{
+			FVector P;
+			FRotator R;
+			if (I < Rear)
+			{
+				// Rising neck: from the coil up to the head, curving toward Face.
+				const float T = 1.f - float(I) / Rear; // 1 at the head
+				const float Yaw = Face + Sway * T;
+				const FVector Fwd = FRotator(0.f, Yaw, 0.f).Vector();
+				P = Center + Fwd * (T * 180.f * Size) + FVector(0, 0, (60.f + T * 420.f + FMath::Sin(Clock * 1.3f) * 25.f * T) * Size);
+				R = FRotator(I == 0 ? -20.f : 55.f * T, Yaw, 0.f);
+			}
+			else
+			{
+				const float T = float(I - Rear) / FMath::Max(1, N - Rear);
+				const float A = FMath::DegreesToRadians(Face) + T * 2.f * PI * 1.4f;
+				const float Rad = Radius * (1.f - 0.55f * T);
+				P = Center + FVector(FMath::Cos(A) * Rad, FMath::Sin(A) * Rad, 45.f * Size);
+				R = FRotator(0.f, FMath::RadiansToDegrees(A) + 90.f, 0.f);
+			}
+			Segments[I]->SetWorldLocationAndRotation(P, R);
+		}
+		return;
+	}
 	Angle += Speed * DeltaSeconds;
 	const float Dir = Speed >= 0.f ? 1.f : -1.f;
 	const float Spacing = 130.f * Size / Radius; // radians between segments

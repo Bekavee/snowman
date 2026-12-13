@@ -146,6 +146,9 @@ public:
 	AWildLavaSerpent();
 	void Init(const FVector& CenterCm, float RadiusCm, float LavaZCm, float Size, float Speed);
 	virtual void Tick(float DeltaSeconds) override;
+	// Lie coiled on the ground at the center instead of swimming, reared up
+	// and facing FaceYaw (a worm guarding a duel ring).
+	void Coil(float FaceYaw);
 
 private:
 	UPROPERTY()
@@ -158,6 +161,8 @@ private:
 	float Speed = 0.2f; // radians per second along the loop
 	float Angle = 0.f;
 	float Clock = 0.f;
+	bool bCoiled = false;
+	float Face = 0.f;
 };
 
 // A demon that slowly rises out of the lava, glares around, and sinks back.
