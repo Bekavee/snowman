@@ -39,7 +39,7 @@ struct ZoneLayout
 	static constexpr double DesertX = -2100, DesertY = -2850, DesertR = 950;      // dune desert, south-west
 	static constexpr double DesertGround = 20;                                    // base height of the dunes
 	static constexpr double FaeX = 500, FaeY = 3050, FaeR = 800;                  // Fairy Glade, far north valley
-	static constexpr double ElfX = 2000, ElfY = -800, ElfR = 250;                 // elf village in Sunmeadow (ASnowmanElfVillage)
+	static constexpr double ElfX = 2000, ElfY = -800, ElfR = 380;                 // elf village in Sunmeadow (ASnowmanElfVillage)
 	static bool InElfVillage(double X, double Y, double Pad = 0.0) { return (X - ElfX) * (X - ElfX) + (Y - ElfY) * (Y - ElfY) < (ElfR + Pad) * (ElfR + Pad); }
 };
 

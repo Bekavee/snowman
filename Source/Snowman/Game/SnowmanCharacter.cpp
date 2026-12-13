@@ -24,7 +24,7 @@ ASnowmanCharacter::ASnowmanCharacter()
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->RotationRate = FRotator(0.f, 500.f, 0.f);
 	GetCharacterMovement()->JumpZVelocity = 600.f;
-	GetCharacterMovement()->MaxWalkSpeed = 600.f;
+	GetCharacterMovement()->MaxWalkSpeed = 900.f; // +50% (Branden, 2026-12-13)
 
 	// The mannequin's origin is at its feet and it faces +Y, so drop it to the
 	// bottom of the capsule and turn it to face +X.

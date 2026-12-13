@@ -897,7 +897,9 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 
 	// Storm lightning: two quick bright flashes.
 	float Flash = 0.f;
-	if (Current == ESnowmanWeather::Storm && BlendT > 0.5f)
+	// (Branden: lightning only in the city. Storms elsewhere are heavy rain
+	// without flashes; the city's strikes come from UpdateCityStorm.)
+	if (Current == ESnowmanWeather::Storm && BlendT > 0.5f && City > 0.5f)
 	{
 		UntilLightning -= DeltaSeconds;
 		if (UntilLightning <= 0.f)
@@ -986,13 +988,25 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 	{
 		// The sky light isn't blocked by rock, so turn it almost off underground.
 		// Starlight: a cool blue-violet fill over the whole land at night.
-		Sky->GetLightComponent()->SetLightColor(FMath::Lerp(FLinearColor(0.7f, 0.78f, 1.f), FLinearColor(0.58f, 0.62f, 0.9f), Night));
+		// Each area has its own night light: lilac-pink magic in the Fairy Glade,
+		// warm lamplit amber in the city, pale cold green-grey in the Haunted
+		// Forest, gold-tinted in Sunmeadow, clear blue over the desert.
+		FLinearColor NightTint(0.58f, 0.62f, 0.9f);
+		NightTint = FMath::Lerp(NightTint, FLinearColor(0.85f, 0.6f, 1.f), Fae);
+		NightTint = FMath::Lerp(NightTint, FLinearColor(1.f, 0.78f, 0.55f), City);
+		NightTint = FMath::Lerp(NightTint, FLinearColor(0.55f, 0.7f, 0.68f), Haunted);
+		NightTint = FMath::Lerp(NightTint, FLinearColor(0.9f, 0.82f, 0.6f), Bright);
+		NightTint = FMath::Lerp(NightTint, FLinearColor(0.6f, 0.7f, 1.f), Desert);
+		Sky->GetLightComponent()->SetLightColor(FMath::Lerp(FLinearColor(0.7f, 0.78f, 1.f), NightTint, Night));
 		// With the fixed cubemap the night fill is a set level, not the black sky.
 		// The ambient cubemap is far brighter than the live-captured sky was, so
 		// by day it is scaled way down (it washed noon out to white).
 		const float NightFill = bFixedAmbient ? 1.4f : 1.1f;
+		// The glade and the city sit under mist and cloud, so they get extra fill
+		// at night (they read as glowing, not black).
+		const float ZoneNightLift = 1.f + Night * (1.2f * Fae + 1.4f * City + 0.3f * Bright);
 		const float DayFill = bFixedAmbient ? DayAmbient : 1.f;
-		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.1f * Haunted) * (1.f + 0.35f * Bright) + Flash * 2.f) * (bUnderground ? 0.f : 1.f) + (bUnderground ? 0.3f : 0.f));
+		Sky->GetLightComponent()->SetIntensity((L.Sky * FMath::Lerp(NightFill, DayFill, Day) * (1.f - 0.1f * Haunted) * (1.f + 0.35f * Bright) * ZoneNightLift + Flash * 2.f) * (bUnderground ? 0.f : 1.f) + (bUnderground ? 0.3f : 0.f));
 		if (bUnderground)
 		{
 			// Underground the "sky" light is the glow of the lava sea: warm and low.
@@ -1007,7 +1021,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		// Underground: the hellish cavern is lit by lava and fire, so it needs
 		// less help than the sealed desert lair (and lava mustn't blow out).
 		const float Below = bUnderground ? (bHell ? 1.2f : 1.5f) : 0.f;
-		const float Target = (bUnderground ? DayExposure : FMath::Lerp(DayExposure, NightExposure * (1.f - 0.08f * Haunted), Night)) + Below;
+		const float Target = (bUnderground ? DayExposure : FMath::Lerp(DayExposure, NightExposure * (1.f - 0.08f * Haunted) + 0.5f * Fae + 0.5f * City, Night)) + Below;
 		ExposureNow = FMath::FInterpTo(ExposureNow, Target, DeltaSeconds, 1.5f);
 		Exposure->Settings.AutoExposureBias = ExposureNow;
 		// Night vision is less colorful: desaturate and cool the night so it

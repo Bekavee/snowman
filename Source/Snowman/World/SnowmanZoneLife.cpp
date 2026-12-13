@@ -28,7 +28,7 @@ FString ZoneLifeIdlePath()
 
 using EZoneTheme = AEncounterActor::ETheme;
 
-AEncounterActor* SpawnZoneEncounter(UWorld* World, const FVector& At, float Yaw, EZoneTheme Theme)
+AEncounterActor* SpawnZoneEncounter(UWorld* World, const FVector& At, float Yaw, EZoneTheme Theme, FName Tag = NAME_None)
 {
 	const FTransform Where(FRotator(0.f, Yaw, 0.f), At);
 	AEncounterActor* E = World->SpawnActorDeferred<AEncounterActor>(AEncounterActor::StaticClass(), Where, nullptr, nullptr,
@@ -36,6 +36,7 @@ AEncounterActor* SpawnZoneEncounter(UWorld* World, const FVector& At, float Yaw,
 	if (E)
 	{
 		E->Theme = Theme;
+		if (!Tag.IsNone()) E->Tags.Add(Tag);
 		E->FinishSpawning(Where);
 	}
 	return E;
@@ -176,7 +177,7 @@ void ASnowmanZoneLife::SpawnWyvern(const ASnowmanTerrain& Terrain)
 	const FVector RingAt(Ring.X * ZoneLifeUU, Ring.Y * ZoneLifeUU, (Gen.Height(Ring.X, Ring.Y) + 1.0) * ZoneLifeUU);
 	const FVector2D Look = (Ring - Perch).GetSafeNormal();
 	const float LookYaw = FMath::RadiansToDegrees(FMath::Atan2(Look.Y, Look.X));
-	SpawnZoneEncounter(GetWorld(), RingAt, LookYaw + 180.f, EZoneTheme::Peak);
+	SpawnZoneEncounter(GetWorld(), RingAt, LookYaw + 180.f, EZoneTheme::Peak, TEXT("WhiteDragon")); // the white dragon boss
 
 	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, SpellFx::DragonMeshPath);
 	if (!Mesh)

@@ -470,7 +470,7 @@ TSharedRef<SWidget> SDuelWidget::MakeCombatantPanel(int32 Index)
 		})
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()[Label(FString::Printf(TEXT("%s  (%s)"), *Str(C.Name), UTF8_TO_TCHAR(ElementName(C.Class))), 13.f, true)]
+			+ SVerticalBox::Slot().AutoHeight()[Label(C.Level > 0 ? FString::Printf(TEXT("%s  LVL %d  (%s)"), *Str(C.Name), C.Level, UTF8_TO_TCHAR(ElementName(C.Class))) : FString::Printf(TEXT("%s  (%s)"), *Str(C.Name), UTF8_TO_TCHAR(ElementName(C.Class))), 13.f, true)]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 3.f)
 			[
 				HpBar(C.MaxHp > 0 ? float(Hp) / float(C.MaxHp) : 0.f, FLinearColor(0.85f, 0.15f, 0.15f), 12.f)
