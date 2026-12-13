@@ -1155,7 +1155,7 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 			Fog->SetVolumetricFog(true);
 		}
 		Fog->SetVolumetricFogScatteringDistribution(0.4f);
-		Fog->SetVolumetricFogExtinctionScale(bUnderground ? 1.f : FMath::Lerp(0.01f, 0.6f, VolAmt) + 1.4f * Haunted);
+		Fog->SetVolumetricFogExtinctionScale(bUnderground ? 1.f : FMath::Lerp(0.01f, 0.6f, VolAmt) + 1.0f * Haunted);
 		// Height fog is measured from the fog actor near the surface, so 1.4 km
 		// down it became a white-pink wall. Underground it's made flat (no height
 		// falloff) and thin enough that things 3 km away still show as silhouettes.
@@ -1190,8 +1190,8 @@ void ASnowmanWeather::Apply(const FLook& L, float DeltaSeconds)
 		{
 			// Haunted forest: thick grey-violet fog. Bright meadows: thin golden haze.
 			// Clear up close everywhere except the Haunted Forest, where fog hugs you.
-			Fog->SetStartDistance(FMath::Lerp(40000.f, 300.f, Haunted));
-			Fog->SetFogDensity(FogScale * L.Fog * FMath::Lerp(1.f, 1.2f, Night) * (1.f + 7.f * Haunted) * (1.f - 0.5f * Bright) * (1.f + 0.6f * Desert) * (1.f - 0.6f * Fae));
+			Fog->SetStartDistance(FMath::Lerp(40000.f, 700.f, Haunted));
+			Fog->SetFogDensity(FogScale * L.Fog * FMath::Lerp(1.f, 1.2f, Night) * (1.f + 5.f * Haunted) * (1.f - 0.5f * Bright) * (1.f + 0.6f * Desert) * (1.f - 0.6f * Fae));
 			// Night: a luminous blue-violet starlit haze, so the land stays readable.
 			FLinearColor FogC = FMath::Lerp(L.FogColor, FLinearColor(0.07f, 0.065f, 0.17f), Night);
 			// Pale grey-green murk you can see, by day and at night (fog, not darkness).
@@ -1274,7 +1274,7 @@ void ASnowmanWeather::UpdateCityStorm(float DeltaSeconds, const FVector& Cam, fl
 	const float CityR = static_cast<float>(L::CityR) * 100.f;
 	const float CamDist = FVector2D::Distance(FVector2D(Cam.X, Cam.Y), Center);
 	// Strikes on storm-day nights (and the late dusk before). Seen and lit from up to 4 km out.
-	const bool bActive = IsCityStormDay() && Night > 0.5f && CamDist < CityR + 400000.f;
+	const bool bActive = IsCityStormDay() && Night > 0.5f && CamDist < CityR + 30000.f; // only in the city itself (Branden: no lightning anywhere else, e.g. the nearby Fairy Glade)
 
 	if (bActive && StrikeTime < 0.f)
 	{
@@ -1325,6 +1325,6 @@ void ASnowmanWeather::UpdateCityStorm(float DeltaSeconds, const FVector& Cam, fl
 	if (BoltMat) { BoltMat->SetScalarParameterValue(TEXT("Opacity"), Glow); }
 	StrikeLight->SetIntensity(Glow * 4000000.f);
 	// The sky flashes too, strongest when you're in the city.
-	const float Near = 1.f - FMath::Clamp((CamDist - CityR) / 300000.f, 0.f, 1.f);
+	const float Near = 1.f - FMath::Clamp((CamDist - CityR) / 30000.f, 0.f, 1.f);
 	InOutFlash = FMath::Max(InOutFlash, Glow * Near * 0.6f);
 }
