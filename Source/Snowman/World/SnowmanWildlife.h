@@ -135,6 +135,56 @@ private:
 	float Bank = 0.f;
 };
 
+// A serpent of living magma that swims in loops through a lava lake, its
+// glowing coils arching out of the surface and diving back in.
+UCLASS()
+class AWildLavaSerpent : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AWildLavaSerpent();
+	void Init(const FVector& CenterCm, float RadiusCm, float LavaZCm, float Size, float Speed);
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	UPROPERTY()
+	TArray<TObjectPtr<USceneComponent>> Segments;
+
+	FVector Center = FVector::ZeroVector;
+	float Radius = 3000.f;
+	float LavaZ = 0.f;
+	float Size = 1.f;
+	float Speed = 0.2f; // radians per second along the loop
+	float Angle = 0.f;
+	float Clock = 0.f;
+};
+
+// A demon that slowly rises out of the lava, glares around, and sinks back.
+UCLASS()
+class AWildLavaDemon : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AWildLavaDemon();
+	bool Init(const FVector& AtCm, float LavaZCm, float Yaw);
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	UPROPERTY()
+	TObjectPtr<USkeletalMeshComponent> Body;
+
+	UPROPERTY()
+	TObjectPtr<class UPointLightComponent> Glow;
+
+	FVector Base = FVector::ZeroVector;
+	float LavaZ = 0.f;
+	float Height = 1000.f; // cm the body rises above the lava
+	float Clock = 0.f;
+	float Cycle = 30.f;
+};
+
 UCLASS()
 class ASnowmanWildlife : public AActor
 {
@@ -148,4 +198,5 @@ public:
 private:
 	void SpawnDrakes(const terrain::Generator& Gen);
 	void SpawnRoamers(const ASnowmanTerrain& Terrain);
+	void SpawnLavaLife(const ASnowmanTerrain& Terrain);
 };
