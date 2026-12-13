@@ -322,6 +322,21 @@ void AEncounterActor::BeginPlay()
 
 	Aggro->OnComponentBeginOverlap.AddDynamic(this, &AEncounterActor::OnRingOverlap);
 	Aggro->OnComponentEndOverlap.AddDynamic(this, &AEncounterActor::OnRingEndOverlap);
+	// Cheap when far: ~130 rings sit around the world. Bodies only animate when
+	// on screen (at a reduced rate further out) and vanish past 150 m, and so
+	// do their glow lights and nameplate.
+	for (USkeletalMeshComponent* Body : { BruteBody.Get(), CallerBody.Get() })
+	{
+		if (!Body) continue;
+		Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+		Body->bEnableUpdateRateOptimizations = true;
+		Body->SetCachedMaxDrawDistance(15000.f);
+	}
+	for (UPointLightComponent* L : { BruteGlow.Get(), CallerGlow.Get() })
+	{
+		if (L) L->SetMaxDrawDistance(12000.f);
+	}
+	if (Label) Label->SetCachedMaxDrawDistance(12000.f);
 	// The nameplate over the pair shows who you'll actually fight (the same
 	// names the duel uses), not the old placeholder pair.
 	if (Label)
@@ -859,6 +874,13 @@ void AEncounterActor::SetDueling(bool bOn)
 void AEncounterActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// Far from the player nothing here needs a per-frame tick.
+	{
+		const APlayerController* PCFar = GetWorld()->GetFirstPlayerController();
+		const APawn* PFar = PCFar ? PCFar->GetPawn() : nullptr;
+		const bool bFar = PFar && FVector::DistSquared(PFar->GetActorLocation(), GetActorLocation()) > FMath::Square(10000.f) && CircleTarget <= 0.f && CircleGlow <= 0.f;
+		SetActorTickInterval(bFar ? 0.25f : 0.f);
+	}
 	// After fleeing, the player must step clear of the enemies before they can
 	// start this fight again (they may never have been inside the zone).
 	if (bWaitForExit)
